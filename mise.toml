@@ -1,12 +1,31 @@
 # reader-xteink dev tasks. pio runs inside upstream's Nix shell (nix/flake.nix); git comes from
-# nixpkgs because the FHS env hides the host git, which pioarduino needs. GIT_CONFIG_GLOBAL=/dev/null
+# nixpkgs because the FHS env hides the host git, which pioarduino needs. dev/shell.nix (an inner nix develop) adds
+# gcc 14, SDL2, OpenSSL and curl for the native simulator build. GIT_CONFIG_GLOBAL=/dev/null
 # skips url.insteadOf rewrites to ssh (no ssh in the FHS env; all clones are public https).
 # First run creates .venv and downloads toolchains into .cache/platformio.
 
+[tasks.shell]
+description = "Run any command in upstream's Nix shell plus dev/shell.nix: mise run shell -- <cmd>"
+run = "GIT_CONFIG_GLOBAL=/dev/null nix shell nixpkgs#git -c nix develop ./nix -c nix develop -f dev/shell.nix -c"
+
 [tasks.pio]
 description = "Run any PlatformIO command in upstream's Nix shell: mise run pio -- <args>"
-run = "GIT_CONFIG_GLOBAL=/dev/null nix shell nixpkgs#git -c nix develop ./nix -c pio"
+run = "mise run shell -- pio"
 
 [tasks.build]
 description = "Build the X4 Pro firmware (.pio/build/x4pro/firmware.bin)"
 run = "mise run pio -- run -e x4pro"
+
+[tasks.sim-build]
+description = "Build the host simulator (X4 Pro profile) to .pio/build/simulator_x4pro/program"
+run = "mise run pio -- run -e simulator_x4pro"
+
+[tasks.sim]
+description = "Open the simulator in a window (fresh SD from dev/sd/)"
+depends = ["sim-build"]
+run = "mise run shell -- python3 dev/sim.py window"
+
+[tasks.sim-run]
+description = "Headless scenario: mise run sim-run dev/scenarios/boot.txt -> dev/out/sim/<name>/"
+depends = ["sim-build"]
+run = "mise run shell -- python3 dev/sim.py run"

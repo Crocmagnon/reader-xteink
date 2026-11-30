@@ -1,0 +1,4 @@
+# Waits for a line that never comes: must time out (30 s), exit non-zero and name this step.
+# The SHOT before it is what the failure report points at as the last screenshot.
+2000:SHOT
+0:WAIT:Entering activity: DoesNotExist

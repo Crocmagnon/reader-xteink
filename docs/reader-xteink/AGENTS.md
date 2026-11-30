@@ -25,6 +25,8 @@ run creates `.venv` and downloads the ESP32 toolchain into `.cache/platformio` (
 
 - `mise run build`: build the X4 Pro firmware (`pio run -e x4pro`) to `.pio/build/x4pro/firmware.bin`.
 - `mise run pio -- <args>`: any pio command in that shell, e.g. `mise run pio -- --version`.
+- `mise run shell -- <cmd>`: any command in that shell plus `dev/shell.nix` (gcc 14, SDL2, OpenSSL, curl);
+  `pio` and the simulator tasks are built on it.
 
 Any git or pio call that needs the toolchain shell must go through `mise run pio` (or a task built on
 it): the FHS env has no host git, and the user's gitconfig rewrites https to ssh, which the env lacks
@@ -38,7 +40,43 @@ Outputs (screenshots, logs) go to the git-ignored `dev/out/`; downloads to `.cac
 
 ## Simulator
 
-(To be filled by a later task.)
+The host simulator ([crosspoint-simulator](https://github.com/crosspoint-reader/crosspoint-simulator),
+pinned in `[env:simulator_x4pro]` of `platformio.ini`) compiles the firmware natively with an SDL2
+display, X4 Pro profile, 480x800 portrait. The native toolchain comes from `dev/shell.nix`; no host
+packages needed. The first build downloads the simulator library into `.pio/libdeps/`.
+
+- `mise run sim-build`: build `.pio/build/simulator_x4pro/program` (about 1 min cold, the `sim` tasks
+  run it first).
+- `mise run sim`: open a window, SD card = fresh copy of `dev/sd/` in `dev/out/sim/window/sd`.
+  Mouse = touch; keys: arrows, Enter, Escape (see the simulator README). Needs a display.
+- `mise run sim-run dev/scenarios/<name>.txt`: headless (no display needed), exits with the
+  program's status. Writes `dev/out/sim/<name>/log.txt` (serial log, including screen text),
+  `shot-N.png` (PNG, converted from the simulator's BMP) and `sd/` (the SD card used, fresh from
+  `dev/sd/` each run). On failure it prints the step that never completed, the log path, the last
+  screenshot and the last screen text, and exits non-zero (a `WAIT` times out after 30 s; the whole
+  scenario after 120 s).
+
+Scenario file: one step per line, `<ms>:<STEP>`, `#` comments. Times are milliseconds since the last
+matched `WAIT` (or process start), not since the previous line: `0:WAIT:x`, `300:SHOT`, `800:QUIT`.
+Steps:
+
+- Keys `BACK ENTER LEFT RIGHT UP DOWN POWER SLEEP HOME QUIT`, optional hold: `500:HOME:100`.
+- Touch (logical pixels, origin top-left, 480 wide by 800 high in portrait): `TAP:x,y[,hold_ms]`,
+  `SWIPE:x1,y1,x2,y2[,duration_ms]`. Example: `TAP:240,400` taps the screen centre; a left swipe to
+  turn a page is `SWIPE:400,400,80,400,200`.
+- `WAIT:<regex>`: block until a log line matches (no `;` in the regex). Lines logged since the last
+  step count.
+- `SHOT`: screenshot to `shot-N.png` (the wrapper numbers them). `SHOT:<path>` is passed as is (BMP).
+
+Screen text: every display refresh prints `[SIM] SCREEN: <strings in reading order, separated by " | ">`
+to the log. Wait for a screen with `WAIT:SCREEN: .*Settings`; read the current one with
+`grep "\[SIM\] SCREEN" dev/out/sim/<name>/log.txt | tail -1`. Activity changes log
+`Entering activity: <Name>` (`Home`, `FileBrowser`, ...). Checks pass or fail on these lines, never on
+pixels; look at the PNG to see the screen.
+
+Scenarios: `boot.txt` (reach Home, screenshot), `fail.txt` (waits for a line that never comes, to see
+the failure report; put a `SHOT` before a `WAIT` you want a screenshot for). The simulator reads other
+settings from the environment (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
 
 ## Emulator
 
