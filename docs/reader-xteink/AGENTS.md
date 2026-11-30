@@ -95,7 +95,44 @@ page count varies between runs (78 vs 82), so scenarios match `\d+` for totals.
 
 ## Emulator
 
-(To be filled by a later task.)
+[eink-qemu](https://github.com/serialx/eink-qemu) (QEMU with the X4 Pro board model) runs the real
+`.pio/build/x4pro/firmware.bin`, not a host build: screen, SD, touch, timing and heap are the device's
+(calibrated on a real X4 Pro). Pinned to release `0.9.3` in `dev/emu.py`; Linux x86_64 only. Wrapper:
+`dev/emu.py` (Python stdlib, no host packages: the CLI makes the flash and SD images itself).
+
+- `mise run emu-install`: download the CLI and xtensa softmmu archives and
+  `eink-qemu-0.9.3-checksum.sha256` from the release to `.cache/eink-qemu/0.9.3/`, verify both archives
+  against it, unpack to `unpacked/qemu/`. Idempotent. On a checksum mismatch it prints both hashes, exits
+  non-zero and unpacks and runs nothing (every `emu*` task verifies first); delete the bad archive to
+  download it again.
+- `mise run emu`: SDL window (`depends` on `build`), flash from `.pio/build/x4pro/`, SD = fresh image of
+  `dev/sd/` in `dev/out/emu/window/`. Click = touch, Up/Down arrows, `P` = Power. Needs a display.
+- `mise run smoke-emu`: headless `dev/emu-steps/smoke.txt` (boot, file browser, open the EPUB, page 1,
+  next page, page 2), about 10 s. Prints the emulated boot time (Home at about 3.0 s firmware time) and the
+  free heap at each `heap:` step. Output in `dev/out/emu/smoke/`: `run/log.txt` (serial log), `run/shots/*.png`,
+  `run/heaps/*.json`, `run/report.html`, `records.jsonl` (one JSON record per step); on failure also
+  `run/fail/` (screen, heaps, last log lines) and a non-zero exit.
+- `mise run emu-compare <base-build-dir>`: the same steps on a saved build (copy `.pio/build/x4pro/`
+  before your change) and on the current one, side by side from identical cards, into
+  `dev/out/emu/compare/run/compare.md` (boot time, guest time per `mark:` window, heaps, error lines, screenshot
+  diffs in `diffs/`). Paste `compare.md` in a PR for a change's boot time, heap and screen impact. Compare
+  against a copy of the unchanged build first to see the noise (a page-turn window moved by 10 % between two
+  runs of the same binary).
+
+Steps file: one eink-qemu step per line, `#` comments (`eink-qemu steps` lists them): `ready`,
+`press:KEY`, `touch:X,Y`, `swipe:left`, `wait-log:REGEX`, `wait-screen`, `shot:NAME`, `heap:NAME`,
+`mark:NAME`, `expect-log:REGEX`. Differences from the simulator:
+
+- Keys on the X4 Pro are `up down power home` only; there is no Enter or Right. `touch:X,Y` (pixels of
+  the 480x800 screenshots; Browse Files is at 240,346, the first file entry at 240,138) replaces ENTER and
+  `press:down` replaces RIGHT (next page).
+- No screen text in the log: waits match log lines (`Entering activity: FileBrowser`, `Page render`,
+  `Progress saved: spine=0 offset=\d+ page=1`), then look at the PNG.
+- `wait-log` only sees lines logged after the last action (`press`, `touch`, `ready`): put the waits in the
+  order the lines come (`Page render` precedes `Progress saved`).
+- `ready` waits for Home and the first `[MEM]` report (about 4 s host). The baseline log has one `[ERR]`
+  (`[GYR] SDK IMU not found`), emulated board has no IMU.
+- Wi-Fi/OPDS are not wired in `smoke-emu` (the simulator covers the network paths).
 
 ## Device
 

@@ -37,3 +37,22 @@ run = [
   "mise run sim-run dev/scenarios/opds.txt",
   "grep 'GET /catalog.xml' dev/out/sim/opds/opds-http.log",
 ]
+
+[tasks.emu-install]
+description = "Download, checksum-verify and unpack the pinned eink-qemu (.cache/eink-qemu/0.9.3/)"
+run = "python3 dev/emu.py install"
+
+[tasks.emu]
+description = "Run the built X4 Pro firmware in an eink-qemu window (fresh SD from dev/sd/)"
+depends = ["build"]
+run = "python3 dev/emu.py window"
+
+[tasks.smoke-emu]
+description = "Emulator smoke, headless: boot, open the test EPUB, turn a page -> dev/out/emu/smoke/"
+depends = ["build"]
+run = "python3 dev/emu.py smoke dev/emu-steps/smoke.txt"
+
+[tasks.emu-compare]
+description = "Compare a saved build dir with the current build (boot, heap, screens): mise run emu-compare <base-build-dir>"
+depends = ["build"]
+run = "python3 dev/emu.py compare"

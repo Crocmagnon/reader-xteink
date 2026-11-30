@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Run the X4 Pro firmware (.pio/build/x4pro/) in eink-qemu. Use through mise:
+  mise run emu-install            download, verify and unpack the pinned eink-qemu
+  mise run emu                    window (SDL), SD card = fresh copy of dev/sd/
+  mise run smoke-emu              headless steps file -> dev/out/emu/<steps name>/
+  mise run emu-compare <base-build-dir>   base vs current build, same steps -> dev/out/emu/compare/compare.md
+Stdlib only; needs no host packages beyond the release archives (the CLI makes the flash and SD images).
+"""
+import hashlib, json, re, shutil, subprocess, sys, tarfile, urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+VERSION = "0.9.3"
+BASE = f"https://github.com/serialx/eink-qemu/releases/download/{VERSION}/"
+CACHE = ROOT / ".cache/eink-qemu" / VERSION
+CHECKSUMS = f"eink-qemu-{VERSION}-checksum.sha256"
+ASSETS = [
+    f"eink-qemu-cli-{VERSION}-x86_64-unknown-linux-gnu.tar.xz",
+    f"eink-qemu-xtensa-softmmu-{VERSION}-x86_64-linux-gnu.tar.xz",
+]
+UNPACKED = CACHE / "unpacked/qemu"
+BUILD = ROOT / ".pio/build/x4pro"
+OUT = ROOT / "dev/out/emu"
+TIMEOUT = 300  # seconds, whole run (about 10 s when it passes; each wait has its own 60 s limit)
+
+
+def fetch(name: str) -> Path:
+    dest = CACHE / name
+    if not dest.exists():
+        print(f"downloading {name}")
+        with urllib.request.urlopen(BASE + name, timeout=60) as r, (CACHE / (name + ".part")).open("wb") as f:
+            shutil.copyfileobj(r, f)
+        (CACHE / (name + ".part")).rename(dest)
+    return dest
+
+
+def install() -> Path:
+    """Idempotent. Refuses (exit 1, nothing unpacked or run) when an archive does not match the release's checksum file."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    sums = {}
+    for line in fetch(CHECKSUMS).read_text().splitlines():
+        if not line.startswith("#") and line.strip():
+            h, n = line.split(None, 1)
+            sums[n.lstrip("*").strip()] = h
+    marker = CACHE / "unpacked/.ok"
+    ok = []
+    for name in ASSETS:
+        path = fetch(name)
+        h = hashlib.sha256(path.read_bytes()).hexdigest()
+        if h != sums.get(name):
+            marker.unlink(missing_ok=True)
+            sys.exit(f"CHECKSUM MISMATCH for {path}\n  expected {sums.get(name)}\n  actual   {h}\nrefusing to run it; delete the file to download it again")
+        ok.append(h)
+    if not (marker.exists() and marker.read_text() == "\n".join(ok)):
+        shutil.rmtree(CACHE / "unpacked", ignore_errors=True)
+        for name in ASSETS:
+            with tarfile.open(CACHE / name) as t:
+                t.extractall(CACHE / "unpacked", filter="data")
+        marker.write_text("\n".join(ok))
+        print(f"unpacked to {UNPACKED}")
+    return UNPACKED
+
+
+def sd_image(out: Path) -> Path:
+    """Fresh SD image from dev/sd/ (the CLI's `sd` command, stock 2050 MiB card with 32 KiB clusters)."""
+    img = out / "sd.img"
+    cli = str(UNPACKED / "bin/eink-qemu")
+    img.unlink(missing_ok=True)
+    subprocess.run([cli, "sd", "new", str(img)], check=True, stdout=subprocess.DEVNULL)
+    for p in sorted((ROOT / "dev/sd").iterdir()):
+        subprocess.run([cli, "sd", "put", str(img), str(p)], check=True, stdout=subprocess.DEVNULL)  # hidden .crosspoint included
+    return img
+
+
+def need_build():
+    if not (BUILD / "firmware.bin").exists():
+        sys.exit(f"{BUILD}/firmware.bin missing: run `mise run build`")
+
+
+def window():
+    install(); need_build()
+    out = OUT / "window"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    flash = out / "flash.bin"
+    subprocess.run([str(UNPACKED / "bin/eink-qemu"), "flash", "--machine", "x4pro", str(BUILD), str(flash)], check=True)
+    sys.exit(subprocess.call(["sh", str(UNPACKED / "eink-qemu/run.sh"), str(flash), str(sd_image(out))]))
+
+
+def smoke(steps: Path):
+    install(); need_build()
+    if not steps.is_file():
+        sys.exit(f"steps file not found: {steps}")
+    out = OUT / steps.stem
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    # the CLI's own run directory is `out`: log.txt, shots/*.png, heaps/, run.jsonl, report.html
+    cmd = [str(UNPACKED / "bin/eink-qemu"), "run", str(BUILD), "--machine", "x4pro", "--sd", str(sd_image(out)),
+           "--out", str(out / "run"), "--script", str(steps), "--quiet"]
+    try:
+        with (out / "records.jsonl").open("w") as f:
+            rc = subprocess.run(cmd, stdout=f, timeout=TIMEOUT).returncode
+    except subprocess.TimeoutExpired:
+        rc = 124
+        print(f"FAIL {steps.stem}: exceeded {TIMEOUT} s", file=sys.stderr)
+    (out / "sd.img").unlink(missing_ok=True)  # 2 GiB sparse, not worth keeping
+    run = out / "run"
+    if rc == 0:
+        recs = [json.loads(l) for l in (out / "records.jsonl").read_text().splitlines() if l.startswith("{")]
+        home = re.search(r"^\[(\d+)\].*Entering activity: Home", (run / "log.txt").read_text(), re.M)
+        boot = next(r["boot_s"] for r in recs if r.get("step") == "ready")
+        heaps = ", ".join(f"{r['name']} free={r['free']} dram_free={r['dram_free']}" for r in recs if r.get("step") == "heap")
+        print(f"boot: Home at firmware {home and home[1]} ms (emulated), {boot} s host; heap: {heaps}")
+        print(f"PASS {steps.stem}: log {run}/log.txt, report {run}/report.html, screenshots {sorted(str(p) for p in (run / 'shots').glob('*.png'))}")
+    else:
+        fail = run / "fail"
+        print(f"FAIL {steps.stem} (exit {rc})\n  records: {out}/records.jsonl\n  failing screen, heaps and last log lines: {fail}\n  report: {run}/report.html", file=sys.stderr)
+    return rc
+
+
+def compare(base: Path):
+    """Boot time, heap and screens of <base build dir> (a copy of an earlier .pio/build/x4pro) against the current build."""
+    install(); need_build()
+    out = OUT / "compare"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    cmd = [str(UNPACKED / "bin/eink-qemu"), "compare", str(base), str(BUILD), "--machine", "x4pro", "--sd", str(sd_image(out)),
+           "--script", str(ROOT / "dev/emu-steps/smoke.txt"), "--names", "base,new", "--out", str(out / "run"), "--quiet"]
+    rc = subprocess.run(cmd, stdout=subprocess.DEVNULL, timeout=TIMEOUT).returncode
+    (out / "sd.img").unlink(missing_ok=True)
+    print(f"{'DONE' if rc == 0 else 'FAIL'} compare (exit {rc}): {out}/run/compare.md, {out}/run/report.html")
+    return rc
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["install"]:
+        install()
+    elif sys.argv[1:2] == ["window"]:
+        window()
+    elif sys.argv[1:2] == ["smoke"] and len(sys.argv) == 3:
+        sys.exit(smoke(Path(sys.argv[2])))
+    elif sys.argv[1:2] == ["compare"] and len(sys.argv) == 3:
+        sys.exit(compare(Path(sys.argv[2])))
+    else:
+        sys.exit(__doc__)
