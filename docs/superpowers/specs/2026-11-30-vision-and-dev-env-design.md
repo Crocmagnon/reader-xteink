@@ -74,7 +74,9 @@ instead of taking the phone out. It complements the Kobo Libra H2O, which stays 
    each level, how to merge upstream. **Gabriel's decision**: in this fork his way of working replaces
    upstream's process rules ("Human ownership", "Mandatory firmware handoff", integration on
    `develop`): subagents, one draft PR per task on `main`, review then merge by the agent, hardware
-   testing once the device is there. Upstream's technical guidance (`.agents/rules`, memory, HAL,
+   testing once the device is there. Any contribution to upstream (a PR to
+   `crosspoint-reader/crosspoint-reader`) follows upstream's rules in full, process included.
+   Upstream's technical guidance (`.agents/rules`, memory, HAL,
    UI) still applies. A short block at the top of `CLAUDE.md` says so and points to our guide, kept
    in its own file; the rest of `CLAUDE.md` and `.agents/` stay untouched, so upstream merges stay
    easy.
