@@ -86,15 +86,18 @@ LoadResult loadState(ReaderHubClient& client, SyncStatus& status) {
   if (result == StateLoad::Ok) return LoadResult::Ok;
   // Never overwrite what may be the only copy of reading positions: keep it, numbered so an
   // earlier aside copy survives.
-  LOG_ERR(TAG, "state file %s: setting it aside", result == StateLoad::WrongVersion ? "has another version" : "is corrupt");
+  LOG_ERR(TAG, "state file %s: setting it aside",
+          result == StateLoad::WrongVersion ? "has another version" : "is corrupt");
   for (int i = 1; i < 1000; i++) {
     const std::string aside = std::string(STATE_CORRUPT) + "." + std::to_string(i);
     if (!Storage.exists(aside.c_str())) {
-      Storage.rename(STATE, aside.c_str());
+      if (Storage.rename(STATE, aside.c_str())) return LoadResult::SetAside;
       break;
     }
   }
-  return LoadResult::SetAside;
+  // Still in place: a save would overwrite it.
+  LOG_ERR(TAG, "could not set the state file aside, leaving it in place");
+  return unreadable();
 }
 
 bool saveState(const ReaderHubClient& client, const SyncStatus& status) {
