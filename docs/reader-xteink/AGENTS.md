@@ -76,6 +76,10 @@ pixels; look at the PNG to see the screen.
 
 Scenarios: `boot.txt` (reach Home, screenshot), `fail.txt` (waits for a line that never comes, to see
 the failure report).
+The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on
+failure) and the failure report points at the one of the failing `WAIT`. The simulator reads other
+settings from the environment (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
+
 `smoke.txt` (open the test EPUB from `dev/sd/`, turn a page, two screenshots) and `opds.txt` (OPDS
 browser on the local catalogue). `mise run smoke-sim` runs both and checks the catalogue request
 reached the host. Beware: in a scenario, times are since the last WAIT, so steps between two WAITs
@@ -85,9 +89,9 @@ Network: every `sim-run` serves `dev/opds/` (static OPDS catalogue) with `python
 a free port, stopped afterwards, log in `dev/out/sim/<name>/opds-http.log`. The SD's
 `.crosspoint/opds.json` (the OPDS server list) has `__OPDS_PORT__` in its URL, replaced by the wrapper
 in the run's SD copy. The simulator's Wi-Fi is fake: opening the OPDS browser shows a network list,
-`ENTER` on "Simulator WiFi (fake)" connects, then the HTTP request goes through the host's curl. The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on
-failure) and the failure report points at the one of the failing `WAIT`. The simulator reads other
-settings from the environment (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
+`ENTER` on "Simulator WiFi (fake)" connects, then the HTTP request goes through the host's curl. `mise run sim` serves the catalogue the same way.
+`dev/sd/test_page_render_benchmark.epub` is a copy of `test/epubs/test_page_render_benchmark.epub`; its
+page count varies between runs (78 vs 82), so scenarios match `\d+` for totals.
 
 ## Emulator
 

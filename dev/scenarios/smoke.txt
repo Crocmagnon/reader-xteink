@@ -2,6 +2,7 @@
 # Times are ms since the last matched WAIT, so they accumulate within a block.
 0:WAIT:Entering activity: Home
 500:ENTER
+# Assumes test_page_render_benchmark.epub is the only entry at the SD root.
 0:WAIT:SCREEN: .*SD card \| test_page_render_benchmark
 500:ENTER
 0:WAIT:SCREEN: Chapter \| A \| 1\. .*Chapter One \| 1/\d+

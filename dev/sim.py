@@ -27,10 +27,11 @@ def serve_opds(out: Path, sd: Path):
     cfg = sd / ".crosspoint/opds.json"
     if cfg.exists():
         cfg.write_text(cfg.read_text().replace("__OPDS_PORT__", str(port)))
-    return subprocess.Popen(
-        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(ROOT / "dev/opds")],
-        stdout=open(out / "opds-http.log", "w"), stderr=subprocess.STDOUT,
-    )
+    with (out / "opds-http.log").open("w") as log:  # the child keeps its own copy of the descriptor
+        return subprocess.Popen(
+            [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(ROOT / "dev/opds")],
+            stdout=log, stderr=subprocess.STDOUT,
+        )
 
 
 def bmp_to_png(bmp: Path) -> Path:
@@ -62,8 +63,15 @@ def bmp_to_png(bmp: Path) -> Path:
 def window():
     out = OUT / "window"
     out.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, "CROSSPOINT_SIM_SD": str(fresh_sd(out))}
-    sys.exit(subprocess.call([str(PROGRAM)], env=env, cwd=ROOT))
+    sd = fresh_sd(out)
+    http = serve_opds(out, sd)
+    env = {**os.environ, "CROSSPOINT_SIM_SD": str(sd)}
+    try:
+        rc = subprocess.call([str(PROGRAM)], env=env, cwd=ROOT)
+    finally:
+        http.terminate()
+        http.wait()
+    sys.exit(rc)
 
 
 def run(scenario: Path):
