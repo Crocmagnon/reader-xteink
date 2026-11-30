@@ -1,0 +1,1 @@
+{"servers":[{"name":"Local dev catalogue","url":"http://127.0.0.1:__OPDS_PORT__/catalog.xml","username":"","password_obf":"","headers":[]}]}

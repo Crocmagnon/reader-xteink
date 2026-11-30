@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:opds="http://opds-spec.org/2010/catalog">
+  <id>urn:reader-xteink:dev:catalog</id>
+  <title>Dev catalogue</title>
+  <updated>2026-01-01T00:00:00Z</updated>
+  <link rel="self" href="catalog.xml" type="application/atom+xml;profile=opds-catalog;kind=acquisition"/>
+  <link rel="start" href="catalog.xml" type="application/atom+xml;profile=opds-catalog;kind=navigation"/>
+  <entry>
+    <id>urn:reader-xteink:dev:book-1</id>
+    <title>Dev Smoke Book</title>
+    <updated>2026-01-01T00:00:00Z</updated>
+    <author><name>Dev Author</name></author>
+    <link rel="http://opds-spec.org/acquisition" href="book.epub" type="application/epub+zip"/>
+  </entry>
+</feed>
