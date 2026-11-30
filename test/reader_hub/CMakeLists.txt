@@ -1,10 +1,19 @@
 add_executable(ReaderHubTest
   ReaderHubTest.cpp
+  ReaderHubClientTest.cpp
+  MemoryTest.cpp
+  ${REPO_ROOT}/lib/ReaderHub/ReaderHubClient.cpp
+  ${REPO_ROOT}/lib/ReaderHub/ManifestReader.cpp
   ${REPO_ROOT}/lib/ReaderHub/Position.cpp
   ${REPO_ROOT}/lib/ReaderHub/WireJson.cpp
+  ${REPO_ROOT}/freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp
 )
 
-target_include_directories(ReaderHubTest PRIVATE ${REPO_ROOT}/lib/ReaderHub)
+target_include_directories(ReaderHubTest PRIVATE
+  ${REPO_ROOT}/lib/ReaderHub
+  ${REPO_ROOT}/freeink-sdk/libs/network/JsonSax/include
+)
+target_compile_definitions(ReaderHubTest PRIVATE READER_HUB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 target_link_libraries(ReaderHubTest PRIVATE
   crosspoint_test_common

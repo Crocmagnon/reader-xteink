@@ -1,0 +1,71 @@
+#pragma once
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "ClientState.h"
+#include "ManifestReader.h"
+
+// What the device keeps per document besides the manifest.
+struct DocState {
+  AdoptedState adopted;                   // its positionRev is the base of the next position write
+  std::string lastWriteId;                // this device's last position write (or unread)
+  std::optional<Position> localPosition;  // the last position read here, resent after a server restore
+  std::string pendingCycleToken;          // our unread's token until the server numbers its cycle
+  std::optional<AdoptedState> toApply;    // a position written elsewhere, not applied here yet
+
+  bool operator==(const DocState&) const = default;
+};
+
+struct ApplyResult {
+  bool accepted = false;                                       // false: nothing changed
+  std::vector<std::pair<std::string, std::string>> downloads;  // document id, file version
+  std::vector<std::string> deletes;                            // documents whose files to remove
+  std::vector<std::pair<std::string, Position>> positions;     // written elsewhere, see positionToApply
+};
+
+// Returns a fresh UUID v4 (the hardware RNG on the device).
+using NewId = std::string (*)(void* ctx);
+
+// The reading-state rules of reader-hub's protocol (reader-kobo's design, "Reading state").
+// The public fields are the state to persist, except `held`, rebuilt from the card.
+class ReaderHubClient {
+ public:
+  ReaderHubClient(NewId newId, void* rngCtx) : newId(newId), rngCtx(rngCtx) {}
+
+  void queueSetPosition(const std::string& doc, const Position& position);
+  void queueMarkRead(const std::string& doc);
+  void queueMarkUnread(const std::string& doc);
+
+  // The request body for the whole queue; sentIds receives the IDs it carries.
+  std::string buildRequest(std::vector<std::string>& sentIds);
+
+  // Adopts a reply, or changes nothing if the reader did not accept it. protectedDocs (the open
+  // book, the book being read at sleep) are not deleted, re-versioned or repositioned. The caller
+  // downloads and deletes, then updates `held`.
+  ApplyResult applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
+                         const std::set<std::string>& protectedDocs);
+
+  // A position written elsewhere to move to at next opening, in the file version it names.
+  std::optional<Position> positionToApply(const std::string& doc) const;
+  // That position was applied, or the reader declined the jump: it becomes the write base.
+  void positionApplied(const std::string& doc);
+
+  // unread | reading | read, queued updates included.
+  std::string status(const std::string& doc) const;
+
+  std::vector<Update> queue;
+  std::map<std::string, DocState> docs;
+  Manifest manifest;
+  // Not persisted: the files on the card (document id -> version), set by the storage layer.
+  std::map<std::string, std::string> held;
+
+ private:
+  Update makeUpdate(const std::string& doc, const DocState& d, Update::Kind kind, const Position* position = nullptr);
+
+  NewId newId;
+  void* rngCtx;
+};

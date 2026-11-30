@@ -1,0 +1,15 @@
+{"libraries":[
+ {"id":"books","name":"Livres","group":"","sources":["bookorbit"],"labels":[],"status":"not_read","sort":[{"field":"added_at","desc":true}]},
+ {"id":"series:Dune","name":"Dune","group":"series","sources":["bookorbit"],"labels":[],"status":"any","sort":[{"field":"series_index","desc":false}]},
+ {"id":"articles","name":"Articles","group":"","sources":["readeck","miniflux"],"labels":["à lire"],"status":"unread,reading","sort":[]}
+],
+"groups":[{"id":"series","name":"Séries"}],
+"documents":[
+ {"id":"b1","source":"bookorbit","title":"Dune","site":"","lang":"fr","description":"Arrakis, \"la planète des sables\".\nUn désert écrasant {not: [json]}.","authors":["Frank Herbert","Michel Demuth"],"labels":[],"series":"Dune","series_index":1,"added_at":"2026-11-01T10:00:00Z","file":"9f2c1e0a7b3d4c5e6f708192a3b4c5d6e7f80912a3b4c5d6e7f8091a2b3c4d5e","file_size":1048576,"state":{"cycle":2,"status":"reading","position":{"format":1,"file":"9f2c1e0a7b3d4c5e6f708192a3b4c5d6e7f80912a3b4c5d6e7f8091a2b3c4d5e","spine":7,"fraction":0.4375,"approximate":true},"position_rev":12,"position_write_id":"0b9c5c1e-4a6f-4f0e-9a43-1d2f3e4a5b6c"},"ranks":{"books":0,"series:Dune":0}},
+ {"id":"a1","source":"readeck","title":"L’été 🌞","site":"example.org","lang":"fr","description":"","authors":[],"labels":["à lire"],"series":"","series_index":0,"added_at":"2026-11-02T08:30:00Z","file":"aa01","file_size":20480,"state":{"cycle":1,"status":"unread","position":{"format":1,"file":"aa01","spine":0,"fraction":0,"approximate":false},"position_rev":0,"position_write_id":""},"ranks":{"articles":1}},
+ {"id":"a2","source":"miniflux","title":"Second","site":"blog.example","lang":"en","description":null,"authors":["Ann"],"labels":[],"series":"","series_index":0,"added_at":"2026-11-03T08:30:00Z","file":"aa02","file_size":4096,"state":{"cycle":1,"status":"read","position":{"format":1,"file":"aa02","spine":0,"fraction":1,"approximate":true},"position_rev":3,"position_write_id":"w3"},"ranks":{"articles":0}}
+],
+"tokens":{"5d0f3a2e-1111-4222-8333-944455556666":3},
+"saves":[],
+"count":3,
+"complete":true}

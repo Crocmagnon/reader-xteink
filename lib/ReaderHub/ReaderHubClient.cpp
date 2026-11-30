@@ -1,0 +1,217 @@
+#include "ReaderHubClient.h"
+
+#include <algorithm>
+
+#include "WireJson.h"
+
+namespace {
+
+bool isStatus(const Update& u) { return u.kind != Update::SetPosition; }
+
+void adoptPosition(AdoptedState& to, const AdoptedState& from) {
+  to.position = from.position;
+  to.positionRev = from.positionRev;
+  to.positionWriteId = from.positionWriteId;
+}
+
+}  // namespace
+
+Update ReaderHubClient::makeUpdate(const std::string& doc, const DocState& d, const Update::Kind kind,
+                                   const Position* position) {
+  Update u;
+  u.id = newId(rngCtx);
+  u.documentId = doc;
+  if (d.pendingCycleToken.empty()) {
+    u.cycle = d.adopted.cycle;
+  } else {
+    u.cycleToken = d.pendingCycleToken;
+  }
+  u.kind = kind;
+  u.baseRev = d.adopted.positionRev;
+  u.prevWriteId = d.lastWriteId;
+  if (position) {
+    // Every position sent is a format-1 approximation, whatever it was copied from.
+    u.position = *position;
+    u.position->format = 1;
+    u.position->approximate = true;
+  }
+  return u;
+}
+
+void ReaderHubClient::queueSetPosition(const std::string& doc, const Position& position) {
+  const auto it = docs.find(doc);
+  if (it == docs.end()) return;
+  DocState& d = it->second;
+  if (d.localPosition == position) return;
+  Update u = makeUpdate(doc, d, Update::SetPosition, &position);
+  // An unsent position of the same cycle is replaced; the server never saw it, so its base stays.
+  const auto unsent = std::find_if(queue.begin(), queue.end(), [&](const Update& q) {
+    return q.documentId == doc && q.kind == Update::SetPosition && !q.sent && q.cycle == u.cycle &&
+           q.cycleToken == u.cycleToken;
+  });
+  if (unsent != queue.end()) {
+    u.baseRev = unsent->baseRev;
+    u.prevWriteId = unsent->prevWriteId;
+    *unsent = u;
+  } else {
+    queue.push_back(u);
+  }
+  d.lastWriteId = u.id;
+  d.localPosition = position;
+  d.toApply.reset();  // read here since: the server decides between the two
+}
+
+void ReaderHubClient::queueMarkRead(const std::string& doc) {
+  const auto it = docs.find(doc);
+  if (it == docs.end() || status(doc) == "read") return;
+  queue.push_back(makeUpdate(doc, it->second, Update::MarkRead));
+}
+
+void ReaderHubClient::queueMarkUnread(const std::string& doc) {
+  const auto it = docs.find(doc);
+  if (it == docs.end() || status(doc) == "unread") return;
+  DocState& d = it->second;
+  Update u = makeUpdate(doc, d, Update::MarkUnread);
+  u.newCycleToken = newId(rngCtx);
+  // The server records the unread as the position's last write, and restarts the position.
+  d.lastWriteId = u.id;
+  d.pendingCycleToken = u.newCycleToken;
+  d.localPosition.reset();
+  d.toApply.reset();
+  queue.push_back(std::move(u));
+}
+
+std::string ReaderHubClient::buildRequest(std::vector<std::string>& sentIds) {
+  sentIds.clear();
+  sentIds.reserve(queue.size());
+  for (Update& u : queue) {
+    u.sent = true;
+    sentIds.push_back(u.id);
+  }
+  return encodeSyncRequest(queue, held);
+}
+
+std::string ReaderHubClient::status(const std::string& doc) const {
+  const auto it = docs.find(doc);
+  if (it == docs.end()) return "unread";
+  std::string s = it->second.adopted.status;
+  for (const Update& u : queue) {
+    if (u.documentId != doc) continue;
+    if (u.kind == Update::MarkRead) s = "read";
+    if (u.kind == Update::MarkUnread) s = "unread";
+    if (u.kind == Update::SetPosition && u.position && s == "unread" &&
+        (u.position->spine > 0 || u.position->fraction > 0)) {
+      s = "reading";
+    }
+  }
+  return s;
+}
+
+std::optional<Position> ReaderHubClient::positionToApply(const std::string& doc) const {
+  const auto it = docs.find(doc);
+  if (it == docs.end() || !it->second.toApply) return std::nullopt;
+  return it->second.toApply->position;
+}
+
+void ReaderHubClient::positionApplied(const std::string& doc) {
+  const auto it = docs.find(doc);
+  if (it == docs.end() || !it->second.toApply) return;
+  DocState& d = it->second;
+  adoptPosition(d.adopted, *d.toApply);
+  d.localPosition = d.toApply->position;
+  d.toApply.reset();
+}
+
+ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
+                                        const std::set<std::string>& protectedDocs) {
+  ApplyResult result;
+  if (!reply.accepted()) return result;
+  result.accepted = true;
+
+  // The server applied or absorbed every update it was sent; those queued since stay.
+  queue.erase(
+      std::remove_if(queue.begin(), queue.end(),
+                     [&](const Update& u) { return std::find(sentIds.begin(), sentIds.end(), u.id) != sentIds.end(); }),
+      queue.end());
+  // Numbered cycles: queued updates cite the number, and our own unread is not a newer cycle.
+  const auto& tokens = reply.tokens;
+  for (Update& u : queue) {
+    const auto t = tokens.find(u.cycleToken);
+    if (!u.cycleToken.empty() && t != tokens.end()) {
+      u.cycle = t->second;
+      u.cycleToken.clear();
+    }
+  }
+  for (auto& [id, d] : docs) {
+    const auto t = tokens.find(d.pendingCycleToken);
+    if (!d.pendingCycleToken.empty() && t != tokens.end()) {
+      d.adopted.cycle = t->second;
+      d.pendingCycleToken.clear();
+    }
+  }
+
+  const auto& documents = reply.manifest.documents;
+  for (size_t i = 0; i < documents.size(); i++) {
+    const std::string& id = documents[i].id;
+    const std::string& file = documents[i].file;
+    if (protectedDocs.count(id)) continue;
+    const auto h = held.find(id);
+    if (h == held.end() || h->second != file) result.downloads.emplace_back(id, file);
+
+    const AdoptedState& s = reply.states[i];
+    DocState& d = docs[id];
+    bool statusQueued = false, positionQueued = false;
+    for (const Update& u : queue) {
+      if (u.documentId != id) continue;
+      (isStatus(u) ? statusQueued : positionQueued) = true;
+    }
+
+    if (!statusQueued) {
+      if (s.cycle > d.adopted.cycle) d.localPosition.reset();
+      d.adopted.cycle = s.cycle;
+      d.adopted.status = s.status;
+    }
+
+    const bool restored = s.positionRev < d.adopted.positionRev;
+    const bool ownWrite = !d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId;
+    if (restored || ownWrite || (!positionQueued && s.positionRev == d.adopted.positionRev)) {
+      adoptPosition(d.adopted, s);
+      d.toApply.reset();
+    } else if (!positionQueued) {
+      // Written elsewhere: the base advances once the position is applied (positionApplied).
+      d.toApply = s;
+      result.positions.emplace_back(id, s.position);
+    }
+
+    // Server restored from a backup: resend our position as a current update.
+    if (restored) {
+      if (positionQueued) {
+        for (Update& u : queue) {
+          if (u.documentId == id && u.kind == Update::SetPosition) u.baseRev = s.positionRev;
+        }
+      } else if (d.localPosition) {
+        Update u = makeUpdate(id, d, Update::SetPosition, &*d.localPosition);
+        d.lastWriteId = u.id;
+        queue.push_back(std::move(u));
+      }
+    }
+  }
+
+  // Documents no longer listed: their files go, their state too, except protected ones.
+  std::vector<const std::string*> listedIds;
+  listedIds.reserve(documents.size());
+  for (const Document& doc : documents) listedIds.push_back(&doc.id);
+  const auto less = [](const std::string* a, const std::string* b) { return *a < *b; };
+  std::sort(listedIds.begin(), listedIds.end(), less);
+  const auto listed = [&](const std::string& id) {
+    return std::binary_search(listedIds.begin(), listedIds.end(), &id, less);
+  };
+  for (const auto& [id, version] : held) {
+    if (!protectedDocs.count(id) && !listed(id)) result.deletes.push_back(id);
+  }
+  for (auto it = docs.begin(); it != docs.end();) {
+    it = (!protectedDocs.count(it->first) && !listed(it->first)) ? docs.erase(it) : std::next(it);
+  }
+  manifest = std::move(reply.manifest);
+  return result;
+}
