@@ -1,0 +1,23 @@
+# Same journey as dev/scenarios/smoke.txt: boot, file browser, open the test EPUB, page 1, next page, page 2.
+# The X4 Pro has no Enter/Right key in eink-qemu (keys: up down power home), so touch stands for
+# ENTER (480x800 screenshot pixels, read off shots/home.png and shots/files.png) and `press:down`
+# for RIGHT (next page). Checks are log lines, never pixels; look at the PNGs.
+ready
+shot:home
+heap:home
+touch:240,346
+wait-log:Entering activity: FileBrowser
+shot:files
+# Assumes test_page_render_benchmark.epub is the only entry at the SD root: tap the first entry.
+mark:open
+touch:240,138
+wait-log:Page render
+expect-log:Entering activity: EpubReader
+shot:page1
+heap:page1
+mark:turn
+press:down
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=1
+shot:page2
+heap:page2
