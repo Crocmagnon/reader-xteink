@@ -26,6 +26,14 @@ run creates `.venv` and downloads the ESP32 toolchain into `.cache/platformio` (
 - `mise run build`: build the X4 Pro firmware (`pio run -e x4pro`) to `.pio/build/x4pro/firmware.bin`.
 - `mise run pio -- <args>`: any pio command in that shell, e.g. `mise run pio -- --version`.
 
+Any git or pio call that needs the toolchain shell must go through `mise run pio` (or a task built on
+it): the FHS env has no host git, and the user's gitconfig rewrites https to ssh, which the env lacks
+(`mise run pio` adds nixpkgs git and sets `GIT_CONFIG_GLOBAL=/dev/null`). Keep that prefix in
+`mise.toml` only.
+
+`CLAUDE.md` is a symlink to `AGENTS.md`: the fork's top block lives in `AGENTS.md`, and upstream merge
+conflicts on it will show there.
+
 Outputs (screenshots, logs) go to the git-ignored `dev/out/`; downloads to `.cache/`.
 
 ## Simulator

@@ -9,4 +9,4 @@ run = "GIT_CONFIG_GLOBAL=/dev/null nix shell nixpkgs#git -c nix develop ./nix -c
 
 [tasks.build]
 description = "Build the X4 Pro firmware (.pio/build/x4pro/firmware.bin)"
-run = "GIT_CONFIG_GLOBAL=/dev/null nix shell nixpkgs#git -c nix develop ./nix -c pio run -e x4pro"
+run = "mise run pio -- run -e x4pro"
