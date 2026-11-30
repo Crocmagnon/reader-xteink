@@ -1,7 +1,7 @@
 # reader-xteink agent guide
 
 reader-xteink is a fork of CrossPoint Reader (ESP32 e-reader firmware) that becomes the Xteink X4 Pro
-client of reader-hub. Read this file first; the root `CLAUDE.md` is upstream's.
+client of reader-hub. Read this file first.
 
 ## Fork rules
 
@@ -13,7 +13,7 @@ client of reader-hub. Read this file first; the root `CLAUDE.md` is upstream's.
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`; in upstream files only the top block of `CLAUDE.md`, one simulator env
+  `docs/superpowers/`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English.
@@ -28,9 +28,9 @@ run creates `.venv` and downloads the ESP32 toolchain into `.cache/platformio` (
 - `mise run shell -- <cmd>`: any command in that shell plus `dev/shell.nix` (gcc 14, SDL2, OpenSSL, curl);
   `pio` and the simulator tasks are built on it.
 
-Any git or pio call that needs the toolchain shell must go through `mise run pio` (or a task built on
-it): the FHS env has no host git, and the user's gitconfig rewrites https to ssh, which the env lacks
-(`mise run pio` adds nixpkgs git and sets `GIT_CONFIG_GLOBAL=/dev/null`). Keep that prefix in
+Any git or pio call that needs the toolchain shell must go through `mise run shell` (or `pio`, or a task
+built on them): the FHS env has no host git, and the user's gitconfig rewrites https to ssh, which the env lacks
+(the `shell` task, `mise.toml`, adds nixpkgs git and sets `GIT_CONFIG_GLOBAL=/dev/null`). Keep that prefix in
 `mise.toml` only.
 
 `CLAUDE.md` is a symlink to `AGENTS.md`: the fork's top block lives in `AGENTS.md`, and upstream merge
@@ -57,7 +57,7 @@ packages needed. The first build downloads the simulator library into `.pio/libd
   scenario after 120 s).
 
 Scenario file: one step per line, `<ms>:<STEP>`, `#` comments. Times are milliseconds since the last
-matched `WAIT` (or process start), not since the previous line: `0:WAIT:x`, `300:SHOT`, `800:QUIT`.
+matched `WAIT` (or process start), not since the previous line: `0:WAIT:x`, `300:SHOT`, `800:QUIT`. Steps between two WAITs need increasing times (`500:DOWN`, `800:DOWN`, `1100:ENTER`), else they run out of order.
 Steps:
 
 - Keys `BACK ENTER LEFT RIGHT UP DOWN POWER SLEEP HOME QUIT`, optional hold: `500:HOME:100`.
@@ -74,16 +74,17 @@ to the log. Wait for a screen with `WAIT:SCREEN: .*Settings`; read the current o
 `Entering activity: <Name>` (`Home`, `FileBrowser`, ...). Checks pass or fail on these lines, never on
 pixels; look at the PNG to see the screen.
 
-Scenarios: `boot.txt` (reach Home, screenshot), `fail.txt` (waits for a line that never comes, to see
-the failure report).
-The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on
-failure) and the failure report points at the one of the failing `WAIT`. The simulator reads other
-settings from the environment (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
+Scenarios (`dev/scenarios/`):
 
-`smoke.txt` (open the test EPUB from `dev/sd/`, turn a page, two screenshots) and `opds.txt` (OPDS
-browser on the local catalogue). `mise run smoke-sim` runs both and checks the catalogue request
-reached the host. Beware: in a scenario, times are since the last WAIT, so steps between two WAITs
-need increasing times (`500:DOWN`, `800:DOWN`, `1100:ENTER`), else they run out of order.
+- `boot.txt`: reach Home, screenshot.
+- `fail.txt`: waits for a line that never comes, to see the failure report.
+- `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
+- `opds.txt`: OPDS browser on the local catalogue.
+
+`mise run smoke-sim` runs `smoke` and `opds` and checks the catalogue request reached the host.
+The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on failure) and the failure
+report points at the one of the failing `WAIT`. The simulator reads other settings from the environment
+(`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
 
 Network: every `sim-run` serves `dev/opds/` (static OPDS catalogue) with `python3 -m http.server` on
 a free port, stopped afterwards, log in `dev/out/sim/<name>/opds-http.log`. The SD's
@@ -103,8 +104,8 @@ page count varies between runs (78 vs 82), so scenarios match `\d+` for totals.
 - `mise run emu-install`: download the CLI and xtensa softmmu archives and
   `eink-qemu-0.9.3-checksum.sha256` from the release to `.cache/eink-qemu/0.9.3/`, verify both archives
   against it, unpack to `unpacked/qemu/`. Idempotent. On a checksum mismatch it prints both hashes, exits
-  non-zero and unpacks and runs nothing (every `emu*` task verifies first); delete the bad archive to
-  download it again.
+  non-zero and unpacks and runs nothing (every `emu*` task verifies first): it deletes the bad archive, so
+  re-running downloads it again.
 - `mise run emu`: SDL window (`depends` on `build`), flash from `.pio/build/x4pro/`, SD = fresh image of
   `dev/sd/` in `dev/out/emu/window/`. Click = touch, Up/Down arrows, `P` = Power. Needs a display.
 - `mise run smoke-emu`: headless `dev/emu-steps/smoke.txt` (boot, file browser, open the EPUB, page 1,
@@ -145,7 +146,7 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
 - `mise run flash`: `pio run -e x4pro -t upload` on the detected port (builds first). Refuses unless a 16 MB
   `dev/out/device/flash-*.bin` exists (checked before device detection); `SKIP_BACKUP=1` overrides.
 - `mise run monitor`: serial log (115200) to stdout and `dev/out/device/monitor.log` (appended), reopened
-  when the board resets (DTR/RTS held low on open so the board is not reset). A permission error is fatal. Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
+  when the board resets (DTR/RTS held low on open so the board is not reset). Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
   is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`, so it waits for a serial client at boot. Pio's monitor
   needs a terminal; `scripts/debugging_monitor.py` needs matplotlib, which the toolchain shell lacks.
 - `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<YYYYMMDD-HHMMSS>.bin` through pio's esptool

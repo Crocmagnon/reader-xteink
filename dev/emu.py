@@ -12,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.3"
 BASE = f"https://github.com/serialx/eink-qemu/releases/download/{VERSION}/"
-fresh = set()  # files downloaded by this process
 CACHE = ROOT / ".cache/eink-qemu" / VERSION
 CHECKSUMS = f"eink-qemu-{VERSION}-checksum.sha256"
 ASSETS = [
@@ -37,7 +36,6 @@ def fetch(name: str) -> Path:
             part.unlink(missing_ok=True)
             sys.exit(f"download of {BASE + name} failed: {e}")
         part.rename(dest)
-        fresh.add(dest)
     return dest
 
 
@@ -57,14 +55,16 @@ def run_cli(cmd, records: Path):
             raise
 
 
+def _json(line: str) -> dict:
+    try:
+        return json.loads(line)
+    except ValueError:
+        return {}
+
+
 def failure(name: str, rc: int, records: Path, run: Path) -> None:
     """Name the failing step, its error, the log and the last screenshot (stderr)."""
-    recs = []
-    for l in records.read_text().splitlines():
-        try:
-            recs.append(json.loads(l))
-        except ValueError:
-            pass
+    recs = list(map(_json, records.read_text().splitlines() if records.exists() else []))
     bad = next((r for r in recs if r.get("ok") is False), None) or next((r for r in recs if r.get("type") == "end"), {})
     step = bad.get("text") or (f"(whole run exceeded {TIMEOUT} s)" if rc == 124 else f"(no failed step recorded: the CLI exited with {rc}, see the log)")
     shot = run / "fail/last.png"
@@ -87,9 +87,8 @@ def install() -> Path:
         h = hashlib.sha256(path.read_bytes()).hexdigest()
         if h != sums.get(name):
             marker.unlink(missing_ok=True)
-            if path in fresh:
-                path.unlink()  # a bad download: the next run fetches it again
-            sys.exit(f"CHECKSUM MISMATCH for {path}\n  expected {sums.get(name)}\n  actual   {h}\nrefusing to run it; delete the file to download it again")
+            path.unlink()  # never keep a bad archive: the next run downloads it again
+            sys.exit(f"CHECKSUM MISMATCH for {path}\n  expected {sums.get(name)}\n  actual   {h}\narchive deleted, refusing to run it; re-run to download it again")
         ok.append(h)
     if not (marker.exists() and marker.read_text() == "\n".join(ok)):
         shutil.rmtree(CACHE / "unpacked", ignore_errors=True)
@@ -165,10 +164,15 @@ def compare(base: Path):
     if rc == 0:
         print(f"DONE compare: {out}/run/compare.md, {out}/run/report.html")
     else:
+        failed = False
         for side in ("base", "new"):
             d = out / "run" / side
-            if d.is_dir():
-                failure(f"compare {side}", rc, d / "run.jsonl", d)
+            jl = d / "run.jsonl"
+            if jl.exists() and any(r.get("ok") is False for r in map(_json, jl.read_text().splitlines())):
+                failure(f"compare {side}", rc, jl, d)
+                failed = True
+        if not failed:
+            failure("compare", rc, out / "records.jsonl", out / "run")
     return rc
 
 

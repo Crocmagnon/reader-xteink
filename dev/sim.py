@@ -142,7 +142,7 @@ def run(scenario: Path):
 
 if __name__ == "__main__":
     if not PROGRAM.exists():
-        sys.exit(f"{PROGRAM} missing: run `mise run pio -- run -e simulator_x4pro`")
+        sys.exit(f"{PROGRAM} missing: run `mise run sim-build`")
     if sys.argv[1:2] == ["window"]:
         window()
     elif sys.argv[1:2] == ["run"] and len(sys.argv) == 3:
