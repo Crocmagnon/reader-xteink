@@ -88,9 +88,6 @@ def monitor(port: str) -> None:
                             sys.stdout.buffer.flush()
                             log.write(data)
                             log.flush()
-            except PermissionError:
-                die(f"cannot open {port}: permission denied; on Arch add yourself to the uucp group "
-                    "(sudo usermod -aG uucp $USER), then log out and in")
             except (serial.SerialException, OSError):
                 time.sleep(0.5)  # ponytail: retries until MONITOR_SECONDS or Ctrl-C if the board is unplugged
 
