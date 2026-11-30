@@ -11,6 +11,8 @@ struct Position {
   int spine = 0;
   double fraction = 0.0;
   bool approximate = true;
+
+  bool operator==(const Position&) const = default;
 };
 
 // The server rejects an update unless exactly one of cycle (non-zero) or cycleToken is set:
@@ -26,14 +28,19 @@ struct Update {
   std::string newCycleToken;
   int64_t baseRev = 0;
   std::string prevWriteId;
+  // Not on the wire. Once in a request, the server may have applied it: never coalesced.
+  bool sent = false;
+
+  bool operator==(const Update&) const = default;
 };
 
-// What the device adopts from the server's reconciliation of a document.
+// A document's reading state as the server reconciled it (the manifest's `state`).
 struct AdoptedState {
   int cycle = 0;
-  std::string status;
+  std::string status;  // unread | reading | read
   Position position;
   int64_t positionRev = 0;
   std::string positionWriteId;
-  std::string lastWriteId;
+
+  bool operator==(const AdoptedState&) const = default;
 };
