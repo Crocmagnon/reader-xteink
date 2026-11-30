@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+namespace readerhub {
+
 double fractionFromOffset(const uint32_t visibleTextOffset, const uint32_t totalVisible) {
   if (totalVisible == 0) return 0.0;
   const double f = static_cast<double>(visibleTextOffset) / totalVisible;
@@ -15,3 +17,5 @@ uint32_t offsetFromFraction(double fraction, const uint32_t totalVisible) {
   const double offset = std::floor(fraction * totalVisible + 1e-6);
   return offset >= totalVisible ? totalVisible - 1 : static_cast<uint32_t>(offset);
 }
+
+}  // namespace readerhub

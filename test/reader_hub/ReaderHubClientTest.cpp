@@ -10,6 +10,8 @@
 #include "ManifestReader.h"
 #include "ReaderHubClient.h"
 
+using namespace readerhub;
+
 namespace {
 
 std::string seqId(void* ctx) {

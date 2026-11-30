@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstring>
 
+namespace readerhub {
+
 namespace {
 
 constexpr uint32_t MAGIC = 0x52485354;  // "RHST"
@@ -333,7 +335,8 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
   const uint32_t expected = r.checksum();
   uint8_t tail[4] = {};
   const bool got = r.ok && r.raw(tail, 4);
-  const uint32_t stored = uint32_t(tail[0]) | uint32_t(tail[1]) << 8 | uint32_t(tail[2]) << 16 | uint32_t(tail[3]) << 24;
+  const uint32_t stored =
+      uint32_t(tail[0]) | uint32_t(tail[1]) << 8 | uint32_t(tail[2]) << 16 | uint32_t(tail[3]) << 24;
   uint8_t extra;
   if (!got || stored != expected || r.raw(&extra, 1)) return fail(StateLoad::Corrupt);  // trailing garbage
   return StateLoad::Ok;
@@ -386,7 +389,8 @@ bool safe(std::string_view s, bool allowDash, size_t max) {
 }  // namespace
 
 std::string documentFileName(const std::string& doc, const std::string& version) {
-  // The version has no '-', so the last one splits the name unambiguously (reader-hub ids are 32 hex characters, versions 64 hex).
+  // The version has no '-', so the last one splits the name unambiguously (reader-hub ids are 32 hex characters,
+  // versions 64 hex).
   if (!safe(doc, true, MAX_ID) || !safe(version, false, MAX_VERSION)) return "";
   return doc + "-" + version + EXT;
 }
@@ -403,3 +407,5 @@ bool parseDocumentFileName(std::string_view name, std::string& doc, std::string&
   version.assign(v);
   return true;
 }
+
+}  // namespace readerhub

@@ -9,6 +9,8 @@
 #include "ClientState.h"
 #include "ManifestReader.h"
 
+namespace readerhub {
+
 // What the device keeps per document besides the manifest.
 struct DocState {
   int cycle = 0;                          // adopted
@@ -79,3 +81,5 @@ class ReaderHubClient {
   NewId newId;
   void* rngCtx;
 };
+
+}  // namespace readerhub

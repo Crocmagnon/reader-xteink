@@ -6,6 +6,8 @@
 #include "Position.h"
 #include "WireJson.h"
 
+using namespace readerhub;
+
 TEST(Position, FractionClampedAndRoundTrips) {
   EXPECT_EQ(fractionFromOffset(0, 1000), 0.0);
   EXPECT_DOUBLE_EQ(fractionFromOffset(500, 1000), 0.5);
@@ -70,7 +72,8 @@ TEST(Wire, EscapesStrings) {
 }
 
 TEST(Wire, NonFiniteFractionStaysValidJson) {
-  for (const double f : {std::nan(""), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+  for (const double f :
+       {std::nan(""), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
     Update u;
     u.cycle = 1;
     u.position = Position{1, "v", 0, f, true};

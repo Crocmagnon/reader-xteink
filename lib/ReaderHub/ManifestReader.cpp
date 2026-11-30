@@ -5,6 +5,8 @@
 #include <cstdlib>
 #include <cstring>
 
+namespace readerhub {
+
 namespace {
 bool isTrue(const char* v, const size_t len, const bool isString) {
   return !isString && len == 4 && std::memcmp(v, "true", 4) == 0;
@@ -154,3 +156,5 @@ void ManifestReader::readValue(const std::string& k, const char* v, const size_t
     if (k == "approximate") p.approximate = isTrue(v, len, isString);
   }
 }
+
+}  // namespace readerhub

@@ -8,6 +8,8 @@
 
 #include "ReaderHubClient.h"
 
+namespace readerhub {
+
 // The on-card formats of the reader-hub client, independent of the storage layer so they are
 // host-testable: the state file, the config file, the document file names.
 
@@ -46,3 +48,5 @@ std::optional<HubConfig> parseConfig(std::string_view json);
 std::string documentFileName(const std::string& doc, const std::string& version);
 // The inverse; false for anything else (a .part file, a foreign file).
 bool parseDocumentFileName(std::string_view name, std::string& doc, std::string& version);
+
+}  // namespace readerhub
