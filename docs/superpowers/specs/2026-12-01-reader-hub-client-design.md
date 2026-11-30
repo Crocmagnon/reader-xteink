@@ -56,8 +56,11 @@ reconciliation", "Positions") and its wire format (`internal/adapters/httpapi/wi
 - Our code lives in its own directories (`src/readerhub/`, `lib/ReaderHub/` or similar) and touches
   upstream files only where a hook is needed (home screen entry, reader close and sleep hooks,
   settings): small, commented hunks, so upstream merges stay easy.
-- The device reaches reader-hub over HTTPS at its device URL (the same as the Kobo's), with the
-  certificate verified.
+- The device reaches reader-hub over HTTPS at its device URL (the same as the Kobo's,
+  `https://reader-hub.srv-1-pub.augendre.info`, a Let's Encrypt certificate), with the certificate
+  verified against the embedded ISRG Root X1 and X2 certificates *(designer's call: upstream's
+  network code uses `setInsecure()`; our token deserves better)*. An `http://` URL is accepted as
+  written, for the local test stack.
 - Tested without the device: the simulator against a local reader-hub (`dev/stack` of reader-hub,
   real Readeck, Miniflux and BookOrbit), then the emulator on the real binary.
 
@@ -107,6 +110,10 @@ reconciliation", "Positions") and its wire format (`internal/adapters/httpapi/wi
 
 As the Kobo's "Sync" section, with these X4 Pro specifics:
 
+- **Manual sync runs in the foreground** *(Gabriel's decision)*: on the reader-hub screen, which
+  shows "Synchronisation…" then the time. Leaving the screen cancels it cleanly: files already
+  downloaded stay (renamed only once complete), updates sent in a request whose reply was not fully
+  processed stay queued, the rest waits for the next sync. No background task while reading.
 - **Triggers**: the "Synchroniser" action; going to sleep, when a known network is in range and the
   last successful sync is older than one hour, run in upstream's sleep path (as `syncOnSleep`), after
   the reader has closed and recorded its position. Nothing while reading, nothing periodic.
@@ -139,7 +146,15 @@ until the next sync says it left its collections.
   count at first open) is the builder's call.
 - As on the Kobo: when the manifest's `position_write_id` is the device's own last write, CrossPoint
   reopens from its own saved progress; a position written elsewhere is converted and applied at the
-  next opening; never to the open document.
+  next opening, whatever opens it (the reader-hub screen or the home screen's "continue reading"),
+  so reading further on the Kobo moves the X4 Pro along; never to the open document.
+- **The book being read at sleep counts as open** for the sleep sync *(designer's call, raised in
+  review)*: the sleep sync does not delete it, replace its file or move its position, so resuming
+  after wake is intact; those wait for the sync after it is next closed.
+- **Percentages in the list** *(designer's call)*: the manifest carries (spine, fraction), not an
+  overall percentage. A document opened on the X4 Pro shows CrossPoint's own percentage; one never
+  opened here shows "en cours" without a number. An overall percentage in the manifest is a
+  possible reader-hub change, later.
 
 ### Testing
 
