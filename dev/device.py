@@ -48,6 +48,20 @@ def find_port() -> str:
     )
 
 
+def check_access(port: str) -> None:
+    if not os.access(port, os.R_OK | os.W_OK):
+        die(f"cannot open {port}: permission denied; on Arch add yourself to the uucp group "
+            "(sudo usermod -aG uucp $USER), then log out and in")
+
+
+def check_backup() -> None:
+    if os.environ.get("SKIP_BACKUP") == "1":
+        return
+    if not any(f.stat().st_size == FLASH_SIZE for f in OUT.glob("flash-*.bin")):
+        die("no full flash backup (dev/out/device/flash-*.bin of 16777216 bytes): run "
+            "'mise run backup-flash' first, or SKIP_BACKUP=1 to flash without one")
+
+
 def run(cmd: list[str]) -> None:
     sys.exit(subprocess.call(cmd, cwd=ROOT))
 
@@ -63,7 +77,10 @@ def monitor(port: str) -> None:
     with open(OUT / "monitor.log", "ab") as log:
         while end is None or time.time() < end:
             try:
-                with serial.Serial(port, 115200, timeout=0.5) as s:
+                s = serial.Serial(None, 115200, timeout=0.5)
+                s.port = port
+                s.dtr = s.rts = False  # do not reset the board on open
+                with s:
                     while end is None or time.time() < end:
                         data = s.read(4096)
                         if data:
@@ -71,6 +88,9 @@ def monitor(port: str) -> None:
                             sys.stdout.buffer.flush()
                             log.write(data)
                             log.flush()
+            except PermissionError:
+                die(f"cannot open {port}: permission denied; on Arch add yourself to the uucp group "
+                    "(sudo usermod -aG uucp $USER), then log out and in")
             except (serial.SerialException, OSError):
                 time.sleep(0.5)  # ponytail: retries until MONITOR_SECONDS or Ctrl-C if the board is unplugged
 
@@ -85,7 +105,10 @@ def main() -> None:
         return
     if cmd not in ("flash", "monitor", "backup"):
         die("usage: device.py flash|monitor|backup")
+    if cmd == "flash":
+        check_backup()  # before detection: the refusal does not depend on the device
     port = find_port()
+    check_access(port)
     print(f"device: X4 Pro on {port}")
     if cmd == "flash":
         run(SHELL + ["pio", "run", "-e", "x4pro", "-t", "upload", "--upload-port", port])
@@ -93,15 +116,16 @@ def main() -> None:
         run(SHELL + ["python3", "dev/device.py", "_monitor", port])
     else:
         OUT.mkdir(parents=True, exist_ok=True)
-        dest = OUT / f"flash-{datetime.date.today().isoformat()}.bin"
+        dest = OUT / f"flash-{datetime.datetime.now():%Y%m%d-%H%M%S}.bin"
         if dest.exists():
             die(f"{dest} exists; move it first (never overwrite a backup)")
-        if not (ROOT / ESPTOOL).exists():
-            die(f"{ESPTOOL} missing: run 'mise run build' once, pio downloads it")
-        print(f"device: reading 16 MB flash to {dest} (about 3 min at 921600 baud)")
+        print(f"device: reading 16 MB flash to {dest} (not timed yet, expect minutes)")
         rc = subprocess.call(
             SHELL + [".venv/bin/python", ESPTOOL, "--chip", "esp32s3", "--port", port, "--baud", "921600",
                      "read_flash", "0", hex(FLASH_SIZE), str(dest)], cwd=ROOT)
+        if not rc and dest.stat().st_size != FLASH_SIZE:
+            print(f"device: backup is {dest.stat().st_size} bytes, expected {FLASH_SIZE}", file=sys.stderr)
+            rc = 1
         if rc:
             dest.unlink(missing_ok=True)
         sys.exit(rc)

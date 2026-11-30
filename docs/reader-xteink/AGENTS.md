@@ -142,13 +142,14 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
 `PORT=/dev/ttyACM1 mise run <task>` overrides the detection. On Linux the user may need the `dialout` (or
 `uucp`) group.
 
-- `mise run flash`: `pio run -e x4pro -t upload` on the detected port (builds first).
+- `mise run flash`: `pio run -e x4pro -t upload` on the detected port (builds first). Refuses unless a 16 MB
+  `dev/out/device/flash-*.bin` exists (checked before device detection); `SKIP_BACKUP=1` overrides.
 - `mise run monitor`: serial log (115200) to stdout and `dev/out/device/monitor.log` (appended), reopened
-  when the board resets. Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
+  when the board resets (DTR/RTS held low on open so the board is not reset). A permission error is fatal. Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
   is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`, so it waits for a serial client at boot. Pio's monitor
   needs a terminal; `scripts/debugging_monitor.py` needs matplotlib, which the toolchain shell lacks.
-- `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<date>.bin` through pio's esptool
-  (about 3 min; refuses to overwrite, needs one `mise run build` first so pio has fetched esptool).
+- `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<YYYYMMDD-HHMMSS>.bin` through pio's esptool
+  (not timed yet; depends on `build`, which makes pio fetch esptool; checks the size and deletes a partial file).
 
 First time with the device:
 
@@ -162,12 +163,12 @@ First time with the device:
    https://crosspointreader.com/#unlock-tool is needed first. Upstream's warning: only CrossPoint and
    CrossInk are officially supported by that tool; flashing any other firmware on a locked unit may
    permanently brick it or leave it stuck with no recovery path (once re-locked, only OTA is left, and a
-   firmware without OTA has no way out). Decide with Gabriel before using the unlocker with this fork.
+   firmware without OTA has no way out). Ask the owner before using the unlocker with this fork.
 4. `mise run flash`, then `mise run monitor` to watch the boot.
 
 Going back: stock or previous firmware from the backup, in the toolchain shell:
 `mise run shell -- .venv/bin/python .cache/platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3
---port /dev/ttyACM0 --baud 921600 write_flash 0 dev/out/device/flash-<date>.bin` (this rewrites the whole
+--port /dev/ttyACM0 --baud 921600 write_flash 0 dev/out/device/flash-<timestamp>.bin` (an example: adjust the port and the file; this rewrites the whole
 flash, bootloader and partitions included). To reinstall an official CrossPoint release instead, use the web
 flasher at https://crosspointreader.com/#flash-tools.
 

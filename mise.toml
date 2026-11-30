@@ -67,4 +67,5 @@ run = "python3 dev/device.py monitor"
 
 [tasks.backup-flash]
 description = "Read the full 16 MB flash to dev/out/device/flash-<date>.bin (restore stock firmware)"
+depends = ["build"]  # pio fetches esptool during the build
 run = "python3 dev/device.py backup"
