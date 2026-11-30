@@ -1,0 +1,12 @@
+# Open the test EPUB from the file browser, read page 1, turn a page, read page 2.
+# Times are ms since the last matched WAIT, so they accumulate within a block.
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*SD card \| test_page_render_benchmark
+500:ENTER
+0:WAIT:SCREEN: Chapter \| A \| 1\. .*Chapter One \| 1/\d+
+500:SHOT
+800:RIGHT
+0:WAIT:SCREEN: .*Chapter One \| 2/\d+
+500:SHOT
+800:QUIT

@@ -29,3 +29,11 @@ run = "mise run shell -- python3 dev/sim.py window"
 description = "Headless scenario: mise run sim-run dev/scenarios/boot.txt -> dev/out/sim/<name>/"
 depends = ["sim-build"]
 run = "mise run shell -- python3 dev/sim.py run"
+
+[tasks.smoke-sim]
+description = "Simulator smoke: read a book and turn a page, then browse the local OPDS catalogue (request must reach dev/opds/)"
+run = [
+  "mise run sim-run dev/scenarios/smoke.txt",
+  "mise run sim-run dev/scenarios/opds.txt",
+  "grep 'GET /catalog.xml' dev/out/sim/opds/opds-http.log",
+]
