@@ -6,12 +6,13 @@
   mise run emu-compare <base-build-dir>   base vs current build, same steps -> dev/out/emu/compare/compare.md
 Stdlib only; needs no host packages beyond the release archives (the CLI makes the flash and SD images).
 """
-import hashlib, json, re, shutil, subprocess, sys, tarfile, urllib.request
+import hashlib, json, os, re, shutil, signal, subprocess, sys, tarfile, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = "0.9.3"
 BASE = f"https://github.com/serialx/eink-qemu/releases/download/{VERSION}/"
+fresh = set()  # files downloaded by this process
 CACHE = ROOT / ".cache/eink-qemu" / VERSION
 CHECKSUMS = f"eink-qemu-{VERSION}-checksum.sha256"
 ASSETS = [
@@ -28,10 +29,43 @@ def fetch(name: str) -> Path:
     dest = CACHE / name
     if not dest.exists():
         print(f"downloading {name}")
-        with urllib.request.urlopen(BASE + name, timeout=60) as r, (CACHE / (name + ".part")).open("wb") as f:
-            shutil.copyfileobj(r, f)
-        (CACHE / (name + ".part")).rename(dest)
+        part = CACHE / (name + ".part")
+        try:
+            with urllib.request.urlopen(BASE + name, timeout=60) as r, part.open("wb") as f:
+                shutil.copyfileobj(r, f)
+        except (urllib.error.URLError, OSError) as e:
+            part.unlink(missing_ok=True)
+            sys.exit(f"download of {BASE + name} failed: {e}")
+        part.rename(dest)
+        fresh.add(dest)
     return dest
+
+
+def run_cli(cmd, records: Path):
+    """Run the CLI in its own process group, records on stdout to `records`; killed whole (qemu too) on timeout. Returns rc (124 on timeout)."""
+    with records.open("w") as f:
+        proc = subprocess.Popen(cmd, stdout=f, start_new_session=True)
+        try:
+            return proc.wait(timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return 124
+
+
+def failure(name: str, rc: int, records: Path, run: Path) -> None:
+    """Name the failing step, its error, the log and the last screenshot (stderr)."""
+    recs = []
+    for l in records.read_text().splitlines():
+        try:
+            recs.append(json.loads(l))
+        except ValueError:
+            pass
+    bad = next((r for r in recs if r.get("ok") is False), None) or next((r for r in recs if r.get("type") == "end"), {})
+    step = bad.get("text") or (f"(whole run exceeded {TIMEOUT} s)" if rc == 124 else "(none: the run did not start)")
+    shot = run / "fail/last.png"
+    print(f"FAIL {name} (exit {rc})\n  failed step: {step}\n  error: {bad.get('error') or '-'}\n  log: {run}/log.txt\n"
+          f"  last screenshot: {shot if shot.exists() else 'none'}\n  report: {run}/report.html, records: {records}", file=sys.stderr)
 
 
 def install() -> Path:
@@ -49,6 +83,8 @@ def install() -> Path:
         h = hashlib.sha256(path.read_bytes()).hexdigest()
         if h != sums.get(name):
             marker.unlink(missing_ok=True)
+            if path in fresh:
+                path.unlink()  # a bad download: the next run fetches it again
             sys.exit(f"CHECKSUM MISMATCH for {path}\n  expected {sums.get(name)}\n  actual   {h}\nrefusing to run it; delete the file to download it again")
         ok.append(h)
     if not (marker.exists() and marker.read_text() == "\n".join(ok)):
@@ -97,12 +133,7 @@ def smoke(steps: Path):
     # the CLI's own run directory is `out`: log.txt, shots/*.png, heaps/, run.jsonl, report.html
     cmd = [str(UNPACKED / "bin/eink-qemu"), "run", str(BUILD), "--machine", "x4pro", "--sd", str(sd_image(out)),
            "--out", str(out / "run"), "--script", str(steps), "--quiet"]
-    try:
-        with (out / "records.jsonl").open("w") as f:
-            rc = subprocess.run(cmd, stdout=f, timeout=TIMEOUT).returncode
-    except subprocess.TimeoutExpired:
-        rc = 124
-        print(f"FAIL {steps.stem}: exceeded {TIMEOUT} s", file=sys.stderr)
+    rc = run_cli(cmd, out / "records.jsonl")
     (out / "sd.img").unlink(missing_ok=True)  # 2 GiB sparse, not worth keeping
     run = out / "run"
     if rc == 0:
@@ -113,8 +144,7 @@ def smoke(steps: Path):
         print(f"boot: Home at firmware {home and home[1]} ms (emulated), {boot} s host; heap: {heaps}")
         print(f"PASS {steps.stem}: log {run}/log.txt, report {run}/report.html, screenshots {sorted(str(p) for p in (run / 'shots').glob('*.png'))}")
     else:
-        fail = run / "fail"
-        print(f"FAIL {steps.stem} (exit {rc})\n  records: {out}/records.jsonl\n  failing screen, heaps and last log lines: {fail}\n  report: {run}/report.html", file=sys.stderr)
+        failure(steps.stem, rc, out / "records.jsonl", run)
     return rc
 
 
@@ -126,9 +156,14 @@ def compare(base: Path):
     out.mkdir(parents=True)
     cmd = [str(UNPACKED / "bin/eink-qemu"), "compare", str(base), str(BUILD), "--machine", "x4pro", "--sd", str(sd_image(out)),
            "--script", str(ROOT / "dev/emu-steps/smoke.txt"), "--names", "base,new", "--out", str(out / "run"), "--quiet"]
-    rc = subprocess.run(cmd, stdout=subprocess.DEVNULL, timeout=TIMEOUT).returncode
+    rc = run_cli(cmd, out / "records.jsonl")
     (out / "sd.img").unlink(missing_ok=True)
-    print(f"{'DONE' if rc == 0 else 'FAIL'} compare (exit {rc}): {out}/run/compare.md, {out}/run/report.html")
+    if rc == 0:
+        print(f"DONE compare: {out}/run/compare.md, {out}/run/report.html")
+    else:  # the per-side run directories hold log.txt and fail/last.png; compare.md has the failing step in its Result row
+        md = out / "run/compare.md"
+        res = next((l for l in md.read_text().splitlines() if l.startswith("| Result")), "") if md.exists() else ""
+        print(f"FAIL compare (exit {rc}{', whole run exceeded %d s' % TIMEOUT if rc == 124 else ''})\n  {res}\n  per-side logs and fail/last.png: {out}/run/*/", file=sys.stderr)
     return rc
 
 
