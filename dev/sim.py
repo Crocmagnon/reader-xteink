@@ -53,11 +53,13 @@ def window():
 
 
 def run(scenario: Path):
+    if not scenario.is_file():
+        sys.exit(f"scenario not found: {scenario}")
     name = scenario.stem
     out = OUT / name
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    steps, n = [], 0
+    steps, n, nw, prev = [], 0, 0, 0
     for line in scenario.read_text().splitlines():
         line = line.split("#", 1)[0].strip()
         if not line:
@@ -65,6 +67,14 @@ def run(scenario: Path):
         if re.fullmatch(r"\d+:SHOT", line):  # bare SHOT: numbered file in the output directory
             n += 1
             line += f":{out}/shot-{n}.bmp"
+        t = int(line.split(":", 1)[0])
+        if ":WAIT:" in line:
+            # screenshot of the screen the wait starts from, so a failing WAIT can point at it
+            nw += 1
+            steps.append(f"{prev + 300}:SHOT:{out}/prewait-{nw}.bmp")
+            prev = 0
+        else:
+            prev = t
         steps.append(line)
     waits = [s for s in steps if ":WAIT:" in s]
     env = {
@@ -82,14 +92,21 @@ def run(scenario: Path):
     except subprocess.TimeoutExpired:
         rc, why = 124, f"whole scenario exceeded {TIMEOUT} s"
     text = log.read_text(errors="replace")
-    shots = sorted(out.glob("shot-*.bmp"), key=lambda p: int(re.findall(r"\d+", p.name)[0]))
-    pngs = [bmp_to_png(p) for p in shots]
+    pngs = {}
+    for p in out.glob("*.bmp"):
+        try:
+            pngs[p.stem] = bmp_to_png(p)
+        except Exception as e:  # truncated BMP (simulator killed mid-write): keep the report
+            print(f"skipping unreadable screenshot {p}: {e}", file=sys.stderr)
     if rc == 0:
-        print(f"PASS {name}: log {log}, screenshots {[str(p) for p in pngs]}")
+        for p in out.glob("prewait-*.png"):
+            p.unlink()
+        print(f"PASS {name}: log {log}, screenshots {sorted(str(p) for k, p in pngs.items() if k.startswith('shot-'))}")
         return 0
     done = len(re.findall(r"^\[SIM\] WAIT matched", text, re.M))
     step = waits[done] if done < len(waits) else why or "(no WAIT pending)"
-    print(f"FAIL {name} (exit {rc}) at step: {step}\n  log: {log}\n  last screenshot: {pngs[-1] if pngs else 'none (put a SHOT step before the WAIT)'}", file=sys.stderr)
+    last_shot = pngs.get(f"prewait-{done + 1}") or (max(pngs.values(), key=lambda p: p.stat().st_mtime) if pngs else "none")
+    print(f"FAIL {name} (exit {rc}) at step: {step}\n  log: {log}\n  last screenshot: {last_shot}", file=sys.stderr)
     last = [l for l in text.splitlines() if l.startswith("[SIM] SCREEN")][-1:]
     if last:
         print(f"  last screen text: {last[0]}", file=sys.stderr)

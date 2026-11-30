@@ -75,7 +75,8 @@ to the log. Wait for a screen with `WAIT:SCREEN: .*Settings`; read the current o
 pixels; look at the PNG to see the screen.
 
 Scenarios: `boot.txt` (reach Home, screenshot), `fail.txt` (waits for a line that never comes, to see
-the failure report; put a `SHOT` before a `WAIT` you want a screenshot for). The simulator reads other
+the failure report). The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on
+failure) and the failure report points at the one of the failing `WAIT`. The simulator reads other
 settings from the environment (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
 
 ## Emulator
