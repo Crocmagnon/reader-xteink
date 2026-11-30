@@ -13,6 +13,8 @@ struct Position {
   bool approximate = true;
 };
 
+// The server rejects an update unless exactly one of cycle (non-zero) or cycleToken is set:
+// cycle 0 with no token is invalid.
 struct Update {
   enum Kind { SetPosition, MarkRead, MarkUnread };
 

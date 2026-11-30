@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <limits>
+
 #include "Position.h"
 #include "WireJson.h"
 
@@ -64,4 +67,20 @@ TEST(Wire, MarkUnreadKind) {
 TEST(Wire, EscapesStrings) {
   EXPECT_EQ(encodeSyncRequest({}, {{"a\"b\\c\n\t\x01 é", "v"}}),
             "{\"updates\":[],\"held\":{\"a\\\"b\\\\c\\n\\t\\u0001 é\":\"v\"},\"saves\":[]}");
+}
+
+TEST(Wire, NonFiniteFractionStaysValidJson) {
+  for (const double f : {std::nan(""), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+    Update u;
+    u.cycle = 1;
+    u.position = Position{1, "v", 0, f, true};
+    const std::string json = encodeSyncRequest({u}, {});
+    EXPECT_EQ(json.find("nan"), std::string::npos);
+    EXPECT_EQ(json.find("inf"), std::string::npos);
+    EXPECT_NE(json.find(R"("fraction":0,)"), std::string::npos) << f;
+  }
+  Update u;
+  u.cycle = 1;
+  u.position = Position{1, "v", 0, 1.5, true};
+  EXPECT_NE(encodeSyncRequest({u}, {}).find(R"("fraction":1,)"), std::string::npos);
 }

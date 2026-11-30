@@ -1,5 +1,7 @@
 #include "WireJson.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace {
@@ -43,12 +45,14 @@ const char* kindName(const Update::Kind k) {
 
 void appendPosition(std::string& out, const Position& p) {
   char buf[64];
+  // A non-finite fraction would print nan/inf: invalid JSON, the server would reject the whole batch.
+  const double fraction = std::isfinite(p.fraction) ? std::clamp(p.fraction, 0.0, 1.0) : 0.0;
   out += '{';
   snprintf(buf, sizeof(buf), "\"format\":%d,", p.format);
   out += buf;
   appendKey(out, "file");
   appendString(out, p.file);
-  snprintf(buf, sizeof(buf), ",\"spine\":%d,\"fraction\":%.10g,\"approximate\":%s}", p.spine, p.fraction,
+  snprintf(buf, sizeof(buf), ",\"spine\":%d,\"fraction\":%.10g,\"approximate\":%s}", p.spine, fraction,
            p.approximate ? "true" : "false");
   out += buf;
 }
@@ -62,7 +66,8 @@ void appendUpdate(std::string& out, const Update& u) {
   appendString(out, u.documentId);
   out += ',';
   if (u.cycleToken.empty()) {
-    out += "\"cycle\":" + std::to_string(u.cycle);
+    out += "\"cycle\":";
+    out += std::to_string(u.cycle);
   } else {
     appendKey(out, "cycle_token");
     appendString(out, u.cycleToken);
@@ -79,7 +84,9 @@ void appendUpdate(std::string& out, const Update& u) {
   out += ',';
   appendKey(out, "new_cycle_token");
   appendString(out, u.newCycleToken);
-  out += ",\"base_rev\":" + std::to_string(u.baseRev) + ',';
+  out += ",\"base_rev\":";
+  out += std::to_string(u.baseRev);
+  out += ',';
   appendKey(out, "prev_write_id");
   appendString(out, u.prevWriteId);
   out += '}';
@@ -88,7 +95,9 @@ void appendUpdate(std::string& out, const Update& u) {
 }  // namespace
 
 std::string encodeSyncRequest(const std::vector<Update>& updates, const std::map<std::string, std::string>& held) {
-  std::string out = "{\"updates\":[";
+  std::string out;
+  out.reserve(64 + updates.size() * 320 + held.size() * 80);
+  out += "{\"updates\":[";
   for (size_t i = 0; i < updates.size(); i++) {
     if (i) out += ',';
     appendUpdate(out, updates[i]);
