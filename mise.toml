@@ -56,3 +56,16 @@ run = "python3 dev/emu.py smoke dev/emu-steps/smoke.txt"
 description = "Compare a saved build dir with the current build (boot, heap, screens): mise run emu-compare <base-build-dir>"
 depends = ["build"]
 run = "python3 dev/emu.py compare"
+
+[tasks.flash]
+description = "Build and flash the X4 Pro over USB (PORT=/dev/ttyACMn to override detection)"
+run = "python3 dev/device.py flash"
+
+[tasks.monitor]
+description = "X4 Pro serial log, teed to dev/out/device/monitor.log (Ctrl-C or MONITOR_SECONDS=n to stop)"
+run = "python3 dev/device.py monitor"
+
+[tasks.backup-flash]
+description = "Read the full 16 MB flash to dev/out/device/flash-<date>.bin (restore stock firmware)"
+depends = ["build"]  # pio fetches esptool during the build
+run = "python3 dev/device.py backup"
