@@ -1,0 +1,165 @@
+// The state file, config and file-name formats of the reader-hub client (Task 3).
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstring>
+
+#include "Persistence.h"
+
+namespace {
+
+std::string seqId(void*) { return "id"; }
+
+Position pos(double f, const std::string& file = "v1") { return Position{1, file, 3, f, false}; }
+
+std::string save(const ReaderHubClient& c, const SyncStatus& s) {
+  std::string out;
+  EXPECT_TRUE(writeState(c, s, [&](const void* d, size_t n) {
+    out.append(static_cast<const char*>(d), n);
+    return true;
+  }));
+  return out;
+}
+
+StateLoad load(const std::string& bytes, ReaderHubClient& c, SyncStatus& s, size_t chunk = 7) {
+  size_t at = 0;
+  return readState(
+      [&](void* d, size_t n) {
+        n = std::min({n, chunk, bytes.size() - at});
+        std::memcpy(d, bytes.data() + at, n);
+        at += n;
+        return n;
+      },
+      c, s);
+}
+
+ReaderHubClient filled() {
+  ReaderHubClient c(seqId, nullptr);
+  c.docs["d1"] = DocState{2, "reading", 5, "w9", pos(0.4), "tok"};
+  c.docs["d2"] = DocState{1, "unread", 0, "", std::nullopt, ""};
+  c.toApply["d1"] = PendingPosition{pos(0.9, "v2"), 7};
+  Update sent;
+  sent.id = "u1";
+  sent.documentId = "d1";
+  sent.cycle = 2;
+  sent.position = pos(0.4);
+  sent.baseRev = 5;
+  sent.prevWriteId = "w9";
+  sent.sent = true;
+  Update unread;
+  unread.id = "u2";
+  unread.documentId = "d2";
+  unread.kind = Update::MarkUnread;
+  unread.cycleToken = "tok";
+  unread.newCycleToken = "tok2";
+  c.queue = {sent, unread};
+  c.manifest.libraries = {{"L1", "Books \xc3\xa9", "G"}, {"L2", "Articles", ""}};
+  c.manifest.groups = {{"G", "Group"}};
+  c.manifest.documents = {{"d1", "T", "", "A, B", std::string(64, 'a'), 123456789012, {{0, 1}, {1, 2}}},
+                          {"d2", "U", "site", "", "v2", 0, {}}};
+  return c;
+}
+
+}  // namespace
+
+TEST(Persistence, RoundTripKeepsEverythingButHeld) {
+  ReaderHubClient a = filled();
+  a.held["d1"] = "v1";  // not persisted
+  const SyncStatus st{1700000000, "offline"};
+  const std::string bytes = save(a, st);
+
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus st2;
+  ASSERT_EQ(load(bytes, b, st2), StateLoad::Ok);
+  EXPECT_EQ(b.queue, a.queue);
+  EXPECT_TRUE(b.queue[0].sent);  // a sent update stays sent across a reboot
+  EXPECT_FALSE(b.queue[1].sent);
+  EXPECT_EQ(b.docs, a.docs);
+  EXPECT_EQ(b.toApply, a.toApply);
+  EXPECT_EQ(b.manifest, a.manifest);
+  EXPECT_EQ(st2, st);
+  EXPECT_TRUE(b.held.empty());
+}
+
+TEST(Persistence, EmptyClientRoundTrips) {
+  ReaderHubClient a(seqId, nullptr), b(seqId, nullptr);
+  SyncStatus s;
+  ASSERT_EQ(load(save(a, {}), b, s), StateLoad::Ok);
+}
+
+TEST(Persistence, EveryTruncationIsCorrupt) {
+  const std::string bytes = save(filled(), {1, "ok"});
+  for (size_t n = 0; n < bytes.size(); n++) {
+    ReaderHubClient b(seqId, nullptr);
+    SyncStatus s;
+    EXPECT_EQ(load(bytes.substr(0, n), b, s), StateLoad::Corrupt) << n;
+    EXPECT_TRUE(b.queue.empty());
+  }
+}
+
+TEST(Persistence, FlippedByteIsCorrupt) {
+  std::string bytes = save(filled(), {1, "ok"});
+  bytes[bytes.size() / 2] ^= 0x01;
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus s;
+  EXPECT_EQ(load(bytes, b, s), StateLoad::Corrupt);
+  EXPECT_TRUE(b.docs.empty());
+  EXPECT_TRUE(b.manifest.documents.empty());
+}
+
+TEST(Persistence, OtherVersionIsReported) {
+  std::string bytes = save(filled(), {});
+  bytes[4] = 99;
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus s;
+  EXPECT_EQ(load(bytes, b, s), StateLoad::WrongVersion);
+  EXPECT_EQ(load("not a state file", b, s), StateLoad::Corrupt);
+}
+
+TEST(Persistence, WriteFailureIsReported) {
+  EXPECT_FALSE(writeState(filled(), {}, [](const void*, size_t) { return false; }));
+}
+
+TEST(Persistence, LongStringsCrossTheBuffer) {
+  ReaderHubClient a(seqId, nullptr), b(seqId, nullptr);
+  a.manifest.documents = {{"d", std::string(5000, 'x'), "", "", "v", 1, {}}};
+  SyncStatus s;
+  ASSERT_EQ(load(save(a, {}), b, s, 4096), StateLoad::Ok);
+  EXPECT_EQ(b.manifest, a.manifest);
+}
+
+TEST(Config, Parses) {
+  const auto c = parseConfig(R"({"url":"https://hub.example/d/abc","token":"t0k","extra":{"url":"x"}})");
+  ASSERT_TRUE(c);
+  EXPECT_EQ(c->url, "https://hub.example/d/abc");
+  EXPECT_EQ(c->token, "t0k");
+}
+
+TEST(Config, MissingOrInvalidIsNullopt) {
+  EXPECT_FALSE(parseConfig(""));
+  EXPECT_FALSE(parseConfig("{"));
+  EXPECT_FALSE(parseConfig("not json"));
+  EXPECT_FALSE(parseConfig(R"({"url":"u"})"));
+  EXPECT_FALSE(parseConfig(R"({"url":"","token":"t"})"));
+  EXPECT_FALSE(parseConfig(R"({"url":1,"token":"t"})"));
+  EXPECT_FALSE(parseConfig(R"({"a":{"url":"u","token":"t"}})"));
+  EXPECT_FALSE(parseConfig(R"([{"url":"u","token":"t"}])"));
+}
+
+TEST(FileName, RoundTripAndRejects) {
+  const std::string doc = "0b5c1e2a-4a6f-4f0e-9a43-1d2f3e4a5b6c", ver(64, 'f');
+  const std::string name = documentFileName(doc, ver);
+  EXPECT_EQ(name, doc + "-" + ver + ".epub");
+  std::string d, v;
+  ASSERT_TRUE(parseDocumentFileName(name, d, v));
+  EXPECT_EQ(d, doc);
+  EXPECT_EQ(v, ver);
+
+  EXPECT_EQ(documentFileName("../x", ver), "");
+  EXPECT_EQ(documentFileName(doc, "a-b"), "");
+  EXPECT_EQ(documentFileName(doc, ""), "");
+  EXPECT_FALSE(parseDocumentFileName(name + ".part", d, v));
+  EXPECT_FALSE(parseDocumentFileName("book.epub", d, v));
+  EXPECT_FALSE(parseDocumentFileName("state.bin", d, v));
+  EXPECT_FALSE(parseDocumentFileName("a-b.epub.tmp", d, v));
+}

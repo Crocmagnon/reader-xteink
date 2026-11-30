@@ -2,8 +2,10 @@ add_executable(ReaderHubTest
   ReaderHubTest.cpp
   ReaderHubClientTest.cpp
   MemoryTest.cpp
+  PersistenceTest.cpp
   ${REPO_ROOT}/lib/ReaderHub/ReaderHubClient.cpp
   ${REPO_ROOT}/lib/ReaderHub/ManifestReader.cpp
+  ${REPO_ROOT}/lib/ReaderHub/Persistence.cpp
   ${REPO_ROOT}/lib/ReaderHub/Position.cpp
   ${REPO_ROOT}/lib/ReaderHub/WireJson.cpp
   ${REPO_ROOT}/freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp
