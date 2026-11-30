@@ -130,8 +130,15 @@ class Reader {
       ok = false;
       return s;
     }
-    s.resize(n);
-    if (n) hashed(s.data(), n);
+    // Grown chunk by chunk: a corrupt length is only caught by the checksum at the end, and
+    // must not allocate it all up front.
+    char chunk[BUFFER];
+    for (uint32_t left = n; left > 0 && ok;) {
+      const size_t k = std::min<size_t>(left, sizeof(chunk));
+      if (!hashed(chunk, k)) break;
+      s.append(chunk, k);
+      left -= static_cast<uint32_t>(k);
+    }
     return s;
   }
   Position position() {
@@ -305,7 +312,7 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
     c.manifest.groups.push_back(std::move(g));
   }
   const uint32_t nDocs = r.count();
-  c.manifest.documents.reserve(nDocs);
+  // No reserve(nDocs): the count is unverified until the checksum.
   for (uint32_t i = 0; i < nDocs && r.ok; i++) {
     Document d;
     d.id = r.str();
@@ -379,7 +386,7 @@ bool safe(std::string_view s, bool allowDash, size_t max) {
 }  // namespace
 
 std::string documentFileName(const std::string& doc, const std::string& version) {
-  // The version has no '-', so the last one splits the name unambiguously (ids are UUIDs).
+  // The version has no '-', so the last one splits the name unambiguously (reader-hub ids are 32 hex characters, versions 64 hex).
   if (!safe(doc, true, MAX_ID) || !safe(version, false, MAX_VERSION)) return "";
   return doc + "-" + version + EXT;
 }

@@ -107,6 +107,31 @@ TEST(Persistence, FlippedByteIsCorrupt) {
   EXPECT_TRUE(b.manifest.documents.empty());
 }
 
+TEST(Persistence, TrailingGarbageHeaderAndChecksumFlipsAreCorrupt) {
+  const std::string good = save(filled(), {1, "ok"});
+  for (const size_t at : {size_t(0), size_t(5), good.size() - 1, good.size() - 4}) {
+    std::string bytes = good;
+    bytes[at] ^= 0x40;
+    ReaderHubClient b(seqId, nullptr);
+    SyncStatus s;
+    const StateLoad r = load(bytes, b, s);
+    EXPECT_NE(r, StateLoad::Ok) << at;
+    EXPECT_TRUE(b.queue.empty());
+  }
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus s;
+  EXPECT_EQ(load(good + "x", b, s), StateLoad::Corrupt);
+}
+
+TEST(Persistence, CorruptCountsAndLengthsAreRejectedWithoutHugeAllocations) {
+  std::string bytes = save(filled(), {1, "ok"});
+  // outcome length (offset 16) -> 0x00FFFFFF
+  bytes[16] = char(0xff); bytes[17] = char(0xff); bytes[18] = char(0xff);
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus s;
+  EXPECT_EQ(load(bytes, b, s), StateLoad::Corrupt);
+}
+
 TEST(Persistence, OtherVersionIsReported) {
   std::string bytes = save(filled(), {});
   bytes[4] = 99;
@@ -147,7 +172,7 @@ TEST(Config, MissingOrInvalidIsNullopt) {
 }
 
 TEST(FileName, RoundTripAndRejects) {
-  const std::string doc = "0b5c1e2a-4a6f-4f0e-9a43-1d2f3e4a5b6c", ver(64, 'f');
+  const std::string doc = "0b5c1e2a4a6f4f0e9a431d2f3e4a5b6c", ver(64, 'f');
   const std::string name = documentFileName(doc, ver);
   EXPECT_EQ(name, doc + "-" + ver + ".epub");
   std::string d, v;

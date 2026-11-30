@@ -56,18 +56,44 @@ LoadResult loadState(ReaderHubClient& client, SyncStatus& status) {
   // A crash inside HalStorage::replaceFile can leave only the backup: put it back.
   if (!Storage.exists(STATE) && Storage.exists(STATE_BAK)) Storage.rename(STATE_BAK, STATE);
   // A leftover state.bin.tmp is never read: it may be half written.
-  HalFile file;
   if (!Storage.exists(STATE)) return LoadResult::Missing;
-  StateLoad result = StateLoad::Corrupt;
-  if (Storage.openFileForRead(TAG, STATE, file)) {
-    result = readState([&](void* data, size_t len) { return size_t(std::max(0, file.read(data, len))); }, client, status);
-    file.close();
+  auto unreadable = [&] {
+    client.queue.clear();
+    client.docs.clear();
+    client.toApply.clear();
+    client.manifest = {};
+    status = {};
+    return LoadResult::Unreadable;
+  };
+  HalFile file;
+  if (!Storage.openFileForRead(TAG, STATE, file)) {
+    LOG_ERR(TAG, "cannot open the state file, leaving it in place");
+    return unreadable();
+  }
+  bool ioError = false;
+  const StateLoad result = readState(
+      [&](void* data, size_t len) {
+        const int n = file.read(data, len);
+        if (n < 0) ioError = true;
+        return size_t(std::max(0, n));
+      },
+      client, status);
+  file.close();
+  if (ioError) {
+    LOG_ERR(TAG, "read error on the state file, leaving it in place");
+    return unreadable();
   }
   if (result == StateLoad::Ok) return LoadResult::Ok;
-  // Never overwrite what may be the only copy of reading positions: keep it for inspection.
-  LOG_ERR(TAG, "state file %s: setting it aside", result == StateLoad::WrongVersion ? "has another version" : "unreadable");
-  Storage.remove(STATE_CORRUPT);
-  Storage.rename(STATE, STATE_CORRUPT);
+  // Never overwrite what may be the only copy of reading positions: keep it, numbered so an
+  // earlier aside copy survives.
+  LOG_ERR(TAG, "state file %s: setting it aside", result == StateLoad::WrongVersion ? "has another version" : "is corrupt");
+  for (int i = 1; i < 1000; i++) {
+    const std::string aside = std::string(STATE_CORRUPT) + "." + std::to_string(i);
+    if (!Storage.exists(aside.c_str())) {
+      Storage.rename(STATE, aside.c_str());
+      break;
+    }
+  }
   return LoadResult::SetAside;
 }
 
@@ -75,12 +101,20 @@ bool saveState(const ReaderHubClient& client, const SyncStatus& status) {
   if (!Storage.ensureDirectoryExists(DIR)) return false;
   HalFile file;
   if (!Storage.openFileForWrite(TAG, STATE_TMP, file)) return false;
+  size_t total = 0;
   const bool written = writeState(client, status, [&](const void* data, size_t len) {
+    total += len;
     return file.write(data, len) == len;
   });
   file.flush();
-  file.close();
-  if (!written || !Storage.replaceFile(STATE_TMP, STATE)) {
+  const bool closed = file.close();
+  // HalFile::flush() has no result: check the size on the card before publishing the tmp file.
+  bool sized = false;
+  if (written && closed) {
+    HalFile check;
+    sized = Storage.openFileForRead(TAG, STATE_TMP, check) && check.fileSize() == total;
+  }
+  if (!sized || !Storage.replaceFile(STATE_TMP, STATE)) {
     LOG_ERR(TAG, "saving the state failed");
     Storage.remove(STATE_TMP);
     return false;
@@ -103,21 +137,26 @@ bool commitDownload(const std::string& doc, const std::string& version) {
   return !path.empty() && Storage.replaceFile((path + ".part").c_str(), path.c_str());
 }
 
-std::map<std::string, std::string> listHeldFiles() {
-  std::map<std::string, std::string> held;
-  std::map<std::string, uint32_t> modified;
+std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest) {
+  std::map<std::string, std::string> wanted;  // the manifest's version per document
+  for (const auto& d : manifest.documents) wanted[d.id] = d.file;
+
+  struct Best {
+    std::string version;
+    uint32_t modified;
+  };
+  std::map<std::string, Best> best;
   for (const auto& e : listDir()) {
     std::string doc, version;
     if (!parseDocumentFileName(e.name, doc, version)) continue;
-    const auto it = modified.find(doc);
-    if (it == modified.end() || e.modified > it->second) {
-      if (it != modified.end()) Storage.remove(filePath(doc, held[doc]).c_str());
-      held[doc] = version;
-      modified[doc] = e.modified;
-    } else {
-      Storage.remove(filePath(doc, version).c_str());
-    }
+    const auto it = best.find(doc);
+    const bool wins = it == best.end() || e.modified > it->second.modified ||
+                      (e.modified == it->second.modified && wanted[doc] == version);
+    if (it != best.end()) Storage.remove(filePath(doc, wins ? it->second.version : version).c_str());
+    if (wins) best[doc] = {version, e.modified};
   }
+  std::map<std::string, std::string> held;
+  for (const auto& [doc, b] : best) held[doc] = b.version;
   return held;
 }
 
