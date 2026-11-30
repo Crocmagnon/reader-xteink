@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""Run the X4 Pro simulator. Use through mise (it supplies the toolchain shell):
+  mise run sim                      window, interactive
+  mise run sim-run <scenario-file>  headless scenario, outputs in dev/out/sim/<scenario>/
+"""
+import os, re, shutil, struct, subprocess, sys, zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROGRAM = ROOT / ".pio/build/simulator_x4pro/program"
+OUT = ROOT / "dev/out/sim"
+TIMEOUT = 120  # seconds, whole scenario; the simulator's own WAIT timeout is 30 s
+
+
+def fresh_sd(out: Path) -> Path:
+    sd = out / "sd"
+    shutil.rmtree(sd, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/sd", sd)
+    return sd
+
+
+def bmp_to_png(bmp: Path) -> Path:
+    d = bmp.read_bytes()
+    (off,) = struct.unpack_from("<I", d, 10)
+    w, h = struct.unpack_from("<ii", d, 18)
+    (bpp,) = struct.unpack_from("<H", d, 28)
+    assert bpp in (24, 32), f"unsupported BMP depth {bpp}"
+    step, rows = bpp // 8, []
+    stride = (w * step + 3) // 4 * 4
+    for y in range(abs(h)):
+        r = d[off + y * stride : off + y * stride + w * step]
+        rows.append(b"".join(bytes((r[i + 2], r[i + 1], r[i])) for i in range(0, len(r), step)))
+    if h > 0:
+        rows.reverse()  # bottom-up
+    raw = b"".join(b"\0" + r for r in rows)
+
+    def chunk(t, c):
+        return struct.pack(">I", len(c)) + t + c + struct.pack(">I", zlib.crc32(t + c))
+
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, abs(h), 8, 2, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+    out = bmp.with_suffix(".png")
+    out.write_bytes(png)
+    bmp.unlink()
+    return out
+
+
+def window():
+    out = OUT / "window"
+    out.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "CROSSPOINT_SIM_SD": str(fresh_sd(out))}
+    sys.exit(subprocess.call([str(PROGRAM)], env=env, cwd=ROOT))
+
+
+def run(scenario: Path):
+    if not scenario.is_file():
+        sys.exit(f"scenario not found: {scenario}")
+    name = scenario.stem
+    out = OUT / name
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    steps, n, nw, prev = [], 0, 0, 0
+    for line in scenario.read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if re.fullmatch(r"\d+:SHOT", line):  # bare SHOT: numbered file in the output directory
+            n += 1
+            line += f":{out}/shot-{n}.bmp"
+        t = int(line.split(":", 1)[0])
+        if ":WAIT:" in line:
+            # screenshot of the screen the wait starts from, so a failing WAIT can point at it
+            nw += 1
+            steps.append(f"{prev + 300}:SHOT:{out}/prewait-{nw}.bmp")
+            prev = 0
+        else:
+            prev = t
+        steps.append(line)
+    waits = [s for s in steps if ":WAIT:" in s]
+    env = {
+        **{k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")},
+        "SDL_VIDEODRIVER": "dummy",
+        "CROSSPOINT_SIM_SD": str(fresh_sd(out)),
+        "CROSSPOINT_SIM_SCREEN_TEXT": "1",
+        "CROSSPOINT_SIM_INPUT_SCRIPT": ";".join(steps),
+    }
+    log = out / "log.txt"
+    try:
+        with log.open("w") as f:
+            rc = subprocess.run([str(PROGRAM)], env=env, cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=TIMEOUT).returncode
+        why = ""
+    except subprocess.TimeoutExpired:
+        rc, why = 124, f"whole scenario exceeded {TIMEOUT} s"
+    text = log.read_text(errors="replace")
+    pngs = {}
+    for p in out.glob("*.bmp"):
+        try:
+            pngs[p.stem] = bmp_to_png(p)
+        except Exception as e:  # truncated BMP (simulator killed mid-write): keep the report
+            print(f"skipping unreadable screenshot {p}: {e}", file=sys.stderr)
+    if rc == 0:
+        for p in out.glob("prewait-*.png"):
+            p.unlink()
+        print(f"PASS {name}: log {log}, screenshots {sorted(str(p) for k, p in pngs.items() if k.startswith('shot-'))}")
+        return 0
+    done = len(re.findall(r"^\[SIM\] WAIT matched", text, re.M))
+    step = waits[done] if done < len(waits) else why or "(no WAIT pending)"
+    last_shot = pngs.get(f"prewait-{done + 1}") or (max(pngs.values(), key=lambda p: p.stat().st_mtime) if pngs else "none")
+    print(f"FAIL {name} (exit {rc}) at step: {step}\n  log: {log}\n  last screenshot: {last_shot}", file=sys.stderr)
+    last = [l for l in text.splitlines() if l.startswith("[SIM] SCREEN")][-1:]
+    if last:
+        print(f"  last screen text: {last[0]}", file=sys.stderr)
+    return rc
+
+
+if __name__ == "__main__":
+    if not PROGRAM.exists():
+        sys.exit(f"{PROGRAM} missing: run `mise run pio -- run -e simulator_x4pro`")
+    if sys.argv[1:2] == ["window"]:
+        window()
+    elif sys.argv[1:2] == ["run"] and len(sys.argv) == 3:
+        sys.exit(run(Path(sys.argv[2])))
+    else:
+        sys.exit(__doc__)

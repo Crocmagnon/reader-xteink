@@ -1,0 +1,5 @@
+# Boot to the home screen and take a screenshot.
+# Times are in ms since the last matched WAIT (or process start), not since the previous step.
+0:WAIT:Entering activity: Home
+300:SHOT
+800:QUIT

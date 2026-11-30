@@ -1,0 +1,4 @@
+# Waits for a line that never comes: must time out (30 s), exit non-zero and name this step.
+0:WAIT:Entering activity: Home
+500:DOWN
+0:WAIT:Entering activity: DoesNotExist
