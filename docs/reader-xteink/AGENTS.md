@@ -80,6 +80,16 @@ Scenarios (`dev/scenarios/`):
 - `fail.txt`: waits for a line that never comes, to see the failure report.
 - `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
 - `opds.txt`: OPDS browser on the local catalogue.
+- `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
+  stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`). Source its `dev/stack/run/env` with
+  `set -a` first: with `READER_HUB_URL` and `READER_HUB_TOKEN` set, `dev/sim.py` writes `/.reader-hub/config.json`
+  and saves the simulator's Wi-Fi network in the run's SD (never in `dev/sd/`). `readerhub-token` wants a wrong
+  `READER_HUB_TOKEN`; `readerhub-cancel` wants `READER_HUB_URL` pointing at `dev/slow_proxy.py <stack url>`, which
+  holds each file download 3 s so Back lands during one.
+
+Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
+earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
+`settings.json` selecting that UI language.
 
 `mise run smoke-sim` runs `smoke` and `opds` and checks the catalogue request reached the host.
 The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on failure) and the failure

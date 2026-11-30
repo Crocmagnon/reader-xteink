@@ -1,0 +1,10 @@
+# A refused token (READER_HUB_TOKEN set to a wrong value): the status line says so, nothing changes.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: (Jeton refusé|Token refused)
+500:SHOT
+800:QUIT

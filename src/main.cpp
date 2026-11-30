@@ -366,7 +366,8 @@ static bool sleepJoinFailed = false;
 // network is tried directly. With several, a scan finds which are in range:
 // the last-used one comes first, then the strongest. The scan costs a few
 // seconds but avoids waiting out the join deadline on a network that is not there.
-static std::vector<WifiCredential> pickSleepNetworks() {
+// reader-hub: not static, the reader-hub sync joins the same way (src/readerhub/SyncRunner.cpp).
+std::vector<WifiCredential> pickSleepNetworks() {
   std::vector<WifiCredential> picked;
   if (WIFI_STORE.getCredentialCount() <= 1) {
     if (auto only = WIFI_STORE.getCredentialAt(0)) picked.push_back(std::move(*only));
