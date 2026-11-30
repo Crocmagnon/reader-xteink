@@ -1,0 +1,86 @@
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <limits>
+
+#include "Position.h"
+#include "WireJson.h"
+
+TEST(Position, FractionClampedAndRoundTrips) {
+  EXPECT_EQ(fractionFromOffset(0, 1000), 0.0);
+  EXPECT_DOUBLE_EQ(fractionFromOffset(500, 1000), 0.5);
+  EXPECT_EQ(fractionFromOffset(2000, 1000), 1.0);
+  EXPECT_EQ(fractionFromOffset(5, 0), 0.0);
+  for (const uint32_t total : {1u, 7u, 1000u, 99991u, 3000000u}) {
+    for (const uint32_t off : {0u, total / 2, total - 1}) {
+      EXPECT_EQ(offsetFromFraction(fractionFromOffset(off, total), total), off) << off << "/" << total;
+    }
+  }
+}
+
+TEST(Position, OffsetFromFractionClamps) {
+  EXPECT_EQ(offsetFromFraction(-0.5, 100), 0u);
+  EXPECT_EQ(offsetFromFraction(1.0, 100), 99u);
+  EXPECT_EQ(offsetFromFraction(7.0, 100), 99u);
+  EXPECT_EQ(offsetFromFraction(0.5, 0), 0u);
+  EXPECT_EQ(offsetFromFraction(0.256, 100), 25u);
+}
+
+TEST(Wire, EmptyRequest) { EXPECT_EQ(encodeSyncRequest({}, {}), R"({"updates":[],"held":{},"saves":[]})"); }
+
+TEST(Wire, SetPositionWithCycleNumber) {
+  Update u;
+  u.id = "u1";
+  u.documentId = "d1";
+  u.cycle = 2;
+  u.position = Position{1, "v1", 3, 0.25, true};
+  u.newCycleToken = "";
+  u.baseRev = 5;
+  u.prevWriteId = "w0";
+  EXPECT_EQ(encodeSyncRequest({u}, {{"d1", "v1"}, {"d2", "v9"}}),
+            R"({"updates":[{"id":"u1","document_id":"d1","cycle":2,"kind":"set_position",)"
+            R"("position":{"format":1,"file":"v1","spine":3,"fraction":0.25,"approximate":true},)"
+            R"("new_cycle_token":"","base_rev":5,"prev_write_id":"w0"}],)"
+            R"("held":{"d1":"v1","d2":"v9"},"saves":[]})");
+}
+
+TEST(Wire, CycleTokenReplacesCycle) {
+  Update u;
+  u.id = "u2";
+  u.documentId = "d1";
+  u.cycle = 3;
+  u.cycleToken = "tok";
+  u.kind = Update::MarkRead;
+  u.newCycleToken = "new";
+  const std::string json = encodeSyncRequest({u}, {});
+  EXPECT_NE(json.find(R"("cycle_token":"tok")"), std::string::npos);
+  EXPECT_EQ(json.find(R"("cycle":)"), std::string::npos);
+  EXPECT_NE(json.find(R"("kind":"mark_read","position":null,"new_cycle_token":"new")"), std::string::npos);
+}
+
+TEST(Wire, MarkUnreadKind) {
+  Update u;
+  u.kind = Update::MarkUnread;
+  EXPECT_NE(encodeSyncRequest({u}, {}).find(R"("kind":"mark_unread")"), std::string::npos);
+}
+
+TEST(Wire, EscapesStrings) {
+  EXPECT_EQ(encodeSyncRequest({}, {{"a\"b\\c\n\t\x01 é", "v"}}),
+            "{\"updates\":[],\"held\":{\"a\\\"b\\\\c\\n\\t\\u0001 é\":\"v\"},\"saves\":[]}");
+}
+
+TEST(Wire, NonFiniteFractionStaysValidJson) {
+  for (const double f : {std::nan(""), std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()}) {
+    Update u;
+    u.cycle = 1;
+    u.position = Position{1, "v", 0, f, true};
+    const std::string json = encodeSyncRequest({u}, {});
+    EXPECT_EQ(json.find("nan"), std::string::npos);
+    EXPECT_EQ(json.find("inf"), std::string::npos);
+    EXPECT_NE(json.find(R"("fraction":0,)"), std::string::npos) << f;
+  }
+  Update u;
+  u.cycle = 1;
+  u.position = Position{1, "v", 0, 1.5, true};
+  EXPECT_NE(encodeSyncRequest({u}, {}).find(R"("fraction":1,)"), std::string::npos);
+}
