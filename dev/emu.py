@@ -51,6 +51,10 @@ def run_cli(cmd, records: Path):
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
             return 124
+        except BaseException:  # Ctrl-C does not reach the new session: kill qemu ourselves
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            raise
 
 
 def failure(name: str, rc: int, records: Path, run: Path) -> None:
@@ -62,7 +66,7 @@ def failure(name: str, rc: int, records: Path, run: Path) -> None:
         except ValueError:
             pass
     bad = next((r for r in recs if r.get("ok") is False), None) or next((r for r in recs if r.get("type") == "end"), {})
-    step = bad.get("text") or (f"(whole run exceeded {TIMEOUT} s)" if rc == 124 else "(none: the run did not start)")
+    step = bad.get("text") or (f"(whole run exceeded {TIMEOUT} s)" if rc == 124 else f"(no failed step recorded: the CLI exited with {rc}, see the log)")
     shot = run / "fail/last.png"
     print(f"FAIL {name} (exit {rc})\n  failed step: {step}\n  error: {bad.get('error') or '-'}\n  log: {run}/log.txt\n"
           f"  last screenshot: {shot if shot.exists() else 'none'}\n  report: {run}/report.html, records: {records}", file=sys.stderr)
@@ -160,10 +164,11 @@ def compare(base: Path):
     (out / "sd.img").unlink(missing_ok=True)
     if rc == 0:
         print(f"DONE compare: {out}/run/compare.md, {out}/run/report.html")
-    else:  # the per-side run directories hold log.txt and fail/last.png; compare.md has the failing step in its Result row
-        md = out / "run/compare.md"
-        res = next((l for l in md.read_text().splitlines() if l.startswith("| Result")), "") if md.exists() else ""
-        print(f"FAIL compare (exit {rc}{', whole run exceeded %d s' % TIMEOUT if rc == 124 else ''})\n  {res}\n  per-side logs and fail/last.png: {out}/run/*/", file=sys.stderr)
+    else:
+        for side in ("base", "new"):
+            d = out / "run" / side
+            if d.is_dir():
+                failure(f"compare {side}", rc, d / "run.jsonl", d)
     return rc
 
 
