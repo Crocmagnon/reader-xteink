@@ -11,6 +11,7 @@ add_executable(ReaderHubTest
 
 target_include_directories(ReaderHubTest PRIVATE
   ${REPO_ROOT}/lib/ReaderHub
+  ${CMAKE_CURRENT_SOURCE_DIR}/stubs  # no-op Logging.h (the real one needs Arduino)
   ${REPO_ROOT}/freeink-sdk/libs/network/JsonSax/include
 )
 target_compile_definitions(ReaderHubTest PRIVATE READER_HUB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")

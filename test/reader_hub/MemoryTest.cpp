@@ -52,48 +52,42 @@ std::string document(int i, size_t descriptionLength) {
 }
 
 struct Measure {
-  size_t reply = 0;      // bytes fed
+  size_t reply = 0;      // reply size
   size_t firstPeak = 0;  // first sync into an empty client, above the heap in use before
   size_t peak = 0;       // a second sync: the previous manifest is kept until the new one is accepted
   size_t kept = 0;       // the client's state afterwards, held files map included
 };
 
-// Streams a reply in 1 KB chunks, generated document by document so it is never whole in RAM.
-size_t feedReply(ManifestReader& reader, size_t docs, size_t descriptionLength) {
-  size_t fed = 0;
-  std::string pending =
+std::string makeReply(size_t docs, size_t descriptionLength) {
+  std::string out =
       R"({"libraries":[{"id":"books","name":"Livres","group":"","sources":[],"labels":[],"status":"any","sort":[]},)"
       R"({"id":"all","name":"Tout","group":"","sources":[],"labels":[],"status":"any","sort":[]}],"groups":[],"documents":[)";
-  pending.reserve(8192 + 2 * descriptionLength);
-  const auto drain = [&](bool all) {
-    size_t off = 0;
-    while (pending.size() - off >= 1024 || (all && off < pending.size())) {
-      const size_t n = std::min<size_t>(1024, pending.size() - off);
-      reader.feed(pending.data() + off, n);
-      fed += n;
-      off += n;
-    }
-    pending.erase(0, off);
-  };
   for (size_t i = 0; i < docs; i++) {
-    if (i) pending += ',';
+    if (i) out += ',';
     // Every tenth description is longer than the parser's token buffer.
-    pending += document(static_cast<int>(i), i % 10 == 0 ? descriptionLength * 2 : descriptionLength);
-    drain(false);
+    out += document(static_cast<int>(i), i % 10 == 0 ? descriptionLength * 2 : descriptionLength);
   }
-  pending += R"(],"tokens":{},"saves":[],"count":)" + std::to_string(docs) + R"(,"complete":true})";
-  drain(true);
-  return fed;
+  return out + R"(],"tokens":{},"saves":[],"count":)" + std::to_string(docs) + R"(,"complete":true})";
+}
+
+// As the HTTP stream will: 1 KB at a time.
+void feedChunks(ManifestReader& reader, const std::string& json) {
+  for (size_t off = 0; off < json.size(); off += 1024) {
+    reader.feed(json.data() + off, std::min<size_t>(1024, json.size() - off));
+  }
 }
 
 Measure measure(size_t docs, size_t descriptionLength) {
   Measure m;
+  // Made before the measure starts: the reply buffer stands for the network, not the parser.
+  const std::string json = makeReply(docs, descriptionLength);
+  m.reply = json.size();
   const size_t base = heapNow;
   ReaderHubClient c(+[](void*) { return std::string("id"); }, nullptr);
   for (int sync = 0; sync < 2; sync++) {
     heapPeak = heapNow;
     auto reader = std::make_unique<ManifestReader>(c.manifest.documents.size());
-    m.reply = feedReply(*reader, docs, descriptionLength);
+    feedChunks(*reader, json);
     EXPECT_TRUE(c.applyReply(*reader, {}, {}).accepted);
     reader.reset();
     (sync == 0 ? m.firstPeak : m.peak) = heapPeak - base;
@@ -130,7 +124,7 @@ TEST(ManifestMemory, FiveHundredDocumentsParseWithBoundedMemory) {
 
 TEST(ManifestMemory, TooManyDocumentsAreRejected) {
   ManifestReader r;
-  feedReply(r, ManifestReader::MAX_DOCUMENTS + 1, 0);
+  feedChunks(r, makeReply(ManifestReader::MAX_DOCUMENTS + 1, 0));
   EXPECT_FALSE(r.accepted());
   EXPECT_LE(r.manifest.documents.size(), ManifestReader::MAX_DOCUMENTS);
 }

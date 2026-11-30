@@ -11,20 +11,28 @@
 
 // What the device keeps per document besides the manifest.
 struct DocState {
-  AdoptedState adopted;                   // its positionRev is the base of the next position write
+  int cycle = 0;                          // adopted
+  std::string status;                     // adopted: unread | reading | read
+  int64_t positionRev = 0;                // adopted: the base of the next position write
   std::string lastWriteId;                // this device's last position write (or unread)
   std::optional<Position> localPosition;  // the last position read here, resent after a server restore
   std::string pendingCycleToken;          // our unread's token until the server numbers its cycle
-  std::optional<AdoptedState> toApply;    // a position written elsewhere, not applied here yet
 
   bool operator==(const DocState&) const = default;
+};
+
+// A position written elsewhere, not applied here yet.
+struct PendingPosition {
+  Position position;
+  int64_t rev = 0;
+
+  bool operator==(const PendingPosition&) const = default;
 };
 
 struct ApplyResult {
   bool accepted = false;                                       // false: nothing changed
   std::vector<std::pair<std::string, std::string>> downloads;  // document id, file version
   std::vector<std::string> deletes;                            // documents whose files to remove
-  std::vector<std::pair<std::string, Position>> positions;     // written elsewhere, see positionToApply
 };
 
 // Returns a fresh UUID v4 (the hardware RNG on the device).
@@ -43,7 +51,8 @@ class ReaderHubClient {
   // The request body for the whole queue; sentIds receives the IDs it carries.
   std::string buildRequest(std::vector<std::string>& sentIds);
 
-  // Adopts a reply, or changes nothing if the reader did not accept it. protectedDocs (the open
+  // Adopts a reply, or changes nothing if the reader did not accept it. Consumes the reader: its
+  // manifest is moved out. protectedDocs (the open
   // book, the book being read at sleep) are not deleted, re-versioned or repositioned. The caller
   // downloads and deletes, then updates `held`.
   ApplyResult applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
@@ -59,6 +68,7 @@ class ReaderHubClient {
 
   std::vector<Update> queue;
   std::map<std::string, DocState> docs;
+  std::map<std::string, PendingPosition> toApply;
   Manifest manifest;
   // Not persisted: the files on the card (document id -> version), set by the storage layer.
   std::map<std::string, std::string> held;

@@ -89,7 +89,7 @@ class ClientTest : public ::testing::Test {
 
   // Document "d" adopted at cycle 1, reading at 10 %, its file v1 on the card.
   void reading() {
-    c.docs["d"] = DocState{state(1, "reading", 0.1, 3, "w0"), "", pos(0.1), "", std::nullopt};
+    c.docs["d"] = DocState{1, "reading", 3, "", pos(0.1), ""};
     c.held["d"] = "v1";
   }
   DocState& d() { return c.docs.at("d"); }
@@ -224,14 +224,14 @@ TEST_F(ClientTest, TokensRewriteQueuedUpdates) {
   EXPECT_EQ(c.queue[0].cycle, 4);
   EXPECT_EQ(c.queue[0].cycleToken, "");
   EXPECT_EQ(d().pendingCycleToken, "");
-  EXPECT_EQ(d().adopted.cycle, 4);
+  EXPECT_EQ(d().cycle, 4);
 }
 
 TEST_F(ClientTest, QueuedStatusIsNotAdopted) {
   reading();
   c.queueMarkRead("d");
   ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "unread", 0.1, 3, "w0")}})).accepted);
-  EXPECT_EQ(d().adopted.status, "reading");
+  EXPECT_EQ(d().status, "reading");
   EXPECT_EQ(c.status("d"), "read");
 }
 
@@ -241,9 +241,8 @@ TEST_F(ClientTest, QueuedPositionIsNotAdopted) {
   const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
   ASSERT_TRUE(r.accepted);
   ASSERT_EQ(c.queue.size(), 1u);
-  EXPECT_TRUE(r.positions.empty());
-  EXPECT_EQ(d().adopted.positionRev, 3);
-  EXPECT_EQ(d().adopted.position, pos(0.1));
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().positionRev, 3);
   EXPECT_EQ(c.positionToApply("d"), std::nullopt);
 }
 
@@ -253,26 +252,25 @@ TEST_F(ClientTest, OwnWriteIsAdoptedSilently) {
   std::vector<std::string> sent;
   c.buildRequest(sent);
   const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.4, 4, sent[0])}}), sent);
-  EXPECT_TRUE(r.positions.empty());
-  EXPECT_EQ(d().adopted.positionRev, 4);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().positionRev, 4);
   EXPECT_EQ(c.positionToApply("d"), std::nullopt);
 }
 
 TEST_F(ClientTest, ForeignPositionAdvancesBaseOnlyOnceApplied) {
   reading();
   const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
-  ASSERT_EQ(r.positions.size(), 1u);
-  EXPECT_EQ(r.positions[0], (std::pair<std::string, Position>{"d", pos(0.7)}));
+  ASSERT_TRUE(r.accepted);
   EXPECT_EQ(c.positionToApply("d"), pos(0.7));
-  EXPECT_EQ(d().adopted.positionRev, 3) << "not applied yet: the base stays";
+  EXPECT_EQ(d().positionRev, 3) << "not applied yet: the base stays";
 
   // Still not applied at the next sync: offered again, base unchanged.
-  EXPECT_EQ(applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}})).positions.size(), 1u);
-  EXPECT_EQ(d().adopted.positionRev, 3);
+  applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
+  EXPECT_EQ(c.positionToApply("d"), pos(0.7));
+  EXPECT_EQ(d().positionRev, 3);
 
   c.positionApplied("d");
-  EXPECT_EQ(d().adopted.positionRev, 4);
-  EXPECT_EQ(d().adopted.positionWriteId, "other");
+  EXPECT_EQ(d().positionRev, 4);
   EXPECT_EQ(d().localPosition, pos(0.7));
   EXPECT_EQ(c.positionToApply("d"), std::nullopt);
   c.queueSetPosition("d", pos(0.8));
@@ -290,12 +288,12 @@ TEST_F(ClientTest, LocalWriteSupersedesUnappliedPosition) {
 TEST_F(ClientTest, NewerCycleResetsLocalPositionAndStatus) {
   reading();
   const ApplyResult r = applyJson(c, reply({{"d", state(2, "unread", 0.0, 4, "other")}}));
-  EXPECT_EQ(d().adopted.cycle, 2);
-  EXPECT_EQ(d().adopted.status, "unread");
+  EXPECT_EQ(d().cycle, 2);
+  EXPECT_EQ(d().status, "unread");
   EXPECT_EQ(c.status("d"), "unread");
   EXPECT_EQ(d().localPosition, std::nullopt);
-  ASSERT_EQ(r.positions.size(), 1u);
-  EXPECT_EQ(r.positions[0].second, pos(0.0));
+  ASSERT_TRUE(r.accepted);
+  EXPECT_EQ(c.positionToApply("d"), pos(0.0));
   c.queueMarkRead("d");
   EXPECT_EQ(c.queue[0].cycle, 2);
 }
@@ -308,9 +306,9 @@ TEST_F(ClientTest, OwnUnreadIsNotANewerCycle) {
   const Update unread = c.queue[0];
   const ApplyResult r =
       applyJson(c, reply({{"d", state(2, "unread", 0.0, 4, unread.id)}}, Tokens{{unread.newCycleToken, 2}}), sent);
-  EXPECT_TRUE(r.positions.empty());
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
   EXPECT_EQ(d().localPosition, pos(0.2));
-  EXPECT_EQ(d().adopted.cycle, 2);
+  EXPECT_EQ(d().cycle, 2);
   ASSERT_EQ(c.queue.size(), 1u);
   EXPECT_EQ(c.queue[0].cycle, 2);
   EXPECT_EQ(c.queue[0].cycleToken, "");
@@ -322,16 +320,16 @@ TEST_F(ClientTest, OwnUnreadAdoptedSilently) {
   const Update unread = c.queue[0];
   const ApplyResult r = applyJson(
       c, reply({{"d", state(2, "unread", 0.0, 4, unread.id)}}, Tokens{{unread.newCycleToken, 2}}), {unread.id});
-  EXPECT_TRUE(r.positions.empty());
-  EXPECT_EQ(d().adopted.positionRev, 4);
-  EXPECT_EQ(d().adopted.status, "unread");
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().positionRev, 4);
+  EXPECT_EQ(d().status, "unread");
 }
 
 TEST_F(ClientTest, RestoredServerRequeuesLocalPosition) {
   reading();
   d().lastWriteId = "w0";
   const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.05, 1, "old")}}));
-  EXPECT_TRUE(r.positions.empty());
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
   ASSERT_EQ(c.queue.size(), 1u);
   const Update& u = c.queue[0];
   EXPECT_EQ(u.kind, Update::SetPosition);
@@ -339,7 +337,7 @@ TEST_F(ClientTest, RestoredServerRequeuesLocalPosition) {
   EXPECT_EQ(u.baseRev, 1);
   EXPECT_EQ(u.prevWriteId, "w0");
   EXPECT_EQ(d().lastWriteId, u.id);
-  EXPECT_EQ(d().adopted.positionRev, 1);
+  EXPECT_EQ(d().positionRev, 1);
 }
 
 TEST_F(ClientTest, RestoredServerRebasesQueuedPosition) {
@@ -379,9 +377,9 @@ TEST_F(ClientTest, DownloadsMissingAndOlderFiles) {
 
 TEST_F(ClientTest, NewDocumentWrittenElsewhereOffersItsPosition) {
   const ApplyResult r = applyJson(c, reply({{"n", state(1, "reading", 0.6, 4, "other")}}));
-  EXPECT_EQ(c.docs.at("n").adopted.status, "reading");
-  EXPECT_EQ(c.docs.at("n").adopted.positionRev, 0);
-  ASSERT_EQ(r.positions.size(), 1u);
+  EXPECT_EQ(c.docs.at("n").status, "reading");
+  EXPECT_EQ(c.docs.at("n").positionRev, 0);
+  ASSERT_TRUE(r.accepted);
   EXPECT_EQ(c.positionToApply("n"), pos(0.6));
 }
 
@@ -410,15 +408,15 @@ TEST_F(ClientTest, ProtectedDocumentIsNotReversionedOrRepositioned) {
   const Doc next{"d", state(2, "read", 0.7, 4, "other"), "v2"};
   ApplyResult r = applyJson(c, reply({next}), {}, {"d"});
   EXPECT_TRUE(r.downloads.empty());
-  EXPECT_TRUE(r.positions.empty());
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
   EXPECT_EQ(d(), before);
   EXPECT_EQ(c.status("d"), "reading");
 
   r = applyJson(c, reply({next}));
   using P = std::pair<std::string, std::string>;
   EXPECT_EQ(r.downloads, (std::vector<P>{{"d", "v2"}}));
-  ASSERT_EQ(r.positions.size(), 1u);
-  EXPECT_EQ(d().adopted.cycle, 2);
+  EXPECT_EQ(c.positionToApply("d"), pos(0.7));
+  EXPECT_EQ(d().cycle, 2);
   EXPECT_EQ(c.status("d"), "read");
 }
 
@@ -435,16 +433,38 @@ TEST_F(ClientTest, ProtectedDocumentStillLearnsItsUnreadCycle) {
   EXPECT_EQ(c.queue[1].cycle, 2);
 }
 
+// Review Focus 3: the Kobo wrote a position while the X4 Pro had its own queued. The server's
+// reconciliation decides; the device adopts its answer without losing its own position.
+TEST_F(ClientTest, ConcurrentKoboWriteIsOfferedAndLocalPositionKept) {
+  reading();
+  d().lastWriteId = "w0";
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> sent;
+  const std::string body = c.buildRequest(sent);
+  EXPECT_NE(body.find(R"("base_rev":3,"prev_write_id":"w0")"), std::string::npos);
+  // The Kobo's 0.6 (rev 4) was there first; ours was concurrent and behind: the furthest wins.
+  const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.6, 4, "kobo-write")}}), sent);
+  ASSERT_TRUE(r.accepted);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.positionToApply("d"), pos(0.6));
+  EXPECT_EQ(d().localPosition, pos(0.4));
+  EXPECT_EQ(d().positionRev, 3);
+  c.positionApplied("d");
+  EXPECT_EQ(d().positionRev, 4);
+  EXPECT_EQ(d().localPosition, pos(0.6));
+}
+
 // --- Reply checks (Review Focus 1) ---
 
 namespace {
 struct Snapshot {
   std::vector<Update> queue;
   std::map<std::string, DocState> docs;
+  std::map<std::string, PendingPosition> toApply;
   Manifest manifest;
   bool operator==(const Snapshot&) const = default;
 };
-Snapshot snap(const ReaderHubClient& c) { return {c.queue, c.docs, c.manifest}; }
+Snapshot snap(const ReaderHubClient& c) { return {c.queue, c.docs, c.toApply, c.manifest}; }
 }  // namespace
 
 TEST_F(ClientTest, RejectedRepliesChangeNothing) {
@@ -452,12 +472,18 @@ TEST_F(ClientTest, RejectedRepliesChangeNothing) {
   c.queueSetPosition("d", pos(0.4));
   std::vector<std::string> sent;
   c.buildRequest(sent);
-  ASSERT_TRUE(
-      applyJson(c, reply({{"d", state(1, "reading", 0.4, 4, sent[0])}, {"e", state(1, "unread", 0, 0, "")}}), {})
-          .accepted);
+  ASSERT_TRUE(applyJson(c,
+                        reply({{"d", state(1, "reading", 0.4, 4, sent[0])},
+                               {"e", state(1, "unread", 0, 0, "")},
+                               {"f", state(1, "reading", 0.5, 2, "elsewhere")}}),
+                        {})
+                  .accepted);
+  ASSERT_EQ(c.toApply.size(), 1u);
   const Snapshot before = snap(c);
   const std::vector<Doc> docs{{"e", state(1, "unread", 0, 0, "")}};  // "d" left: would be deleted
-  for (const std::string& bad : {reply(docs, {}, -1, false), reply(docs, {}, 2), reply(docs, {}, 0),
+  std::string stringTrue = reply(docs);
+  stringTrue.replace(stringTrue.rfind("true"), 4, "\"true\"");
+  for (const std::string& bad : {reply(docs, {}, -1, false), reply(docs, {}, 2), reply(docs, {}, 0), stringTrue,
                                  std::string(R"({"documents":[]})"), std::string("not json"), std::string()}) {
     const ApplyResult r = applyJson(c, bad, sent);
     EXPECT_FALSE(r.accepted) << bad;

@@ -8,12 +8,6 @@ namespace {
 
 bool isStatus(const Update& u) { return u.kind != Update::SetPosition; }
 
-void adoptPosition(AdoptedState& to, const AdoptedState& from) {
-  to.position = from.position;
-  to.positionRev = from.positionRev;
-  to.positionWriteId = from.positionWriteId;
-}
-
 }  // namespace
 
 Update ReaderHubClient::makeUpdate(const std::string& doc, const DocState& d, const Update::Kind kind,
@@ -22,12 +16,12 @@ Update ReaderHubClient::makeUpdate(const std::string& doc, const DocState& d, co
   u.id = newId(rngCtx);
   u.documentId = doc;
   if (d.pendingCycleToken.empty()) {
-    u.cycle = d.adopted.cycle;
+    u.cycle = d.cycle;
   } else {
     u.cycleToken = d.pendingCycleToken;
   }
   u.kind = kind;
-  u.baseRev = d.adopted.positionRev;
+  u.baseRev = d.positionRev;
   u.prevWriteId = d.lastWriteId;
   if (position) {
     // Every position sent is a format-1 approximation, whatever it was copied from.
@@ -58,7 +52,7 @@ void ReaderHubClient::queueSetPosition(const std::string& doc, const Position& p
   }
   d.lastWriteId = u.id;
   d.localPosition = position;
-  d.toApply.reset();  // read here since: the server decides between the two
+  toApply.erase(doc);  // read here since: the server decides between the two
 }
 
 void ReaderHubClient::queueMarkRead(const std::string& doc) {
@@ -77,7 +71,7 @@ void ReaderHubClient::queueMarkUnread(const std::string& doc) {
   d.lastWriteId = u.id;
   d.pendingCycleToken = u.newCycleToken;
   d.localPosition.reset();
-  d.toApply.reset();
+  toApply.erase(doc);
   queue.push_back(std::move(u));
 }
 
@@ -94,7 +88,7 @@ std::string ReaderHubClient::buildRequest(std::vector<std::string>& sentIds) {
 std::string ReaderHubClient::status(const std::string& doc) const {
   const auto it = docs.find(doc);
   if (it == docs.end()) return "unread";
-  std::string s = it->second.adopted.status;
+  std::string s = it->second.status;
   for (const Update& u : queue) {
     if (u.documentId != doc) continue;
     if (u.kind == Update::MarkRead) s = "read";
@@ -108,18 +102,18 @@ std::string ReaderHubClient::status(const std::string& doc) const {
 }
 
 std::optional<Position> ReaderHubClient::positionToApply(const std::string& doc) const {
-  const auto it = docs.find(doc);
-  if (it == docs.end() || !it->second.toApply) return std::nullopt;
-  return it->second.toApply->position;
+  const auto it = toApply.find(doc);
+  if (it == toApply.end()) return std::nullopt;
+  return it->second.position;
 }
 
 void ReaderHubClient::positionApplied(const std::string& doc) {
-  const auto it = docs.find(doc);
-  if (it == docs.end() || !it->second.toApply) return;
-  DocState& d = it->second;
-  adoptPosition(d.adopted, *d.toApply);
-  d.localPosition = d.toApply->position;
-  d.toApply.reset();
+  const auto it = toApply.find(doc);
+  const auto d = docs.find(doc);
+  if (it == toApply.end() || d == docs.end()) return;
+  d->second.positionRev = it->second.rev;
+  d->second.localPosition = it->second.position;
+  toApply.erase(it);
 }
 
 ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
@@ -145,7 +139,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
   for (auto& [id, d] : docs) {
     const auto t = tokens.find(d.pendingCycleToken);
     if (!d.pendingCycleToken.empty() && t != tokens.end()) {
-      d.adopted.cycle = t->second;
+      d.cycle = t->second;
       d.pendingCycleToken.clear();
     }
   }
@@ -167,20 +161,19 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     }
 
     if (!statusQueued) {
-      if (s.cycle > d.adopted.cycle) d.localPosition.reset();
-      d.adopted.cycle = s.cycle;
-      d.adopted.status = s.status;
+      if (s.cycle > d.cycle) d.localPosition.reset();
+      d.cycle = s.cycle;
+      d.status = s.status;
     }
 
-    const bool restored = s.positionRev < d.adopted.positionRev;
+    const bool restored = s.positionRev < d.positionRev;
     const bool ownWrite = !d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId;
-    if (restored || ownWrite || (!positionQueued && s.positionRev == d.adopted.positionRev)) {
-      adoptPosition(d.adopted, s);
-      d.toApply.reset();
+    if (restored || ownWrite || (!positionQueued && s.positionRev == d.positionRev)) {
+      d.positionRev = s.positionRev;
+      toApply.erase(id);
     } else if (!positionQueued) {
       // Written elsewhere: the base advances once the position is applied (positionApplied).
-      d.toApply = s;
-      result.positions.emplace_back(id, s.position);
+      toApply[id] = PendingPosition{s.position, s.positionRev};
     }
 
     // Server restored from a backup: resend our position as a current update.
@@ -210,7 +203,12 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     if (!protectedDocs.count(id) && !listed(id)) result.deletes.push_back(id);
   }
   for (auto it = docs.begin(); it != docs.end();) {
-    it = (!protectedDocs.count(it->first) && !listed(it->first)) ? docs.erase(it) : std::next(it);
+    if (protectedDocs.count(it->first) || listed(it->first)) {
+      ++it;
+      continue;
+    }
+    toApply.erase(it->first);
+    it = docs.erase(it);
   }
   manifest = std::move(reply.manifest);
   return result;

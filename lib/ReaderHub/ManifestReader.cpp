@@ -1,6 +1,15 @@
 #include "ManifestReader.h"
 
+#include <Logging.h>
+
 #include <cstdlib>
+#include <cstring>
+
+namespace {
+bool isTrue(const char* v, const size_t len, const bool isString) {
+  return !isString && len == 4 && std::memcmp(v, "true", 4) == 0;
+}
+}  // namespace
 
 // Depths: 1 the reply object, 2 its arrays (libraries, groups, documents) and tokens, 3 their
 // items, 4 a document's authors, state and ranks, 5 the state's position.
@@ -44,6 +53,7 @@ void ManifestReader::onStart() {
   const std::string& section = keys[1];
   if (section == "documents") {
     if (manifest.documents.size() == MAX_DOCUMENTS) {
+      LOG_ERR("RHUB", "Manifest over %u documents: rejected", static_cast<unsigned>(MAX_DOCUMENTS));
       invalid = true;
       return;
     }
@@ -87,7 +97,7 @@ void ManifestReader::readValue(const std::string& k, const char* v, const size_t
 
   if (depth == 1) {
     if (k == "count") count = integer();
-    if (k == "complete") complete = !isString && len == 4;  // true
+    if (k == "complete") complete = isTrue(v, len, isString);
     return;
   }
   if (depth == 2) {
@@ -141,6 +151,6 @@ void ManifestReader::readValue(const std::string& k, const char* v, const size_t
     if (k == "file") p.file.assign(v, len);
     if (k == "spine") p.spine = static_cast<int>(integer());
     if (k == "fraction") p.fraction = std::strtod(v, nullptr);
-    if (k == "approximate") p.approximate = !isString && len == 4;  // true
+    if (k == "approximate") p.approximate = isTrue(v, len, isString);
   }
 }
