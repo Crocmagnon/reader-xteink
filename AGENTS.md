@@ -1,3 +1,6 @@
+> This is reader-xteink, a fork. Read `docs/reader-xteink/AGENTS.md` first: its fork rules override the
+> process sections below (Human ownership, Mandatory firmware handoff, integration on `develop`).
+
 # CrossPoint Reader agent guide
 
 CrossPoint Reader is open-source e-reader firmware for Xteink and other FreeInk-supported devices. Its mission is a lightweight, high-performance reading experience focused on EPUB rendering. The X3/X4's ESP32-C3 remains the resource baseline: roughly 380 KB usable RAM, no PSRAM, and a single framebuffer sized for the selected panel. Other board profiles have different CPUs, display sizes, input, and memory capabilities; check the selected profile before assuming them.

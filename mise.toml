@@ -1,0 +1,12 @@
+# reader-xteink dev tasks. pio runs inside upstream's Nix shell (nix/flake.nix); git comes from
+# nixpkgs because the FHS env hides the host git, which pioarduino needs. GIT_CONFIG_GLOBAL=/dev/null
+# skips url.insteadOf rewrites to ssh (no ssh in the FHS env; all clones are public https).
+# First run creates .venv and downloads toolchains into .cache/platformio.
+
+[tasks.pio]
+description = "Run any PlatformIO command in upstream's Nix shell: mise run pio -- <args>"
+run = "GIT_CONFIG_GLOBAL=/dev/null nix shell nixpkgs#git -c nix develop ./nix -c pio"
+
+[tasks.build]
+description = "Build the X4 Pro firmware (.pio/build/x4pro/firmware.bin)"
+run = "mise run pio -- run -e x4pro"
