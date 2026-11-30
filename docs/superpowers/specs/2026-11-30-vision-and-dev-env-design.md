@@ -31,6 +31,14 @@ instead of taking the phone out. It complements the Kobo Libra H2O, which stays 
   A likely routine: sync in the morning before leaving. Frequent sync is more comfortable but costs
   battery; Gabriel wants a few days of battery life. Scheduled syncs, or "sync every N minutes while
   charging", are ideas to keep in mind and decide with real battery figures, later.
+- **Battery life is a fork concern.** No published figure exists for CrossPoint on the X4 Pro.
+  Stock firmware with the light off lasts about a week at two hours of reading a day. CrossPoint has
+  a known sleep drain on the X4 Pro, about 1.5 to 2 % per hour (upstream issue #2857, open; the
+  probable fix, PR #3340, which shuts the SD card down before deep sleep, was closed unmerged; the
+  "None" or "Dark" sleep screen avoids it), and no light sleep between page turns (only a CPU
+  downclock after 3 s idle). Measuring on the device, then fixing the sleep drain, is likely the
+  first work once the device arrives. Upstream's sync on sleep (#4531, for KOSync) is the natural
+  moment for the reader-hub sync and a model for it.
 - **Anti-goals**: having to wait for a sync before reading; finding on the Kobo a position older
   than the one read on the X4 Pro; a battery that does not last a few days.
 - The X4 Pro differs from the Kobo: a 4.3" 480×800 touch screen, two side page-turn buttons, a
