@@ -10,16 +10,17 @@
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
 
-// The reader-hub screen, laid out like the Library: under the header, a bar with a source dropdown
-// (a group or an ungrouped collection), a collection dropdown (a group's collections) and a Sync
-// button; the selected collection's documents by rank below; the sync status on the line above the
-// button hints. Only documents whose file is on the card are listed. Buttons walk one ring: the
-// bar's controls, then the documents. A dropdown opens a picker; a held Confirm or a long-press on a
-// document offers to mark it read or unread. The sync runs in the foreground; Back or Home during it
-// stops it and leaves the screen.
+// The reader-hub screen, laid out like the Library: a header with Sync and Search, a bar with a library
+// dropdown (a group or an ungrouped collection, or all documents) and a collection dropdown (one of the
+// group's collections, or all of them), the documents below, the sync status on the line above the
+// button hints. Only documents whose file is on the card are listed. Buttons walk one ring: the header's
+// and the bar's controls, then the documents. A dropdown opens a picker; a held Confirm or a long-press
+// on a document offers to mark it read or unread. Search lists every document whose title, authors or
+// site contain the query; Back leaves the results. The sync runs in the foreground; Back or Home during
+// it stops it and leaves the screen.
 class ReaderHubActivity final : public UiListActivity {
  public:
-  // resume: back from a reader-hub document, select it again.
+  // resume: back from a reader-hub document, show where it was opened from and select it.
   ReaderHubActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool resume = false)
       : UiListActivity("ReaderHub", renderer, mappedInput, /*wantsTouchLongPress=*/true), resume(resume) {}
 
@@ -28,16 +29,24 @@ class ReaderHubActivity final : public UiListActivity {
   bool preventAutoSleep() override { return syncing; }
 
  private:
-  static constexpr freeink::ui::ActionId ACTION_BAR = ACTION_USER;
-  enum class Slot : uint8_t { Source, Collection, Sync };
+  static constexpr freeink::ui::ActionId ACTION_BAR = ACTION_USER;  // value: the Slot
+  static constexpr freeink::ui::ActionId ACTION_BACK = ACTION_USER + 1;
+  // view.library: every document of view.group, or of all groups and collections with group -1.
+  static constexpr int ALL = -2;
+  enum class Slot : uint8_t { Sync, Search, Library, Collection };
 
   struct Row {
     uint16_t index = 0;   // in manifest.documents
     uint8_t status = 0;   // 0 unread, 1 reading, 2 read
     int8_t percent = -1;  // being read: CrossPoint's own percentage, if opened here
   };
+  // What the list shows: a collection (library >= 0, group its own), a group's or all documents
+  // (library ALL), nothing (library -1, no manifest). A non-empty query shows search results instead.
+  struct View {
+    int group = -1, library = -1;
+  };
 
-  // Documents only; the ring puts the bar's slots before them.
+  // Documents only; the ring puts the slots before them.
   int listCount() const override { return syncing ? 0 : static_cast<int>(rows.size()); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
@@ -46,21 +55,27 @@ class ReaderHubActivity final : public UiListActivity {
   bool handleCustomInput() override;
   bool handleButtons() override;
   void navigateButtons() override;
-  const char* headerTitle() const override;
+  void drawChrome() override {}  // the header is part of the screen, for its touch targets
   void drawFooter() override;
   void render(RenderLock&& lock) override;
   static void provideRow(void* ctx, uint16_t index, freeink::ui::ListItem& item);
   static void barActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
+  static void backActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
-  // Shows a collection (-1: none) and selects that document, or else that slot.
-  void show(int library, Slot focus, int document = -1);
-  std::vector<Row> buildRows(int library) const;
-  // Documents on the card per collection and per group (once, even if in several of its collections).
-  void countHeld(std::vector<uint16_t>& perLibrary, std::vector<uint16_t>& perGroup) const;
+  void buildHeader(UiScreen& screen, int ring);
+  View remembered() const;
+  // Shows that view (and the query's results, if any) and selects that document, or else that slot.
+  void show(View next, Slot focus, int document = -1);
+  std::vector<Row> buildRows(View v, const std::string& search) const;
+  // Documents on the card per collection and per group (once, even if in several of its
+  // collections); returns the documents on the card in any collection.
+  unsigned countHeld(std::vector<uint16_t>& perLibrary, std::vector<uint16_t>& perGroup) const;
   int ringOf(Slot slot) const;
   void activateSlot(Slot slot);
-  void pickSource();
+  void pickLibrary();
   void pickCollection();
+  void openSearch();
+  void back();
   void openDocument(int row);
   void setRead(int row, bool read);
   void runSync();
@@ -77,15 +92,18 @@ class ReaderHubActivity final : public UiListActivity {
   unsigned downloadIndex = 0, downloadCount = 0;  // during a sync's downloads
   std::string statusLine;
 
-  // The collection shown and the bar, copied out of the manifest: a sync replaces it while the
-  // render task draws the bar.
-  int library = -1, group = -1;
-  Slot slots[3]{};
+  // The view, the query and the slots, with labels copied out of the manifest: a sync replaces it
+  // while the render task draws them.
+  View view;
+  std::string query, title;
+  Slot slots[4]{};
   uint8_t slotCount = 0;
-  std::string sourceName, collectionName;
+  std::string libraryLabel, collectionLabel;
   std::vector<Row> rows;
   char valueBuf[32]{};
   OptionPopup optionPopup;
+  // The keyboard closes on a press: its release must not reach this screen.
+  bool swallowConfirmRelease = false;
 };
 
 namespace readerhub {
