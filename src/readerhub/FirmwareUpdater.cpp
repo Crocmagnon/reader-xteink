@@ -64,6 +64,7 @@ bool FirmwareUpdater::isUpdateNewer() const {
 }
 
 FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback, void*) {
+  processedSize = 0;
   LOG_ERR(TAG, "firmware install not implemented yet");
   return INTERNAL_UPDATE_ERROR;
 }
