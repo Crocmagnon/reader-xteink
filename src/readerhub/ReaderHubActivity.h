@@ -36,8 +36,9 @@ class ReaderHubActivity final : public UiListActivity {
   enum class Slot : uint8_t { Sync, Search, Library, Collection };
 
   struct Row {
-    uint16_t index = 0;   // in manifest.documents
-    uint8_t status = 0;   // 0 unread, 1 reading, 2 read
+    uint16_t index = 0;  // in manifest.documents
+    enum Status : uint8_t { Unread, Reading, Read };
+    Status status = Unread;
     int8_t percent = -1;  // being read: CrossPoint's own percentage, if opened here
   };
   // What the list shows: a collection (library >= 0, group its own), a group's or all documents
@@ -64,8 +65,9 @@ class ReaderHubActivity final : public UiListActivity {
 
   void buildHeader(UiScreen& screen, int ring);
   View remembered() const;
-  // Shows that view (and the query's results, if any) and selects that document, or else that slot.
-  void show(View next, Slot focus, int document = -1);
+  // Shows that view, or that search's results, and selects that document, else a new search's first
+  // result, else that slot.
+  void show(View next, std::string search, Slot focus, int document = -1);
   std::vector<Row> buildRows(View v, const std::string& search) const;
   // Documents on the card per collection and per group (once, even if in several of its
   // collections); returns the documents on the card in any collection.
@@ -102,8 +104,6 @@ class ReaderHubActivity final : public UiListActivity {
   std::vector<Row> rows;
   char valueBuf[32]{};
   OptionPopup optionPopup;
-  // The keyboard closes on a press: its release must not reach this screen.
-  bool swallowConfirmRelease = false;
 };
 
 namespace readerhub {
