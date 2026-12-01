@@ -400,7 +400,7 @@ assets are the files for both. Documented in `docs/reader-xteink/AGENTS.md`.
 reader-kobo has no self-update: its design lists "client self-update" as a non-goal, and Plato forks
 update by copying a release zip into `.adds/plato` over USB (thataboy's README); it has no CI either.
 Nothing to reuse. The endpoint is keyed by board, so a Kobo bundle could be served the
-same way later (board `kobo`, an asset pattern per board), without a protocol change; KoboRoot.tgz
+same way later (board `kobo`, an asset name per board), without a protocol change; KoboRoot.tgz
 installation on the Kobo side would be its own design.
 
 ## Later

@@ -258,6 +258,8 @@ Independent of reader-hub; can run in parallel with Tasks 2–4.
 - Modify: `src/main.cpp`: `logBootSlot()` early in `setup()`; at the top of `loop()`, `if
   (activityManager.firstFrameDone()) readerhub::markFirmwareValid();`; in `enterDeepSleep()`
   (`main.cpp:577`), `readerhub::markFirmwareValid();` before sleeping. One line each, `// reader-hub:`.
+  The call in `enterDeepSleep()` is unconditional, even if no frame was painted yet: accepted (an image that
+  reaches deep sleep has booted).
   Every boot route (Home, the reader on wake `main.cpp:951-963`, crash report, SD recovery, silent
   reboot targets) reaches `loop()` and paints; a deep-sleep wake resets through the bootloader, so an
   image must be valid before its first sleep.
@@ -285,7 +287,8 @@ Consumes Task 4 merged in reader-hub (the stack's fake GitHub and endpoints).
 - Create: `test/reader_hub/FirmwareOfferTest.cpp` (+ `test/reader_hub/CMakeLists.txt`)
 - Create: `src/readerhub/FirmwareUpdater.{h,cpp}`: the methods `OtaUpdateActivity` calls
   (`checkForUpdate`, `isUpdateNewer`, `getLatestVersion`, `installUpdate`, `getProcessedSize`,
-  `getTotalSize`); `installUpdate` returns `INTERNAL_UPDATE_ERROR` in this task
+  `getTotalSize`, which returns the offer's size after a successful check, for the offer screen); `installUpdate`
+  returns `INTERNAL_UPDATE_ERROR` in this task
 - Modify: `src/readerhub/SyncRunner.cpp`: move its request setup (`setCACert(ROOT_CERTS)`, timeout,
   `Authorization`) into a function both callers use, which also sets `setUserAgent("CrossPoint-ESP32-"
   CROSSPOINT_VERSION)` (today the client sends `SecureHttpClient`'s default, `FreeInk-ESP32`,
