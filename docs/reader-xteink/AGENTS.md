@@ -16,7 +16,7 @@ client of reader-hub. Read this file first.
   `docs/superpowers/`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
-- Repository prose is English.
+- Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, 9 builds, unit tests) and `PR Formatting` run on every PR and must be
   green. PR titles are Conventional Commits (`ci: ...`, `feat: ...`), checked by `PR Formatting`. Upstream's
   `Compile Release`, `Compile Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links`
