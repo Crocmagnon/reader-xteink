@@ -19,7 +19,7 @@ ASSETS = [
     f"eink-qemu-xtensa-softmmu-{VERSION}-x86_64-linux-gnu.tar.xz",
 ]
 UNPACKED = CACHE / "unpacked/qemu"
-BUILD = ROOT / ".pio/build/x4pro"
+BUILD = ROOT / (os.environ.get("EMU_BUILD") or ".pio/build/x4pro")  # .pio/build-tls/x4pro: mise run build-tls
 OUT = ROOT / "dev/out/emu"
 TIMEOUT = 300  # seconds, whole run (about 10 s when it passes; each wait has its own 60 s limit)
 
@@ -136,7 +136,7 @@ def reader_hub(img: Path, out: Path) -> list:
 
 def need_build():
     if not (BUILD / "firmware.bin").exists():
-        sys.exit(f"{BUILD}/firmware.bin missing: run `mise run build`")
+        sys.exit(f"{BUILD}/firmware.bin missing: build it first (`mise run build`, or `mise run build-tls` for .pio/build-tls)")
 
 
 def window():
