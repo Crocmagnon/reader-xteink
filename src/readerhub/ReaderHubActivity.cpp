@@ -1,5 +1,6 @@
 #include "ReaderHubActivity.h"
 
+#include <Arduino.h>
 #include <I18n.h>
 #include <LibraryText.h>
 #include <Logging.h>
@@ -30,6 +31,9 @@ namespace {
 
 // As Library's LONG_PRESS_MS and the file browser's GO_HOME_MS: both file-local upstream.
 constexpr unsigned long HOLD_MS = 1000;
+// At most one progress refresh per this: a refresh costs about 0.5 s of the sync's time, so this keeps
+// it near a quarter at worst on a fast server while the count still moves visibly on a slow one.
+constexpr unsigned long PROGRESS_REDRAW_MS = 2000;
 // As the Library's search field.
 constexpr size_t QUERY_MAX = 48;
 // returnTo.library for every document of returnTo.group (or of everything).
@@ -146,6 +150,7 @@ unsigned ReaderHubActivity::countHeld(std::vector<uint16_t>& perLibrary, std::ve
 
 // Collections in manifest order, each by rank; a document is listed where it first appears.
 std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, const std::string& search) const {
+  [[maybe_unused]] readerhub::PsramFirst psram;  // per-document: the rows stay, the rest is transient
   std::vector<Row> out;
   if (!client || (v.library == -1 && search.empty())) return out;
   const auto& m = client->manifest;
@@ -649,6 +654,7 @@ void ReaderHubActivity::runSync() {
   }
   requestUpdateAndWait();
 
+  unsigned long lastProgressDraw = 0;
   // The main loop is blocked while the sync runs: pump the input here, as upstream's downloads do.
   bool back = false, home = false;
   const SyncOutcome outcome = readerhub::sync(
@@ -668,8 +674,14 @@ void ReaderHubActivity::runSync() {
           updateStatusLine();
         }
         LOG_INF("RHUB", "status line: %s", statusLine.c_str());
-        // Immediate: a deferred update waits for the end of the loop pass, which the sync blocks.
-        requestUpdate(true);
+        // Immediate: a deferred update waits for the end of the loop pass, which the sync blocks. A
+        // refresh holds the sync about 0.5 s (emulator): the first and last steps, else one per
+        // PROGRESS_REDRAW_MS.
+        const unsigned long now = millis();
+        if (done == 0 || done + 1 == total || now - lastProgressDraw >= PROGRESS_REDRAW_MS) {
+          lastProgressDraw = now;
+          requestUpdate(true);
+        }
       });
 
   {
