@@ -1,0 +1,116 @@
+name: reader-xteink release
+
+# A push of a tag xteink-YYYY.M.N builds the x4pro firmware and publishes a release with
+# reader-xteink-<version>-x4pro.bin and SHA256SUMS. Releases are immutable: the release is
+# created as a draft, filled, then published. A manual run (dry run) builds main and leaves
+# a draft only, which creates no tag; delete it by hand afterwards.
+# See docs/reader-xteink/AGENTS.md, "Releases".
+
+on:
+  push:
+    tags: ['xteink-*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (YYYY.M.N) of the draft release built from main'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  PIO_ENV: x4pro-gh_release
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          submodules: recursive
+
+      - name: Check the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version="${GITHUB_REF_NAME#xteink-}"
+          else
+            version="$INPUT_VERSION"
+          fi
+          if ! latest="$(gh release view --json tagName -q .tagName 2>gh-err.txt)"; then
+            grep -q 'release not found' gh-err.txt || { cat gh-err.txt; exit 1; }
+            latest=""
+          fi
+          echo "version $version, latest release '${latest}'"
+          python3 dev/release_check.py version "$version" "$latest"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+          enable-cache: false
+
+      - name: Install PlatformIO Core
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          # Copied from upstream's release.yml: platform-espressif32's builder imports these.
+          uv pip install --system -U "littlefs-python>=0.16.0" "fatfs-ng>=0.1.14" "pyyaml>=6.0.2" \
+            "rich-click>=1.8.6" "zopfli>=0.2.2" "intelhex>=2.3.0" "rich>=14.0.0" "urllib3<2" \
+            "cryptography>=45.0.3" "certifi>=2025.8.3" "ecdsa>=0.19.1" "bitstring>=4.3.1" \
+            "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
+
+      - name: Pin pioarduino core inside the platform penv
+        run: |
+          set -euo pipefail
+          # See https://github.com/pioarduino/platform-espressif32/issues/529
+          pio pkg install -e "$PIO_ENV"
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+          ~/.platformio/penv/bin/pio --version
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          # platformio.ini loads platformio.local.ini after its own sections: this version wins.
+          printf '[crosspoint]\nversion = %s\n' "$VERSION" > platformio.local.ini
+          pio run -e "$PIO_ENV" -j1
+          # The override won: the version is in the image. Not a bare `grep -x "$VERSION"`: the
+          # linker merges that literal into the tail of the user agent's (HttpDownloader.cpp).
+          strings ".pio/build/$PIO_ENV/firmware.bin" | grep -Fx "CrossPoint-ESP32-$VERSION"
+          python3 dev/release_check.py image ".pio/build/$PIO_ENV/firmware.bin" partitions.csv
+
+      - name: Create the draft release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          asset="reader-xteink-${VERSION}-x4pro.bin"
+          cp ".pio/build/$PIO_ENV/firmware.bin" "$asset"
+          sha256sum "$asset" > SHA256SUMS
+          cat SHA256SUMS
+          base="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            where=(--verify-tag)
+          else
+            where=(--target "$(git rev-parse HEAD)")
+          fi
+          gh release create "xteink-$VERSION" --draft --title "$VERSION" \
+            --notes "Based on CrossPoint $base" "${where[@]}" "$asset" SHA256SUMS
+
+      - name: Publish the release
+        if: github.event_name == 'push'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release edit "xteink-$VERSION" --draft=false
