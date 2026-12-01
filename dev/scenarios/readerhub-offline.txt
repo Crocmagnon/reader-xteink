@@ -1,0 +1,27 @@
+# Offline, on part 1's SD of the end-to-end run (SIM_SD_SEED=dev/out/sim/readerhub-e2e/sd) with
+# READER_HUB_URL on a closed port and SIM_LANGUAGE=FR: the status line says the server is
+# unreachable, and a held book still opens and turns pages.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: Serveur injoignable
+500:SHOT
+# Livres, its first book (The Orchard).
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:ENTER
+0:WAIT:SCREEN: .*Livres \|.*The Orchard
+500:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:RIGHT
+0:WAIT:SCREEN: .*\| 2/\d+ +\d+%
+500:SHOT
+800:BACK
+0:WAIT:Entering activity: ReaderHub
+500:QUIT

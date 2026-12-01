@@ -101,14 +101,37 @@ def install() -> Path:
 
 
 def sd_image(out: Path) -> Path:
-    """Fresh SD image from dev/sd/ (the CLI's `sd` command, stock 2050 MiB card with 32 KiB clusters)."""
+    """Fresh SD image from dev/sd/, or EMU_SD_SEED (e.g. a simulator run's SD), with the CLI's `sd` command (stock
+    2050 MiB card with 32 KiB clusters)."""
     img = out / "sd.img"
     cli = str(UNPACKED / "bin/eink-qemu")
     img.unlink(missing_ok=True)
     subprocess.run([cli, "sd", "new", str(img)], check=True, stdout=subprocess.DEVNULL)
-    for p in sorted((ROOT / "dev/sd").iterdir()):
+    for p in sorted(Path(os.environ.get("EMU_SD_SEED") or ROOT / "dev/sd").iterdir()):
         subprocess.run([cli, "sd", "put", str(img), str(p)], check=True, stdout=subprocess.DEVNULL)  # hidden .crosspoint included
     return img
+
+
+def reader_hub(img: Path, out: Path) -> list:
+    """With READER_HUB_URL and READER_HUB_TOKEN set (a URL the guest reaches: the host's 127.0.0.1 is 10.0.2.2
+    through the NAT), the card gets /.reader-hub/config.json and eink-qemu's open network PICSimLabWifi saved,
+    and the run gets Wi-Fi and the host's clock (the state's sync times are real ones). Returns CLI args.
+    eink-qemu 0.9.3's Wi-Fi model keeps writing beacons into the RX buffers the driver freed when Wi-Fi went
+    off (hw/misc/esp32s3_wifi.c, Esp32_sendFrame): the heap breaks seconds after a sync, so put syncs last."""
+    cli = str(UNPACKED / "bin/eink-qemu")
+    url, token = os.environ.get("READER_HUB_URL"), os.environ.get("READER_HUB_TOKEN")
+    if not (url and token):
+        return []
+    files = {".reader-hub/config.json": {"url": url, "token": token},
+             ".crosspoint/wifi.json": {"lastConnectedSsid": "PICSimLabWifi",
+                                       "credentials": [{"ssid": "PICSimLabWifi", "password": ""}]}}
+    for name, content in files.items():
+        f = out / "rhub" / Path(name).name
+        f.parent.mkdir(exist_ok=True)
+        f.write_text(json.dumps(content))
+        subprocess.run([cli, "sd", "put", "--to", "/" + str(Path(name).parent), str(img), str(f)], check=True,
+                       stdout=subprocess.DEVNULL)
+    return ["--wifi", "--rtc", "now"]
 
 
 def need_build():
@@ -134,8 +157,9 @@ def smoke(steps: Path):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     # the CLI's own run directory is `out`: log.txt, shots/*.png, heaps/, run.jsonl, report.html
-    cmd = [str(UNPACKED / "bin/eink-qemu"), "run", str(BUILD), "--machine", "x4pro", "--sd", str(sd_image(out)),
-           "--out", str(out / "run"), "--script", str(steps), "--quiet"]
+    img = sd_image(out)
+    cmd = [str(UNPACKED / "bin/eink-qemu"), "run", str(BUILD), "--machine", "x4pro", "--sd", str(img),
+           "--out", str(out / "run"), "--script", str(steps), "--quiet", *reader_hub(img, out)]
     rc = run_cli(cmd, out / "records.jsonl")
     (out / "sd.img").unlink(missing_ok=True)  # 2 GiB sparse, not worth keeping
     run = out / "run"

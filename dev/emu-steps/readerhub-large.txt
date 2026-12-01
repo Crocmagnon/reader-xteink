@@ -1,0 +1,14 @@
+# Heap with a large manifest (Review Focus 5), by hand: seed the stack with a few hundred documents
+# first (see docs/reader-xteink/AGENTS.md). Sync from a card that holds nothing, then Home stops the
+# downloads once the manifest is adopted. Heaps: before, after the adoption (downloads running), after.
+ready
+touch:240,490
+wait-log:Entering activity: ReaderHub
+heap:before-sync
+touch:240,145
+wait-log:heap low while parsing and adopting
+wait-log:reply adopted
+heap:adopted
+press:home
+wait-log:sync outcome: stopped
+heap:after-sync

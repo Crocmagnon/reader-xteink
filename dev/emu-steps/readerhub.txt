@@ -1,0 +1,84 @@
+# reader-hub journey on the real binary (mise run emu-readerhub). dev/e2e_readerhub.py seeds the card
+# with the SD of the simulator's readerhub-e2e run (Three Stories held, read into its second chapter)
+# plus a copy of Three Stories outside reader-hub, and emu.py adds the stack's URL as the guest sees it
+# through eink-qemu's NAT (10.0.2.2), its token and the open network PICSimLabWifi.
+# Open Three Stories from Livres (at its start: the card has no reading cache), read four pages (past
+# where the simulator left it), Home (position queued), resume it from Home; the
+# same EPUB outside reader-hub, the same way, for the latency comparison (mark: windows); mark it read
+# from the list, then sync: last, as eink-qemu's Wi-Fi model breaks the heap once Wi-Fi is off (dev/emu.py).
+# Touch points are pixels of the 480x800 shots (Home: continue reading 240,220, Browse Files 240,346,
+# reader-hub 240,490; reader-hub screen: Sync 240,145, Livres 240,337, back arrow 33,62; Livres: Three
+# Stories 240,220, its options' Mark as read 240,456; files: the copy 240,198).
+ready
+heap:home
+touch:240,490
+wait-log:Entering activity: ReaderHub
+touch:240,337
+wait-screen
+shot:livres
+mark:open-hub
+touch:240,220
+wait-log:Page render
+shot:hub-page
+press:down
+wait-log:Page render
+press:down
+wait-log:Page render
+press:down
+wait-log:Page render
+press:down
+wait-log:Page render
+mark:close-hub
+press:home
+wait-log:closed: spine \d+ fraction [0-9.]+, 1 queued, state saved
+wait-log:Entering activity: Home
+wait-quiet
+mark:resume-hub
+touch:240,220
+wait-log:Page render
+mark:close-resumed-hub
+press:home
+wait-log:Entering activity: Home
+wait-quiet
+touch:240,346
+wait-log:Entering activity: FileBrowser
+wait-quiet
+shot:files
+mark:open-plain
+touch:240,198
+wait-log:Page render
+press:down
+wait-log:Page render
+press:down
+wait-log:Page render
+press:down
+wait-log:Page render
+mark:close-plain
+press:home
+wait-log:Entering activity: Home
+wait-quiet
+mark:resume-plain
+touch:240,220
+wait-log:Page render
+mark:close-resumed-plain
+press:home
+wait-log:Entering activity: Home
+wait-quiet
+touch:240,490
+wait-log:Entering activity: ReaderHub
+touch:240,337
+wait-screen
+touch:240,220:1500
+wait-screen
+shot:options
+touch:240,456
+wait-log:marked \S+ read, \d+ queued, state saved
+touch:33,62
+wait-screen
+heap:before-sync
+mark:sync
+touch:240,145
+wait-log:sync request: HTTP 200, 2 updates sent
+wait-log:sync outcome: ok
+heap:after-sync
+shot:synced

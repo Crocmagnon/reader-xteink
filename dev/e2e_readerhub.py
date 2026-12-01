@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""reader-hub end to end against reader-hub's local stack (READER_HUB_REPO, default
+~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
+  mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline; checks the server
+  mise run emu-readerhub   eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap)
+Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
+as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
+"""
+import os, re, shutil, socket, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STACK = Path(os.environ.get("READER_HUB_REPO", Path.home() / "Projects/github.com/Crocmagnon/reader-hub")) / "dev/stack"
+sys.path.insert(0, str(STACK))
+sys.stdout.reconfigure(line_buffering=True)  # in order with the children's output
+import stack  # noqa: E402  reader-hub's helpers: its device API and the sources' APIs
+
+BOOK = "Three Stories"
+
+
+def stack_up() -> bool:
+    """Reuses a running stack; else starts one. True when this run started it."""
+    env = STACK / "run/env"
+    if env.exists():
+        url = stack.read_env(str(env)).get("READER_HUB_URL", "")
+        if not (url and stack.answers(url + "/")):
+            sys.exit(f"{STACK}/run exists but reader-hub does not answer: run {STACK}/down.sh first")
+        print(f"reusing the running stack ({url})")
+        return False
+    print("starting reader-hub's local stack")
+    subprocess.run([str(STACK / "up.sh")], check=True, stdout=subprocess.DEVNULL)
+    return True
+
+
+def wait_for(check, what, timeout=30):
+    """The reader-hub poller and the sources' pushes run every 2 s: retry `check` until it is truthy."""
+    end = time.time() + timeout
+    while not (value := check()):
+        if time.time() > end:
+            raise AssertionError(f"timed out waiting for {what}")
+        time.sleep(1)
+    return value
+
+
+def manifest_doc(title):
+    """The empty sync's (held {} and no updates) document with that title, or None."""
+    m = stack.hub_sync()
+    assert m["complete"] and m["count"] == len(m["documents"]), "manifest incomplete"
+    return next((d for d in m["documents"] if d["title"] == title), None)
+
+
+def sim(scenario, env, **extra):
+    """One simulator scenario through mise's toolchain shell; returns its log."""
+    name = Path(scenario).stem
+    print(f"--- {name}")
+    subprocess.run(["mise", "run", "shell", "--", "python3", "dev/sim.py", "run", scenario], cwd=ROOT, check=True,
+                   env={**os.environ, **env, **extra})
+    return (ROOT / f"dev/out/sim/{name}/log.txt").read_text()
+
+
+def bookorbit_book(title):
+    return next(b for b in stack.bookorbit_from_env().books() if b["title"] == title)
+
+
+def reset():
+    """Puts back what the scenarios change: the book unread, Readeck's bookmarks unarchived, no group."""
+    stack.main(["hub", "ungroup", "articles"])
+    b = bookorbit_book(BOOK)
+    if (b["readStatus"] or {}).get("status") != "unread":
+        stack.bookorbit_from_env().set_status(b["id"], "unread")
+    env = stack.read_env()
+    _, _, bookmarks = stack.request("GET", env["READECK_URL"] + "/api/bookmarks?is_archived=true&limit=100", env["READECK_TOKEN"])
+    for bm in bookmarks:
+        stack.readeck_from_env().patch(bm["id"], is_archived=False)
+    wait_for(lambda: (d := manifest_doc(BOOK)) and d["state"]["status"] == "unread", f"{BOOK} unread on the server")
+    wait_for(lambda: stack.hub_sync()["count"] == 7, "the stack's 7 documents back on the server")
+
+
+def e2e(env):
+    reset()  # a previous run stopped half-way
+    log = sim("dev/scenarios/readerhub-e2e.txt", env)
+    spine, fraction = re.search(r"closed: spine (\d+) fraction ([0-9.]+), 1 queued", log).groups()
+    d = wait_for(lambda: manifest_doc(BOOK), f"{BOOK} on the server")
+    pos = d["state"]["position"]
+    print(f"server: {BOOK} {d['state']['status']}, spine {pos['spine']} fraction {pos['fraction']:.4f}, "
+          f"file {pos['file'][:12]} (device: spine {spine} fraction {fraction})")
+    assert d["state"]["status"] == "reading", d["state"]
+    assert pos["spine"] == int(spine) and abs(pos["fraction"] - float(fraction)) < 1e-4, pos
+    assert pos["file"] == d["file"], "position written for another version"
+
+    seed = {"SIM_SD_SEED": str(ROOT / "dev/out/sim/readerhub-e2e/sd")}
+    sim("dev/scenarios/readerhub-e2e-read.txt", env, **seed)
+    assert manifest_doc(BOOK) is None, f"{BOOK} still listed as not read"
+    wait_for(lambda: (bookorbit_book(BOOK)["readStatus"] or {}).get("status") == "read", "BookOrbit's book read")
+    print(f"server: {BOOK} read (left the not-read libraries; BookOrbit says read)")
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        closed = f"http://127.0.0.1:{s.getsockname()[1]}"  # bound, never listening: refused
+        sim("dev/scenarios/readerhub-offline.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
+
+    stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
+    sim("dev/scenarios/readerhub-browse.txt", env, SIM_LANGUAGE="FR")
+    reset()
+    print("server reset: the book unread, bookmarks unarchived, no group")
+
+
+def emu_run(steps, env, seed):
+    # eink-qemu's NAT (slirp) reaches the host's 127.0.0.1 at 10.0.2.2.
+    url = env["READER_HUB_URL"].replace("127.0.0.1", "10.0.2.2")
+    print(f"--- {Path(steps).stem}")
+    subprocess.run([sys.executable, "dev/emu.py", "smoke", steps], cwd=ROOT, check=True,
+                   env={**os.environ, **env, "READER_HUB_URL": url, "EMU_SD_SEED": str(seed)})
+
+
+def emu(env):
+    """The simulator's part 1 makes the card (books held, state); the emulator reads, marks read and syncs."""
+    reset()
+    sim("dev/scenarios/readerhub-e2e.txt", env)
+    seed = ROOT / "dev/out/emu/readerhub-seed"
+    shutil.rmtree(seed, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/sd", seed)
+    shutil.copytree(ROOT / "dev/out/sim/readerhub-e2e/sd/.reader-hub", seed / ".reader-hub")
+    (seed / ".reader-hub/config.json").unlink()  # emu.py writes the guest's
+    shutil.copy(STACK / "run/books/three-stories/three-stories.epub", seed)  # the same book outside reader-hub
+    emu_run("dev/emu-steps/readerhub.txt", env, seed)
+    wait_for(lambda: manifest_doc(BOOK) is None, f"{BOOK} read on the server")
+    wait_for(lambda: (bookorbit_book(BOOK)["readStatus"] or {}).get("status") == "read", "BookOrbit's book read")
+    print(f"server: {BOOK} read")
+    subprocess.run([sys.executable, "dev/readerhub_age.py", str(seed), "7200"], cwd=ROOT, check=True)
+    emu_run("dev/emu-steps/readerhub-sleep.txt", env, seed)
+    reset()
+
+
+def main(mode):
+    started = stack_up()
+    try:
+        env = stack.read_env()
+        {"sim": e2e, "emu": emu}[mode](env)
+        print(f"PASS e2e-readerhub {mode}")
+    finally:
+        if started:
+            subprocess.run([str(STACK / "down.sh")], check=False, stdout=subprocess.DEVNULL)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] not in (["sim"], ["emu"]):
+        sys.exit(__doc__)
+    main(sys.argv[1])
