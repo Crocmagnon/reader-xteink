@@ -19,6 +19,7 @@
 1400:DOWN
 1700:DOWN
 2000:ENTER
+# READER_HUB_URL set: dev/sim.py saved the simulator's network, which the Wi-Fi screen joins by itself.
 0:WAIT:SCREEN: .*Réseaux Wi-Fi .*Simulator WiFi
 0:WAIT:SCREEN: .*Nouvelle version : 2099\.1\.1 \| Taille: \d+\.\d MB
 500:SHOT
