@@ -5,6 +5,8 @@
 
 #include <vector>
 
+#include "util/BookCacheUtils.h"
+
 #define TAG "RHUB"
 
 namespace readerhub {
@@ -155,7 +157,7 @@ std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest) 
     const auto it = best.find(doc);
     const bool wins = it == best.end() || e.modified > it->second.modified ||
                       (e.modified == it->second.modified && wanted[doc] == version);
-    if (it != best.end()) Storage.remove(filePath(doc, wins ? it->second.version : version).c_str());
+    if (it != best.end()) removeBookFile(filePath(doc, wins ? it->second.version : version));
     if (wins) best[doc] = {version, e.modified};
   }
   std::map<std::string, std::string> held;
@@ -166,7 +168,7 @@ std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest) 
 void removeDocumentFiles(const std::string& doc) {
   for (const auto& e : listDir()) {
     std::string d, version;
-    if (parseDocumentFileName(e.name, d, version) && d == doc) Storage.remove(inDir(e.name).c_str());
+    if (parseDocumentFileName(e.name, d, version) && d == doc) removeBookFile(inDir(e.name));
   }
 }
 

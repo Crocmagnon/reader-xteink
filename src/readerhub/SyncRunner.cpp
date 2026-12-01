@@ -21,6 +21,7 @@
 #include "WifiCredentialStore.h"
 #include "certs.h"
 #include "network/WifiPowerSaveGuard.h"
+#include "util/BookCacheUtils.h"
 
 // main.cpp: the saved networks to try, best first (the sleep path's choice).
 std::vector<WifiCredential> pickSleepNetworks();
@@ -267,7 +268,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
       continue;
     }
     const auto held = client.held.find(doc);
-    if (held != client.held.end() && held->second != version) Storage.remove(filePath(doc, held->second).c_str());
+    if (held != client.held.end() && held->second != version) removeBookFile(filePath(doc, held->second));
     client.held[doc] = version;
   }
   return failed ? SyncOutcome::Error : SyncOutcome::Ok;
