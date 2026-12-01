@@ -81,7 +81,7 @@ class ActivityManager {
   uint32_t screenVisit = 0;
   // The screen visit whose frame the render task painted last.
   std::atomic<uint32_t> paintedVisit{0};
-  std::atomic<bool> framePainted{false};  // reader-hub: set after the first completed render
+  std::atomic<bool> framePainted{false};  // reader-hub: set after the first completed render past the boot splash
 
  public:
   explicit ActivityManager(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -128,7 +128,7 @@ class ActivityManager {
   // Home is in front and has painted a frame of its own (not one left from the screen before).
   bool isForegroundHomeShown() const;
   uint32_t visit() const { return screenVisit; }
-  // reader-hub: the render task has completed a frame since boot (the OTA mark-valid test).
+  // reader-hub: the render task has painted a screen other than the boot splash (the OTA mark-valid test).
   bool firstFrameDone() const { return framePainted.load(std::memory_order_acquire); }
   bool remoteTurn(bool forward, bool chapter);
   // A remote button mapped to the reader menu (true) or to a new clipping (false).
