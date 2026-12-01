@@ -108,7 +108,8 @@ def e2e(env):
 
 def emu_run(steps, env, seed):
     # eink-qemu's NAT (slirp) reaches the host's 127.0.0.1 at 10.0.2.2.
-    url = env["READER_HUB_URL"].replace("127.0.0.1", "10.0.2.2")
+    # EMU_READER_HUB_URL: the emulator only, e.g. dev/tlstest.go's proxy (the simulator stays on plain http).
+    url = os.environ.get("EMU_READER_HUB_URL") or env["READER_HUB_URL"].replace("127.0.0.1", "10.0.2.2")
     print(f"--- {Path(steps).stem}")
     subprocess.run([sys.executable, "dev/emu.py", "smoke", steps], cwd=ROOT, check=True,
                    env={**os.environ, **env, "READER_HUB_URL": url, "EMU_SD_SEED": str(seed)})

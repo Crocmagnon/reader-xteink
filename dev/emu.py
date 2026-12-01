@@ -19,7 +19,7 @@ ASSETS = [
     f"eink-qemu-xtensa-softmmu-{VERSION}-x86_64-linux-gnu.tar.xz",
 ]
 UNPACKED = CACHE / "unpacked/qemu"
-BUILD = ROOT / ".pio/build/x4pro"
+BUILD = Path(os.environ.get("EMU_BUILD") or ROOT / ".pio/build/x4pro")  # .pio/build-tls/x4pro: mise run build-tls
 OUT = ROOT / "dev/out/emu"
 TIMEOUT = 300  # seconds, whole run (about 10 s when it passes; each wait has its own 60 s limit)
 

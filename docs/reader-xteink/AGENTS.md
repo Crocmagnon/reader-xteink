@@ -207,9 +207,24 @@ to use another clone or worktree):
   dev/emu-steps/readerhub-large.txt`. Stop the stack afterwards (`down.sh`): the other scenarios expect its 7
   documents.
 
-Known limits, provable only on the device: HTTPS (TLS with the embedded ISRG roots, against the production URL),
-real Wi-Fi (join time, signal), the heap during a real TLS sync (the emulator and simulator use plain http), and
-the sleep sync's battery drain. Check those first on the device, in that order.
+HTTPS in the emulator, with a throwaway CA that only a TEST firmware trusts:
+
+- `go run dev/tlstest.go ca` makes `dev/out/tls/` once: a P-384 root and intermediate and a P-256 leaf for
+  `10.0.2.2` and `127.0.0.1` (Let's Encrypt's ECDSA chain shape), and `reader_hub_test_ca.h`.
+- `mise run build-tls` builds the TEST firmware to `.pio/build-tls/x4pro/`: `-DREADER_HUB_TEST_CA` makes
+  `src/readerhub/certs.h` include that header instead of the ISRG roots. Without the flag the firmware is unchanged
+  (`mise run build` gives the same symbols and sizes; only the ELF's hash in the app header differs).
+- `go run dev/tlstest.go proxy <stack url>` serves HTTPS in front of the stack on a free port and prints the guest's
+  URL, `https://10.0.2.2:<port>`. Go's `crypto/tls`, as Caddy in production: 16 KB records (no
+  `max_fragment_length`), the same curves and suites.
+- Then `EMU_BUILD=.pio/build-tls/x4pro EMU_READER_HUB_URL=<that URL> python3 dev/e2e_readerhub.py emu` (the simulator
+  part stays on http), or `EMU_BUILD=... READER_HUB_URL=<that URL> ... python3 dev/emu.py smoke <steps>`. The run
+  has `--rtc now` and the firmware waits for SNTP (through eink-qemu's NAT) before the first TLS request; the leaf is
+  valid 90 days from `ca`, delete `dev/out/tls/` and rebuild after that.
+
+Known limits, provable only on the device: HTTPS against the production URL (the real Let's Encrypt chain and
+ISRG roots), real Wi-Fi (join time, signal), and the sleep sync's battery drain. Check those first on the device,
+in that order.
 
 ## Device
 
