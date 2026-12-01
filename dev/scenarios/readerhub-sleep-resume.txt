@@ -1,0 +1,10 @@
+# readerhub-sleep.txt again, on an SD that slept in the book (SIM_SD_SEED=dev/out/sim/readerhub-sleep/sd,
+# copied aside first): the device wakes into the reader.
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:LEFT
+1500:SLEEP
+0:WAIT:closed: spine \d+ fraction [0-9.]+, \d+ queued, state saved
+0:WAIT:sleep sync( not due|: last sync)
+0:WAIT:(sync outcome|not due)
+2000:QUIT

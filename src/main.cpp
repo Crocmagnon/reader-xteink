@@ -55,6 +55,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
+#include "readerhub/ReaderHooks.h"  // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
@@ -612,6 +613,11 @@ void enterDeepSleep(bool fromTimeout = false) {
   }
 
   syncBookOnSleep(bluetoothStopped);
+  // reader-hub: its sleep sync, the reader closed (position queued, memory free); the book read at sleep is kept.
+  if (bluetoothStopped) {
+    readerhub::syncOnSleep(APP_STATE.lastSleepFromReader ? APP_STATE.openEpubPath : "",
+                           [] { return joinWifiForSleep(false); });
+  }
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.

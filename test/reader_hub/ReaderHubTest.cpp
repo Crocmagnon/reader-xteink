@@ -3,6 +3,7 @@
 #include <cmath>
 #include <limits>
 
+#include "Persistence.h"
 #include "Position.h"
 #include "WireJson.h"
 
@@ -86,4 +87,29 @@ TEST(Wire, NonFiniteFractionStaysValidJson) {
   u.cycle = 1;
   u.position = Position{1, "v", 0, 1.5, true};
   EXPECT_NE(encodeSyncRequest({u}, {}).find(R"("fraction":1,)"), std::string::npos);
+}
+
+TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
+  const int64_t last = 1'800'000'000;
+  const SyncStatus synced{last, "ok"};
+  EXPECT_FALSE(sleepSyncDue(synced, last + 60, 0));
+  EXPECT_FALSE(sleepSyncDue(synced, last + SLEEP_SYNC_INTERVAL_S - 1, 0));
+  EXPECT_TRUE(sleepSyncDue(synced, last + SLEEP_SYNC_INTERVAL_S, 0));
+  EXPECT_TRUE(sleepSyncDue(synced, last + 60, 2));   // files still to download
+  EXPECT_TRUE(sleepSyncDue(SyncStatus{}, last, 0));  // never synced
+  EXPECT_TRUE(sleepSyncDue(synced, 0, 0));           // clock not trusted
+  EXPECT_TRUE(sleepSyncDue(synced, last - 10, 0));   // clock behind the last sync
+}
+
+TEST(SleepSync, PendingDownloadsCountsMissingAndOutdatedFiles) {
+  ReaderHubClient client(nullptr, nullptr);
+  for (const char* id : {"a", "b", "c", "d"}) {
+    Document d;
+    d.id = id;
+    d.file = std::string("v-") + id;
+    client.manifest.documents.push_back(d);
+  }
+  client.held = {{"a", "v-a"}, {"b", "old"}, {"x", "v-x"}};  // c, d missing; b outdated; x not listed
+  EXPECT_EQ(client.pendingDownloads(), 3u);
+  EXPECT_EQ(client.pendingDownloads("b"), 2u);  // the book open at sleep is not downloaded
 }

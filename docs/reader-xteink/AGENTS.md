@@ -94,6 +94,15 @@ Scenarios (`dev/scenarios/`):
   ('dev','articles',0,'Articles','','{}'); UPDATE libraries SET group_id='articles' WHERE id IN ('readeck','flux');"`
   from reader-hub's repository, and two documents not read in `readeck` (each run marks one read: add bookmarks with
   `dev/stack/stack.py readeck add "$ARTICLES_URL/orchard.html?copy=N"`).
+- Positions and sleep (reader and sleep hooks), environment as `readerhub-sync`, without the group above:
+  `readerhub-position.txt` (read into the second chapter of "Three Stories", Back queues `set_position`, Sync sends
+  it); `readerhub-position-in.txt` (`SIM_SD_SEED` = the SD of `readerhub-position`, after another device moved the
+  book on the server: a `POST /api/v1/sync` with the device token, a `set_position` whose `base_rev` and
+  `prev_write_id` are the server's current ones; opening the book from Home lands there);
+  `readerhub-finish.txt` (page to the end of an article, Home: `set_position` at 1.0 and `mark_read` queued);
+  `readerhub-sleep.txt` (open Home's continue-reading book, turn a page, `SLEEP`: position queued, then the sleep
+  sync runs or logs "not due") and `readerhub-sleep-resume.txt` (the same on an SD that slept in the book, which
+  wakes into it). `dev/readerhub_age.py <sd> 7200` moves an SD's last sync two hours back, to make it due.
 
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a

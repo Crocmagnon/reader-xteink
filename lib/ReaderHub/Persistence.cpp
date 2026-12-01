@@ -7,6 +7,11 @@
 
 namespace readerhub {
 
+bool sleepSyncDue(const SyncStatus& status, const int64_t now, const size_t pendingDownloads) {
+  if (pendingDownloads > 0 || status.lastSyncTime <= 0 || now <= 0 || now < status.lastSyncTime) return true;
+  return now - status.lastSyncTime >= SLEEP_SYNC_INTERVAL_S;
+}
+
 namespace {
 
 constexpr uint32_t MAGIC = 0x52485354;  // "RHST"
