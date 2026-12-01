@@ -16,6 +16,11 @@ run = "mise run shell -- pio"
 description = "Build the X4 Pro firmware (.pio/build/x4pro/firmware.bin)"
 run = "mise run pio -- run -e x4pro"
 
+[tasks.build-tls]
+description = "TEST firmware trusting dev/tlstest.go's CA instead of the ISRG roots (go run dev/tlstest.go ca first) -> .pio/build-tls/x4pro/"
+env = { PLATFORMIO_BUILD_DIR = ".pio/build-tls", PLATFORMIO_BUILD_FLAGS = "-DREADER_HUB_TEST_CA -I{{config_root}}/dev/out/tls" }
+run = "mise run pio -- run -e x4pro"
+
 [tasks.sim-build]
 description = "Build the host simulator (X4 Pro profile) to .pio/build/simulator_x4pro/program"
 run = "mise run pio -- run -e simulator_x4pro"

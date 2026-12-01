@@ -1,6 +1,4 @@
 #pragma once
-#include <esp_heap_caps.h>
-
 #include <functional>
 #include <set>
 #include <string>
@@ -11,19 +9,6 @@
 // one request, the reply streamed into the client, state saved, deletions, downloads, Wi-Fi off
 // again if the sync turned it on.
 namespace readerhub {
-
-// While the client state is loaded, or a manifest parsed and adopted, allocations of 32 bytes or
-// more go to PSRAM first, so a large manifest leaves internal RAM to Wi-Fi and TLS. Only around
-// our own code: the network stack runs outside these windows, with the default threshold.
-#if defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR) && !defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
-#error "PsramFirst restores CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (sdkconfig)"
-#endif
-struct PsramFirst {
-#if defined(BOARD_HAS_PSRAM) && defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
-  PsramFirst() { heap_caps_malloc_extmem_enable(32); }
-  ~PsramFirst() { heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL); }
-#endif
-};
 
 enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped };
 

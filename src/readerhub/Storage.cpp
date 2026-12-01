@@ -32,6 +32,7 @@ struct Entry {
 };
 
 std::vector<Entry> listDir() {
+  [[maybe_unused]] PsramFirst psram;  // a name per held file
   std::vector<Entry> out;
   HalFile dir = Storage.open(DIR);
   if (!dir || !dir.isDirectory()) return out;
@@ -143,6 +144,7 @@ bool commitDownload(const std::string& doc, const std::string& version) {
 }
 
 std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest) {
+  [[maybe_unused]] PsramFirst psram;          // the result stays in client.held
   std::map<std::string, std::string> wanted;  // the manifest's version per document
   for (const auto& d : manifest.documents) wanted[d.id] = d.file;
 

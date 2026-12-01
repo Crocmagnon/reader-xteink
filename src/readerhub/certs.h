@@ -6,6 +6,10 @@
 // ISRG Root X2, SHA-256 69:72:9B:8E:15:A8:6E:FC:17:7A:57:AF:B7:17:1D:FC:64:AD:D2:8C:2F:CA:8C:F1:50:7E:34:45:3C:CB:14:70
 namespace readerhub {
 
+#ifdef READER_HUB_TEST_CA
+// TEST firmware only (mise run build-tls): dev/tlstest.go's throwaway CA instead of the roots below.
+#include "reader_hub_test_ca.h"
+#else
 constexpr char ROOT_CERTS[] =
     "-----BEGIN CERTIFICATE-----\n"
     "MIIFazCCA1OgAwIBAgIRAIIQz7DSQONZRGPgu2OCiwAwDQYJKoZIhvcNAQELBQAw\n"
@@ -52,5 +56,6 @@ constexpr char ROOT_CERTS[] =
     "tL4ndQavEi51mI38AjEAi/V3bNTIZargCyzuFJ0nN6T5U6VR5CmD1/iQMVtCnwr1\n"
     "/q4AaOeMSQ+2b1tbFfLn\n"
     "-----END CERTIFICATE-----\n";
+#endif
 
 }  // namespace readerhub
