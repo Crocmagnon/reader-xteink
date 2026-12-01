@@ -259,6 +259,10 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
     outcome = stopNow() ? SyncOutcome::Stopped : SyncOutcome::Offline;
   } else {
     WifiPowerSaveGuard powerSave;
+    // wolfSSL checks certificate dates: after a power loss the clock may restart at the NVS floor, before the
+    // server certificate's notBefore. Nothing tells whether the RTC was adopted at boot, so always wait (bounded)
+    // for SNTP before the first TLS request; a failure is not fatal, the clock may already be right.
+    if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(5000)) LOG_INF(TAG, "clock not synced");
     outcome = exchange(config, client, status, protectedDocs, stopNow);
   }
   if (!wifiWasUp) {
