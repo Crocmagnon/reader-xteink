@@ -11,6 +11,7 @@
 #include <mbedtls/sha256.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <ctime>
 #include <memory>
@@ -52,9 +53,20 @@ const char* outcomeCode(const SyncOutcome outcome) {
 
 void logHeap(const char* when) {
   const HalMemory::HeapStats h = HalMemory::getInternalHeap();
-  LOG_INF(TAG, "internal heap %s sync: free %u, largest block %u", when, unsigned(h.freeBytes),
-          unsigned(h.largestBlockBytes));
+  LOG_INF(TAG, "internal heap %s sync: free %u, largest block %u; psram free %u", when, unsigned(h.freeBytes),
+          unsigned(h.largestBlockBytes), unsigned(HalMemory::getPsramHeap().freeBytes));
 }
+
+// The lowest heap seen while the manifest is parsed and adopted (Review Focus 5: a large manifest).
+struct HeapLow {
+  size_t internalFree = SIZE_MAX, internalBlock = SIZE_MAX, psramFree = SIZE_MAX;
+  void sample() {
+    const HalMemory::HeapStats h = HalMemory::getInternalHeap();
+    internalFree = std::min(internalFree, h.freeBytes);
+    internalBlock = std::min(internalBlock, h.largestBlockBytes);
+    psramFree = std::min(psramFree, HalMemory::getPsramHeap().freeBytes);
+  }
+};
 
 std::string toHex(const uint8_t* bytes, size_t n) {
   static constexpr char DIGITS[] = "0123456789abcdef";
@@ -196,6 +208,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
   // Marks the queue sent: from here a failure leaves the updates queued, resent next time.
   std::vector<std::string> sentIds;
   const std::string body = client.buildRequest(sentIds);
+  HeapLow low;
   request(*http, config, "/api/v1/sync");
   http->addHeader("Content-Type", "application/json");
   const int code = http->sendRequest(
@@ -204,6 +217,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
         if (http->getStatus() == 200) {
           [[maybe_unused]] PsramFirst psram;
           reader->feed(reinterpret_cast<const char*>(data), len);
+          low.sample();
         }
         return true;
       },
@@ -220,8 +234,11 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
   {
     [[maybe_unused]] PsramFirst psram;
     result = client.applyReply(*reader, sentIds, protectedDocs);
+    low.sample();
     reader.reset();
   }
+  LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
+          unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
   const int64_t now = trustedtime::trustedNow();
   status.lastSyncTime = now ? now : int64_t(time(nullptr));
   status.outcome = "ok";
