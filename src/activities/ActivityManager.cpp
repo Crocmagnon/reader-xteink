@@ -89,8 +89,10 @@ void ActivityManager::renderTaskLoop() {
       // The sleep screen forces normal polarity itself (SleepActivity).
       display.setInverted(SETTINGS.screenInverted != 0);
       const uint32_t renderingVisit = screenVisit;
+      const bool bootSplash = currentActivity->name == "Boot";  // reader-hub: not the firmware's first screen
       currentActivity->render(std::move(lock));
       paintedVisit.store(renderingVisit, std::memory_order_release);
+      if (!bootSplash) framePainted.store(true, std::memory_order_release);  // reader-hub
     }
     // Notify any task blocked in requestUpdateAndWait() that the render is done.
     TaskHandle_t waiter = nullptr;

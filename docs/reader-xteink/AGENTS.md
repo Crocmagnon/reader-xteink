@@ -303,6 +303,34 @@ now use the simulator and the emulator for those.
   `main` into a **draft** only (no tag is created, nothing is published). Delete the draft afterwards, and always
   before tagging the same version.
 
+## Rollback
+
+A new OTA image boots `PENDING_VERIFY` and must mark itself valid, or the bootloader goes back to the previous
+slot at the next boot (design: `docs/superpowers/specs/2026-12-01-ota-via-reader-hub-design.md`, "Rollback").
+`src/readerhub/OtaValidity.cpp` overrides the core's weak `extern "C" verifyRollbackLater()` (check:
+`nm .pio/build/x4pro/firmware.elf | grep -w verifyRollbackLater` shows one unmangled `T`), so the core no longer
+marks it valid at start-up; `loop()` does, once the render task has painted a screen other than the boot splash
+(`ActivityManager::firstFrameDone()`), and so does `enterDeepSleep()`, since a wake resets through the bootloader.
+Every boot logs the slot label and OTA state: `smoke-emu` prints `[OTA] Boot slot app0, state valid` from an erased
+`otadata` (the bootloader writes a VALID entry for the slot it boots), and `state none` means the slot has no entry. A
+USB-flashed image is never pending, so `firmware marked valid` only shows on the first boot after an OTA.
+
+- `mise run build-crash-test` builds `.pio/build-crash/x4pro/` with `-DREADER_XTEINK_OTA_CRASH_TEST`: it aborts
+  right after the slot line, before any screen. Never USB-flash it (it boot-loops); it is the image to OTA to.
+- Rollback needs the bootloader PlatformIO builds (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`), which `mise run
+  flash` writes; the X4 Pro's factory bootloader is unknown, and the slot line tells.
+
+eink-qemu (0.9.3) supports it: `eink-qemu flash <build dir>` uses the build's own `bootloader.bin`, the guest's
+flash writes (`otadata`) survive its resets within one run, and the bootloader rolls back. Checked by hand: a flash
+image from `.pio/build/x4pro` with the crash-test `firmware.bin` written into `app1` (0x650000) and `otadata` set as
+an OTA leaves it (entry at 0xe000: seq 1, state 2 VALID; entry at 0xf000: seq 2, state 0 NEW; `esp_ota_select_entry_t`,
+CRC `zlib.crc32(seq as <I, 0xFFFFFFFF)`) logs `Boot slot app1, state pending-verify`, aborts, then boots
+`Boot slot app0, state valid` and the crash report, with `app1`'s entry now 4 (ABORTED). With the normal
+`firmware.bin` in `app1` instead it logs `firmware marked valid` after Home and the entry becomes 2 (VALID). The CLI's
+`run` fails at the first guest crash, so the crash case runs `qemu-system-xtensa` directly (the arguments the CLI
+prints in its `start` record, with `-display none` instead of its display and QMP sockets); a real OTA (reader-hub's
+download) can go through `eink-qemu run` with `--wifi`.
+
 ## Merging upstream
 
 On a branch from `main`: `git fetch upstream && git merge upstream/develop`, resolve conflicts, run

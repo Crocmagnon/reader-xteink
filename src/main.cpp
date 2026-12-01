@@ -55,6 +55,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
+#include "readerhub/OtaValidity.h"  // reader-hub
 #include "readerhub/ReaderHooks.h"  // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
@@ -576,6 +577,7 @@ static bool holdSleepWhileUsbPowered() {
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
+  readerhub::markFirmwareValid();   // reader-hub: a wake boots through the bootloader, which rolls back a pending image
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
   // Light off first: plugin delivery and Sync On Sleep below can hold the device
@@ -695,6 +697,7 @@ void setup() {
 #endif
 
   HalSystem::begin();
+  readerhub::logBootSlot();  // reader-hub
   // checkPanic() clears the watchdog capture marker after a successful SD
   // dump, so retain the boot classification for the later activity route.
   const bool rebootedFromPanic = HalSystem::isRebootFromPanic();
@@ -984,6 +987,7 @@ void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
+  if (activityManager.firstFrameDone()) readerhub::markFirmwareValid();  // reader-hub: rollback test passed
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
   mappedInputManager.update();

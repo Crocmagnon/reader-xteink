@@ -21,6 +21,11 @@ description = "TEST firmware trusting dev/tlstest.go's CA instead of the ISRG ro
 env = { PLATFORMIO_BUILD_DIR = ".pio/build-tls", PLATFORMIO_BUILD_FLAGS = "-DREADER_HUB_TEST_CA -I{{config_root}}/dev/out/tls" }
 run = "mise run pio -- run -e x4pro"
 
+[tasks.build-crash-test]
+description = "TEST firmware that aborts at boot before its first screen, to check an OTA to it rolls back -> .pio/build-crash/x4pro/"
+env = { PLATFORMIO_BUILD_DIR = ".pio/build-crash", PLATFORMIO_BUILD_FLAGS = "-DREADER_XTEINK_OTA_CRASH_TEST" }
+run = "mise run pio -- run -e x4pro"
+
 [tasks.sim-build]
 description = "Build the host simulator (X4 Pro profile) to .pio/build/simulator_x4pro/program"
 run = "mise run pio -- run -e simulator_x4pro"
