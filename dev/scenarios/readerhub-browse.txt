@@ -3,7 +3,8 @@
 # documents not read in readeck. dev/e2e_readerhub.py (mise run e2e-readerhub) makes the group with
 # reader-hub's `dev/stack/stack.py hub group`, runs this with SIM_LANGUAGE=FR, then puts the server back
 # (the read bookmark unarchived, the group removed). Buttons and touch both.
-# The bar: Source dropdown (x 20-205), Collection dropdown (213-400), Sync button (406-452), y 110-155.
+# Header: Sync at 388,62, Search at 444,62. Bar, y 110-155: the Library dropdown from x 20 (alone: to
+# 460), the Collection dropdown from x 244. Ring: Sync, Search, Library, Collection, documents.
 0:WAIT:Entering activity: Home
 # Browse Files, Library, reader-hub (list home, no recent book).
 500:DOWN
@@ -15,41 +16,59 @@
 0:WAIT:status line: Synchronisé à \d+
 # 1: Livres, an ungrouped collection first in order (the group comes last): no Collection dropdown.
 800:SHOT
-# Touch: the Source dropdown.
+# Touch: the Library dropdown.
 1100:TAP:110,133
-0:WAIT:SCREEN: .*Source \|.*Livres \(\d+\) \| Articles \(\d+\)
-# 2: the sources.
+0:WAIT:SCREEN: .*Bibliothèque \|.*Tous \(\d+\) \|.*Livres \(\d+\) \|.*Articles \(\d+\)
+# 2: the libraries.
 500:SHOT
-# Button: the group; its first collection.
+# Button: the group; its first collection with documents.
 800:DOWN
 1100:ENTER
 0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
 # 3: a group's collection.
 500:SHOT
-# Button: Collection dropdown, Flux.
+# Button: the Collection dropdown, All.
 800:DOWN
 1100:ENTER
-0:WAIT:SCREEN: .*Collection \|.*Readeck \(\d+\) \|.*Flux \(\d+\)
+0:WAIT:SCREEN: .*Collection \|.*Toutes \(\d+\) \|.*Readeck \(\d+\) \|.*Flux \(\d+\)
 # 4: the group's collections.
 500:SHOT
-800:DOWN
-1100:ENTER
-0:WAIT:SCREEN: .*Articles \| Flux \|
-500:ENTER
 800:UP
 1100:ENTER
+0:WAIT:SCREEN: .*Articles \| Toutes \|
+# 5: every document of the group, each once.
+500:SHOT
+# Flux, then the Library dropdown's All.
+800:ENTER
+1100:DOWN
+1400:DOWN
+1700:ENTER
+0:WAIT:SCREEN: .*Articles \| Flux \|
+500:UP
+800:ENTER
+1100:UP
+1400:UP
+1700:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
+# 6: every document.
+500:SHOT
+# Back to Articles: it opens on Readeck.
+800:ENTER
+1100:DOWN
+1400:DOWN
+1700:ENTER
 0:WAIT:SCREEN: .*Articles \| Readeck \|.*(Non lu|En cours)
-# Hold Confirm on the first document (ring: Source, Collection, Sync, documents).
+# Hold Confirm on the first document.
 500:DOWN
 800:DOWN
 1100:ENTER:1500
 0:WAIT:SCREEN: .*Marquer comme lu
-# 5: the options.
+# 7: the options.
 500:SHOT
 800:DOWN
 1100:ENTER
 0:WAIT:marked \S+ read, 1 queued, state saved
-# 6: the first document read.
+# 8: the first document read.
 800:SHOT
 # Open the second document.
 1100:DOWN
@@ -58,17 +77,40 @@
 2000:BACK
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:SCREEN: .*Readeck \|.*Lu
-# 7: back in the collection, the opened document selected.
+# 9: back in the collection, the opened document selected.
 800:SHOT
+# Search "orchard" (touch: the header's icon, the keyboard's keys, OK): case and accents ignored.
+1100:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:400,570
+1100:TAP:170,570
+1400:TAP:194,695
+1700:TAP:262,633
+2000:TAP:33,570
+2300:TAP:170,570
+2600:TAP:124,633
+3000:TAP:422,757
+0:WAIT:search "orchard": \d+ documents
+0:WAIT:SCREEN: .*“orchard” \|.*Orchard
+# 10: the results, the first one selected.
+800:SHOT
+# Open it; Back returns to the results; Back again leaves them.
+1100:ENTER
+0:WAIT:Entering activity: EpubReader
+2000:BACK
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:SCREEN: .*“orchard” \|
+800:BACK
+0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
 # Touch long-press on the second document: the options; Back closes them.
-1100:TAP:240,300,1200
+800:TAP:240,300,1200
 0:WAIT:SCREEN: .*Marquer comme lu
 2700:BACK
 # Tap Sync: the read goes out.
-3200:TAP:429,133
+3200:TAP:388,62
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synchronisé à \d+
-# 8: after the second sync.
+# 11: after the second sync.
 800:SHOT
 # The book opened from the list, now opened from Home's continue reading: Back goes Home.
 1100:HOME
@@ -77,6 +119,6 @@
 0:WAIT:Entering activity: EpubReader
 2000:BACK
 0:WAIT:Entering activity: Home
-# 9: Home, not the list.
+# 12: Home, not the list.
 800:SHOT
 1100:QUIT
