@@ -4,6 +4,8 @@ name: reader-xteink release
 # reader-xteink-<version>-x4pro.bin and SHA256SUMS. Releases are immutable: the release is
 # created as a draft, filled, then published. A manual run (dry run) builds main and leaves
 # a draft only, which creates no tag; delete it by hand afterwards.
+# The build runs third-party code (pip, uv, pio) with a read-only token; only the release job,
+# which runs no build code, can write.
 # See docs/reader-xteink/AGENTS.md, "Releases".
 
 on:
@@ -15,41 +17,55 @@ on:
         description: 'Version (YYYY.M.N) of the draft release built from main'
         required: true
 
+concurrency:
+  group: reader-xteink-release
+  cancel-in-progress: false
+
 permissions:
-  contents: write
+  contents: read
 
 env:
   PIO_ENV: x4pro-gh_release
-  GH_TOKEN: ${{ github.token }}
-  GH_REPO: ${{ github.repository }}
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      base: ${{ steps.build.outputs.base }}
+      sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
           submodules: recursive
+          fetch-depth: 0  # origin/main, for the ancestry check
+          persist-credentials: false
 
       - name: Check the version
         id: version
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             version="${GITHUB_REF_NAME#xteink-}"
+            git merge-base --is-ancestor HEAD origin/main ||
+              { echo "tag $GITHUB_REF_NAME is not on origin/main"; exit 1; }
           else
             version="$INPUT_VERSION"
           fi
-          if ! latest="$(gh release view --json tagName -q .tagName 2>gh-err.txt)"; then
-            grep -q 'release not found' gh-err.txt || { cat gh-err.txt; exit 1; }
+          err="$RUNNER_TEMP/gh-err.txt"
+          if ! latest="$(gh release view --json tagName -q .tagName 2>"$err")"; then
+            grep -q 'release not found' "$err" || { cat "$err"; exit 1; }
             latest=""
           fi
           echo "version $version, latest release '${latest}'"
           python3 dev/release_check.py version "$version" "$latest"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v6
         with:
@@ -58,7 +74,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v7
         with:
-          version: "latest"
+          version: "0.13.8"
           enable-cache: false
 
       - name: Install PlatformIO Core
@@ -79,10 +95,14 @@ jobs:
           ~/.platformio/penv/bin/pio --version
 
       - name: Build
+        id: build
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
+          base="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
+          test -n "$base" || { echo "no [crosspoint] version in platformio.ini"; exit 1; }
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           # platformio.ini loads platformio.local.ini after its own sections: this version wins.
           printf '[crosspoint]\nversion = %s\n' "$VERSION" > platformio.local.ini
           pio run -e "$PIO_ENV" -j1
@@ -90,27 +110,53 @@ jobs:
           # linker merges that literal into the tail of the user agent's (HttpDownloader.cpp).
           strings ".pio/build/$PIO_ENV/firmware.bin" | grep -Fx "CrossPoint-ESP32-$VERSION"
           python3 dev/release_check.py image ".pio/build/$PIO_ENV/firmware.bin" partitions.csv
+          mkdir dist
+          cp ".pio/build/$PIO_ENV/firmware.bin" "dist/reader-xteink-${VERSION}-x4pro.bin"
+          (cd dist && sha256sum -- *.bin > SHA256SUMS && cat SHA256SUMS)
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
 
       - name: Create the draft release
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ needs.build.outputs.base }}
+          SHA: ${{ needs.build.outputs.sha }}
         run: |
           set -euo pipefail
-          asset="reader-xteink-${VERSION}-x4pro.bin"
-          cp ".pio/build/$PIO_ENV/firmware.bin" "$asset"
-          sha256sum "$asset" > SHA256SUMS
-          cat SHA256SUMS
-          base="$(sed -n 's/^version = //p' platformio.ini | head -n1)"
+          cd dist
+          sha256sum -c SHA256SUMS
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             where=(--verify-tag)
           else
-            where=(--target "$(git rev-parse HEAD)")
+            where=(--target "$SHA")
           fi
           gh release create "xteink-$VERSION" --draft --title "$VERSION" \
-            --notes "Based on CrossPoint $base" "${where[@]}" "$asset" SHA256SUMS
+            --notes "Based on CrossPoint $BASE" "${where[@]}" \
+            "reader-xteink-${VERSION}-x4pro.bin" SHA256SUMS
 
       - name: Publish the release
         if: github.event_name == 'push'
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: gh release edit "xteink-$VERSION" --draft=false
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release edit "xteink-$VERSION" --draft=false --latest

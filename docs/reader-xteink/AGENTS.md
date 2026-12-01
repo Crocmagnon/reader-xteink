@@ -291,12 +291,15 @@ now use the simulator and the emulator for those.
   writes it into `platformio.local.ini`, builds, checks the version is in the image, checks the image fits `app0`
   and carries the `x4pro` board tag (`dev/release_check.py image`), creates a draft release with both files, then
   publishes it. `mise run release-check` runs the checks' tests.
+  The tag's commit must be on `origin/main`. The build job has a read-only token; only the release job writes.
 - Immutability: immutable releases are on. Once published, a release's assets cannot change and its tag cannot
-  move. A failed run leaves at most a draft: delete it (`gh release delete xteink-<version> --yes`) and fix before
-  running again; if the tag must move too, delete it (`git push origin :xteink-<version>`) and tag again.
+  move. A failed run leaves at most a draft: delete it (`gh release delete xteink-<version> --yes`) before running
+  again, re-runs included (the release job cannot create a release that already exists); if the tag must move too,
+  delete it (`git push origin :xteink-<version>`) and tag again.
 - Superseding: a bad published release is never fixed in place. Tag the next version, `N+1`.
 - Dry run: `gh workflow run reader-xteink-release.yml -R Crocmagnon/reader-xteink -f version=<version>` builds
-  `main` into a **draft** only (no tag is created, nothing is published). Delete the draft afterwards.
+  `main` into a **draft** only (no tag is created, nothing is published). Delete the draft afterwards, and always
+  before tagging the same version.
 
 ## Merging upstream
 
