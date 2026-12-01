@@ -9,7 +9,6 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "network/OtaUpdater.h"
 
 void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
   if (!success) {
@@ -41,6 +40,11 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
     LOG_DBG("OTA", "Update check failed: %d", res);
     {
       RenderLock lock(*this);
+      // reader-hub: the reader-hub screen's texts for its failures
+      failedDetail = res == OtaUpdater::NOT_CONFIGURED ? tr(STR_RH_NOT_CONFIGURED)
+                     : res == OtaUpdater::UNAUTHORIZED ? tr(STR_RH_TOKEN_REFUSED)
+                     : res == OtaUpdater::HTTP_ERROR   ? tr(STR_RH_UNREACHABLE)
+                                                       : nullptr;
       state = FAILED;
     }
     return;
@@ -131,6 +135,11 @@ void OtaUpdateActivity::render(RenderLock&&) {
                       (std::string(tr(STR_CURRENT_VERSION)) + CROSSPOINT_VERSION).c_str());
     renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + height + metrics.verticalSpacing,
                       (std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion()).c_str());
+    // reader-hub: the download's size
+    char size[48];
+    snprintf(size, sizeof(size), "%s: %.1f MB", tr(STR_SIZE), static_cast<double>(updater.getTotalSize()) / 1048576.0);
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + 2 * (height + metrics.verticalSpacing),
+                      size);
 
     if (confirmPopup.processRender(renderer, mappedInput)) return;
   } else if (state == UPDATE_IN_PROGRESS) {

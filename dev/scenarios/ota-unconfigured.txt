@@ -1,0 +1,25 @@
+# Settings, System, Check for updates without /.reader-hub/config.json (READER_HUB_URL unset), with
+# SIM_LANGUAGE=FR: the failure screen shows the reader-hub screen's configuration hint.
+0:WAIT:Entering activity: Home
+# Browse Files, Library, reader-hub, OPDS, File Transfer, Settings.
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:ENTER
+0:WAIT:Entering activity: SettingsList
+500:ENTER
+# System: Language, Keyboard layouts, Hidden files, File extensions, Clock, Check for updates.
+0:WAIT:Entering activity: Settings$
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:ENTER
+0:WAIT:SCREEN: .*Réseaux Wi-Fi .*Simulator WiFi
+500:ENTER
+0:WAIT:SCREEN: .*Échec de la mise à jour \| Mettre url et token dans /\.reader-hub/config\.json
+500:SHOT
+800:QUIT

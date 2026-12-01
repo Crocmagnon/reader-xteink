@@ -1,9 +1,14 @@
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <set>
 #include <string>
 
 #include "Persistence.h"
+
+namespace freeink {
+class SecureHttpClient;
+}
 
 // One sync with reader-hub (reader-kobo's design, "Sync"): Wi-Fi up through the saved networks,
 // one request, the reply streamed into the client, state saved, deletions, downloads, Wi-Fi off
@@ -28,6 +33,14 @@ using Progress = std::function<void(size_t done, size_t total)>;
 SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
                  const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress = {},
                  unsigned long deadline = 0);
+
+// The request setup of every reader-hub call (sync, files, firmware): the TLS roots, the timeout, our
+// User-Agent, begin() on <config.url><path> and the device token.
+void beginRequest(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& path,
+                  uint32_t timeoutMs);
+// Before the first https request of a session: waits up to timeoutMs for SNTP (certificate dates).
+constexpr uint32_t CLOCK_WAIT_MS = 5000;
+void syncClockForTls(const HubConfig& config, uint32_t timeoutMs);
 
 // A UUID v4 from the hardware RNG, for ReaderHubClient's update IDs.
 std::string newId(void* ctx);

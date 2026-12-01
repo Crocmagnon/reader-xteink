@@ -1,0 +1,25 @@
+# Settings, System, Check for updates against reader-hub's stack started with FIRMWARE_RELEASE_DIR holding a
+# dummy reader-xteink-2099.1.1-x4pro.bin (dev/stack/README.md), its run/env sourced, SIM_LANGUAGE=FR: the offer
+# screen shows the current version, 2099.1.1 and the size.
+0:WAIT:Entering activity: Home
+# Browse Files, Library, reader-hub, OPDS, File Transfer, Settings.
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:ENTER
+0:WAIT:Entering activity: SettingsList
+500:ENTER
+# System: Language, Keyboard layouts, Hidden files, File extensions, Clock, Check for updates.
+0:WAIT:Entering activity: Settings$
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:ENTER
+0:WAIT:SCREEN: .*Réseaux Wi-Fi .*Simulator WiFi
+0:WAIT:SCREEN: .*Nouvelle version : 2099\.1\.1 \| Taille: \d+\.\d MB
+500:SHOT
+800:QUIT

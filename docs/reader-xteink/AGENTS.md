@@ -113,6 +113,12 @@ Scenarios (`dev/scenarios/`):
   A key press during the sleep sync cannot be scripted with a WAIT after it: the simulator only advances its input
   script between the sync's stop checks and the device sleeps right after; read its log instead.
 
+- `ota-check.txt`, `ota-uptodate.txt`, `ota-unconfigured.txt`: Settings, System, Check for updates (reader-hub is the
+  update source, `src/readerhub/FirmwareUpdater.cpp`), with `SIM_LANGUAGE=FR`. `ota-check` wants the stack started with
+  `FIRMWARE_RELEASE_DIR` holding a dummy `2099.1.1` release (reader-hub's `dev/stack/README.md`) and reaches the
+  offer screen with the size; `ota-uptodate` wants the stack started without it (the endpoint answers 404);
+  `ota-unconfigured` wants `READER_HUB_URL` unset (the failure screen shows the configuration hint).
+
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.

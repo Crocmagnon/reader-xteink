@@ -2,7 +2,9 @@
 
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
-#include "network/OtaUpdater.h"
+#include "readerhub/FirmwareUpdater.h"  // reader-hub: the update source
+
+using OtaUpdater = readerhub::FirmwareUpdater;  // reader-hub
 
 class OtaUpdateActivity : public Activity {
   enum State {

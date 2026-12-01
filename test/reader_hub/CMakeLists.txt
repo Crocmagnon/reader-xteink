@@ -3,7 +3,9 @@ add_executable(ReaderHubTest
   ReaderHubClientTest.cpp
   MemoryTest.cpp
   PersistenceTest.cpp
+  FirmwareOfferTest.cpp
   ${REPO_ROOT}/lib/ReaderHub/ReaderHubClient.cpp
+  ${REPO_ROOT}/lib/ReaderHub/FirmwareOffer.cpp
   ${REPO_ROOT}/lib/ReaderHub/ManifestReader.cpp
   ${REPO_ROOT}/lib/ReaderHub/Persistence.cpp
   ${REPO_ROOT}/lib/ReaderHub/Position.cpp
