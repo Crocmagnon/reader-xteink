@@ -218,7 +218,6 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
         if (http->getStatus() == 200) {
           [[maybe_unused]] PsramFirst psram;
           reader->feed(reinterpret_cast<const char*>(data), len);
-          low.sample();
         }
         return true;
       },
@@ -234,6 +233,8 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
   ApplyResult result;
   {
     [[maybe_unused]] PsramFirst psram;
+    // The parse only grows: its end holds the parsed reply next to the previous manifest.
+    low.sample();
     result = client.applyReply(*reader, sentIds, protectedDocs);
     low.sample();
     reader.reset();
