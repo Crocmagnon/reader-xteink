@@ -2,16 +2,18 @@
 """Forward HTTP to a server, holding each file download (/api/v1/files/) for a few seconds, so a scenario can
 press Back during one. Prints the proxy's URL, then serves until killed.
   dev/slow_proxy.py <upstream-url> [delay-seconds, default 3]
-  dev/slow_proxy.py <upstream-url> cut
+  dev/slow_proxy.py <upstream-url> cut|norange
 With `cut`, nothing is held: a firmware download (/api/v1/firmware/<sha256>) without a Range header gets its
-headers and half its body, then the connection closes; requests with a Range pass whole. Both are logged on
+headers and half its body, then the connection closes; requests with a Range pass whole. `norange` cuts the
+same way, then ignores the Range: 200 and the whole file, as a server without Range support. Both are logged on
 stderr ("cut ...", "range ...").
 """
 import re, sys, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UPSTREAM = sys.argv[1].rstrip("/")
-CUT = sys.argv[2:3] == ["cut"]
+NORANGE = sys.argv[2:3] == ["norange"]
+CUT = NORANGE or sys.argv[2:3] == ["cut"]
 DELAY = 0.0 if CUT else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 FIRMWARE = re.compile(r"/api/v1/firmware/[0-9a-f]{64}$")
 
@@ -19,7 +21,8 @@ FIRMWARE = re.compile(r"/api/v1/firmware/[0-9a-f]{64}$")
 class Proxy(BaseHTTPRequestHandler):
     def forward(self):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or None
-        headers = {k: v for k, v in self.headers.items() if k.lower() in ("authorization", "content-type", "range")}
+        forwarded = ("authorization", "content-type") if NORANGE else ("authorization", "content-type", "range")
+        headers = {k: v for k, v in self.headers.items() if k.lower() in forwarded}
         req = urllib.request.Request(UPSTREAM + self.path, data=body, headers=headers, method=self.command)
         try:
             with urllib.request.urlopen(req) as r:
