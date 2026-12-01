@@ -21,7 +21,7 @@ and the device side.
 - **reader-hub endpoints**, device-token authenticated: "the latest firmware for my board", and
   "download it", streamed, resumable.
 - **On the device**: upstream's "Check for updates" entry and screen, with reader-hub as the source;
-  current and new version, size, battery shown, confirmation, progress; the image's SHA-256 checked
+  current and new version, size, confirmation, progress; the image's SHA-256 checked
   before it can boot; a boot failure of the new image rolls back to the old one.
 - **Testable without the device**: the whole path in the emulator against a local reader-hub, on
   HTTPS, with a fake release.
@@ -110,7 +110,7 @@ the fork's Actions or Gabriel's account. Who could push a bad image: someone wit
 the GitHub repository, or with control of srv-1. Accidental damage: a truncated or corrupted file,
 the wrong board's image.
 
-- **SHA-256 end to end (picked).** CI computes the hash of the file it built and publishes it in
+- **SHA-256 end to end (picked, Gabriel's decision).** CI computes the hash of the file it built and publishes it in
   `SHA256SUMS`; reader-hub checks the downloaded asset against it and hands the hash to the device;
   the device hashes the stream as it writes it and refuses to switch the boot slot on a mismatch.
   Together with what upstream already checks (chip ID, board tag, and `esp_ota_end`'s image checksum
@@ -120,13 +120,14 @@ the wrong board's image.
   checked on the device before switching slots). It adds protection against a compromised srv-1 only
   if the private key stays off srv-1; against a compromised GitHub account only if it also stays out
   of CI, which means Gabriel signs each release by hand. Cost: key management, a signing step, about
-  50 lines on the device (wolfSSL's Ed25519, if built in). **Not now (my call)**: srv-1 compromised
-  already holds the token and every document, and the GitHub account already holds the source.
-  The endpoint and the device check are shaped so that a `signature` field can be added later without
-  a protocol change.
+  50 lines on the device (wolfSSL's Ed25519, if built in). **Not done** *(Gabriel's decision:
+  SHA-256 end to end plus verified TLS, no signature, no secure boot)*: srv-1 compromised already
+  holds the token and every document, and the GitHub account already holds the source. The endpoint
+  and the device check are shaped so that a `signature` field can be added later without a protocol
+  change.
 - **ESP-IDF secure boot v2 / signed apps.** Burns eFuses (irreversible), needs a bootloader built
   with it, and rules out every other firmware on this device, upstream's web flasher included.
-  Rejected (anti-goal).
+  Rejected (anti-goal, and Gabriel's decision).
 
 ### The device code
 
@@ -136,7 +137,7 @@ the wrong board's image.
   `getProcessedSize`, `getTotalSize`), plus `getSize`. It reuses upstream's free functions
   (`board_tag::Scanner`, `firmware_flash::runningPartitionChipId`) and the reader-hub client's TLS
   setup and config. Upstream files change by a few lines: the member's type and include in
-  `OtaUpdateActivity.h`, and in `OtaUpdateActivity.cpp` the size and battery lines and two error
+  `OtaUpdateActivity.h`, and in `OtaUpdateActivity.cpp` the size line and two error
   texts. `OtaUpdater.cpp` stays untouched, so upstream's fixes there merge cleanly (and are ported
   by hand when relevant: the install loop is about 60 duplicated lines).
 - **Patching `OtaUpdater.cpp` in place**: no duplication, but hunks in both of its functions (URL,
@@ -148,13 +149,17 @@ the wrong board's image.
 
 ### 1. Release pipeline (fork)
 
-- **Versioning: calendar versions, `YYYY.M.N` (my call)**, e.g. `2026.12.1` for the first release of
-  December 2026, `N` counting from 1 within the month. Upstream is at `2.1.0`; a year in the major
-  segment stays above it for good, needs no bump at upstream merges, still parses as three integers
-  in upstream's `isUpdateNewer`, and tells Gabriel how old the firmware is. The upstream base goes in
-  the release notes (`Based on CrossPoint 2.1.0, upstream/develop <sha>`). Alternatives:
-  upstream's version plus a large major offset (`102.1.0`), which needs a rule at every upstream
-  bump; a fourth segment (`2.1.0.3`), which the 3-segment comparison ignores.
+- **Versioning: calendar versions, `YYYY.M.N` *(Gabriel's decision)***, e.g. `2026.12.1` for the
+  first release of December 2026, `N` counting from 1 within the month. Upstream is at `2.1.0`; a
+  year in the major segment stays above it for good, needs no bump at upstream merges, still parses
+  as three integers in upstream's `isUpdateNewer`, and tells Gabriel how old the firmware is. The
+  upstream base goes in the release notes (`Based on CrossPoint 2.1.0, upstream/develop <sha>`).
+  Rejected: upstream's version plus a large major offset (`102.1.0`), which needs a rule at every
+  upstream bump; a fourth segment (`2.1.0.3`), which the 3-segment comparison ignores.
+- **Immutable releases** are on for the repository: once published, a release's assets cannot be
+  added, replaced or deleted, and its tag cannot move. So the workflow publishes only a complete
+  release (below), and **a bad release is never fixed in place: the next version, `N+1`, supersedes
+  it**. reader-hub may rely on a published release's assets never changing.
 - **Where the version comes from**: the tag. CI writes it into the git-ignored
   `platformio.local.ini` (`[crosspoint]` `version = 2026.12.1`), which `platformio.ini` loads through
   `extra_configs` after its own sections, and builds upstream's `x4pro-gh_release` env (release log
@@ -166,12 +171,37 @@ the wrong board's image.
   pioarduino core, the pinned Python packages), checkout with submodules. Steps: version from the tag;
   check it matches `^\d{4}\.\d{1,2}\.\d+$` and is greater than the latest release's; build; fail if
   the image exceeds the `app0` size read from `partitions.csv`; check the board tag is in the image;
-  copy to `reader-xteink-<version>-x4pro.bin`; write `SHA256SUMS` (`sha256sum` format); then
-  `gh release create <tag> --title <version> --notes … <bin> SHA256SUMS`. The release appears only
-  with its assets, so reader-hub never sees a release without them.
-- **Upstream's workflows**: disabled on the fork with `gh workflow disable` (a repository setting, no
-  file change), at least `release.yml`, `release_candidate.yml`, `release-fonts.yml` and
-  `pr-firmware-links.yml`; `ci.yml` and `pr-formatting-check.yml` are Gabriel's call.
+  copy to `reader-xteink-<version>-x4pro.bin`; write `SHA256SUMS` (`sha256sum` format); create a
+  **draft** release with both files (`gh release create <tag> --draft --verify-tag --title <version>
+  --notes … <bin> SHA256SUMS`); then publish it (`gh release edit <tag> --draft=false`). A failed run
+  leaves at most a draft, which is deleted by hand before running again; reader-hub never sees a
+  draft (`releases/latest` ignores drafts), so it never sees a release without its assets.
+- **GitHub's release attestation**, which comes with immutable releases, could be checked by
+  reader-hub as an extra step. Not in this design: it needs Sigstore verification in Go or the `gh`
+  CLI on srv-1, for little gain over `SHA256SUMS` from an immutable release.
+- **Upstream's workflows** *(Gabriel's decision)*: `ci.yml` and `pr-formatting-check.yml` keep running
+  on our PRs; `release.yml` and `release_candidate.yml` are disabled with `gh workflow disable` (a
+  repository setting, no file change), and so are `release-fonts.yml` (manual, publishes font
+  releases) and `pr-firmware-links.yml` (comments firmware links on PRs) *(my call: neither serves
+  the fork)*. What the two kept workflows need on the fork, checked on `main` at `68e7e940`:
+  - **No workflow has ever run on the fork**, although Actions are allowed (`actions/permissions`:
+    enabled) and every workflow is listed active: GitHub holds a fork's workflows until someone
+    confirms once in the repository's Actions tab. Gabriel does that once.
+  - `ci.yml` (`pull_request` and pushes to `develop`): runs on our PRs as is. Pushes to `main` are not
+    built; acceptable, every change comes through a PR. It builds the nine boards' envs, which only
+    costs minutes. Its `clang-format` job **fails today**: one of our hunks,
+    `src/activities/ActivityManager.h` (the `READER_HUB` enum value, from PR #12), is a line too long
+    for `.clang-format`; the fix is to run `bin/clang-format-fix` (clang-format 21 or newer) and
+    commit. Its `cppcheck` job (`pio check`, fails on any defect) has never run on our
+    `src/readerhub/` and `lib/ReaderHub/` code, and cannot run locally (pioarduino's cppcheck exits
+    127 in the dev shell: it links against `libpcre.so.3`, which the CI job installs); its first run is
+    on the CI task's PR, and whatever it reports is fixed there. The
+    `unit-tests` job builds `test/` with CMake, which includes our `test/reader_hub*` suites.
+  - `pr-formatting-check.yml` (`pull_request_target`, `amannn/action-semantic-pull-request`) requires
+    Conventional Commit PR titles with the default types (`feat`, `fix`, `docs`, `style`, `refactor`,
+    `perf`, `test`, `build`, `ci`, `chore`, `revert`). Our titles so far ("reader-hub client 7: …",
+    "dev: …") would fail it. No file change: our PR titles follow it from now on (`feat:`, `docs:`,
+    `ci:`, and `chore:` for dev tooling), and `docs/reader-xteink/AGENTS.md` says so.
 - **Cutting a release**: `git tag xteink-2026.12.1 origin/main && git push origin xteink-2026.12.1`.
   A `mise run release` task can wrap it (next number, push), builder's call.
 
@@ -188,9 +218,12 @@ the wrong board's image.
 ```
 
 `api_url` (default `https://api.github.com`) exists for tests only. No GitHub token: the repository
-is public and the call rate is tiny. The cache lives in `<state_dir>/firmware/` (a few MB per
-release; it falls under restic with the state directory, which is acceptable, or the builder moves it
-to a systemd `CacheDirectory`, which needs a nix module change at deploy time).
+is public and the call rate is tiny. The cache lives in its own directory, `cache_dir` in the
+config, which the nix module points at a systemd `CacheDirectory` (`/var/cache/reader-hub/firmware`),
+outside the restic backup since everything in it can be downloaded again *(my call)*. Without
+`cache_dir` it defaults to `<state_dir>/firmware/` (local stack, tests). Releases are immutable, so a
+cached file, named by its SHA-256, is never revalidated against GitHub; only the question "which
+release is the latest" is.
 
 **Endpoints**, behind the existing `auth` (device token), for devices of client type `crosspoint`
 only (a Kobo token gets 404):
@@ -229,18 +262,16 @@ server logs it with the device on each check and download, so Gabriel can see wh
 ### 3. The device
 
 **Trigger and screen.** Upstream's Settings entry, "Check for updates", and its
-`OtaUpdateActivity`, with `readerhub::FirmwareUpdater` as its updater *(my call: one update screen,
-where users of CrossPoint look for it; the reader-hub screen keeps to documents)*. What the user sees:
+`OtaUpdateActivity`, with `readerhub::FirmwareUpdater` as its updater, and no other entry
+*(Gabriel's decision: one update screen, where users of CrossPoint look for it; the reader-hub screen
+keeps to documents)*. What the user sees:
 
 1. Upstream's Wi-Fi selection (saved networks join as usual), then "Recherche de mise à jour…".
 2. No reader-hub config: "reader-hub n'est pas configuré" (the same hint as the reader-hub screen).
    Up to date: upstream's "Pas de mise à jour". Unreachable or token refused: upstream's failure
    screen with the reader-hub screen's short texts ("Serveur injoignable", "Jeton refusé").
-3. An update: current version, new version, size in MB, and battery percentage, then Cancel /
-   Update. **Under 20 % battery the Update choice is replaced by "Batterie trop faible (charger la
-   liseuse)" (my call)**: an interrupted download is harmless (below), so this only avoids a
-   download that dies halfway; whether the HAL reports charging is the builder's to check, and if it
-   does, charging lifts the limit.
+3. An update: current version, new version and size in MB, then Cancel / Update. **No battery
+   threshold** *(my call)*: an interrupted download is harmless (below), the old firmware stays.
 4. Progress: upstream's bar and bytes. Back is ignored during the download (upstream's behaviour);
    upstream's `preventAutoSleep` keeps the device awake.
 5. Done: upstream's "Update complete", then restart.
@@ -297,9 +328,10 @@ assets are the files for both. Documented in `docs/reader-xteink/AGENTS.md`.
   mismatch, no asset for the board, GitHub down with and without cache, the 10-minute reuse); the
   `github` adapter against an `httptest` server shaped like the releases API; handler tests (auth,
   Kobo token 404, Range). An e2e test in `cmd/reader-hub` with a fake GitHub.
-- **A fake release for the device**: a small fake GitHub in reader-xteink's `dev/` (Python stdlib,
-  like `dev/slow_proxy.py`) serving `releases/latest`, the asset and `SHA256SUMS` from a directory;
-  the local stack's reader-hub pointed at it with `firmware.api_url`. The asset is a second `x4pro`
+- **A fake release for the device**: a small fake GitHub in reader-hub's `dev/stack` (Python
+  stdlib, like its other fakes) serving `releases/latest`, the asset and `SHA256SUMS` from a
+  directory given by the caller; the stack's reader-hub pointed at it with `firmware.api_url`. In
+  reader-hub because the stack writes reader-hub's config. The asset is a second `x4pro`
   build with a higher version (`platformio.local.ini` override, e.g. `2099.1.1`), into its own build
   directory.
 - **Emulator, the main check**: a steps file runs Settings, Check for updates, the confirmation, the
@@ -311,10 +343,12 @@ assets are the files for both. Documented in `docs/reader-xteink/AGENTS.md`.
   after the reset. Whether eink-qemu's flash model keeps `otadata` and the second slot across its
   restart, and runs a rollback-capable bootloader, is the builder's first thing to check; if not,
   rollback is a device-only test.
-- **Simulator**: the screens only (no reader-hub config, up to date, offer, low battery, failure
+- **Simulator**: the screens only (no reader-hub config, up to date, offer, failure
   texts), if it stubs `esp_ota_*`; otherwise those screens are checked on the emulator too.
-- **On the device, first** (with a full flash backup, as for any flash): one OTA to a test release
-  and back by SD, the rollback test build, the heap during a real TLS download.
+- **On the device, once it is here** (with a full flash backup, as for any flash): one OTA to a test
+  release and back by SD, the heap during a real TLS download, then the rollback test: a deliberately
+  broken build installed over the air must come back on the previous firmware *(my call: a step of
+  the device test, not a blocker for shipping)*.
 
 ## reader-kobo
 
@@ -338,24 +372,22 @@ installation on the Kobo side would be its own design.
 - Where exactly "Home first displayed" is hooked for mark-valid.
 - Whether the release workflow builds with upstream's uv steps (default) or with the dev
   environment's Nix shell, and its caching.
-- The reader-hub cache location (state directory or `CacheDirectory`) and how old cached images are
-  pruned (keeping the latest two is enough).
+- How old cached images are pruned (keeping the latest two is enough).
 - Whether to read GitHub's asset `digest` field as well as `SHA256SUMS` (redundant; `SHA256SUMS` is
   computed by our build before upload, so it is the one that counts).
 
-## Questions for Gabriel
+## Decisions
 
-1. **Version scheme**: calendar versions `2026.12.1` (recommended), or keep upstream's number with an
-   offset? The version shows on the boot screen, About and Settings.
-2. **Enabling Actions on the fork** and disabling upstream's workflows there (`release.yml` at least):
-   which of upstream's checks (`ci.yml`, formatting) do you want to keep running on our PRs?
-3. **Signing**: is SHA-256 end to end with verified TLS enough for you, or do you want a detached
-   Ed25519 signature with a key you hold offline (you would sign each release by hand)?
-4. **Trigger location**: upstream's Settings entry only (recommended), or also an entry on the
-   reader-hub screen?
-5. **Battery threshold**: refuse under 20 %, or no limit (an interrupted download is harmless)?
-6. **reader-hub deployment**: the firmware cache in the state directory (backed up by restic, a few
-   MB) or a `CacheDirectory` (a line in `reader-hub.nix`)? And the `firmware` config block in the nix
-   module when the feature ships.
-7. **Rollback test**: OK to make, on the device, one deliberate bad build that crashes before Home, to
-   prove the rollback (with a USB backup at hand)?
+Gabriel answered the first round of questions; the calls marked *(my call)* above were made for him
+by the coordinator or the designer.
+
+1. Calendar versions `YYYY.M.N` *(Gabriel's decision)*.
+2. Actions on, with our release workflow on `xteink-*` tags; upstream's `ci.yml` and formatting check
+   kept on our PRs; upstream's release and RC workflows disabled *(Gabriel's decision)*.
+3. SHA-256 end to end plus verified TLS; no signature, no secure boot *(Gabriel's decision)*.
+4. Trigger from Settings only, through upstream's entry *(Gabriel's decision)*.
+5. No battery threshold *(my call)*.
+6. The firmware cache in a systemd `CacheDirectory`, outside restic; the nix module gets a
+   `firmware` block at deploy time *(my call)*.
+7. The rollback test with a broken build is a step of the device test, once the device is here, with
+   a USB backup at hand; not a blocker *(my call)*.
