@@ -445,7 +445,7 @@ bool ReaderHubActivity::handleButtons() {
     return true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    back();
+    goBack();
     return true;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
@@ -491,11 +491,11 @@ void ReaderHubActivity::barActionTrampoline(const fui::ActionEvent& event, void*
 void ReaderHubActivity::backActionTrampoline(const fui::ActionEvent&, void* user) {
   auto* self = static_cast<ReaderHubActivity*>(user);
   self->app.clearTapFlash();
-  self->back();
+  self->goBack();
 }
 
 // Out of the search results, else Home.
-void ReaderHubActivity::back() {
+void ReaderHubActivity::goBack() {
   if (query.empty()) {
     onGoHome(HomeMenuItem::READER_HUB);
     return;
@@ -608,8 +608,8 @@ void ReaderHubActivity::onRowLongPress(const int index) {
   app.clearTapFlash();
   if (index < 0 || index >= listCount()) return;
   const bool read = rows[index].status == 2;
-  const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
   {
+    const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
     RenderLock lock(*this);
     optionPopup.show("", client->manifest.documents[rows[index].index].title.c_str(), options, 2, 0,
                      [this, index, read](const int choice) {

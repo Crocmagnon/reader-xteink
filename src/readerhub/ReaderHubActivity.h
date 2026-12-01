@@ -75,7 +75,7 @@ class ReaderHubActivity final : public UiListActivity {
   void pickLibrary();
   void pickCollection();
   void openSearch();
-  void back();
+  void goBack();
   void openDocument(int row);
   void setRead(int row, bool read);
   void runSync();
