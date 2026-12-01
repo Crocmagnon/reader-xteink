@@ -1,0 +1,61 @@
+# Browse the reader-hub screen against reader-hub's local stack (see readerhub-sync.txt for the
+# environment), with a group: dev/stack's libraries readeck and flux in a group "Articles" (see
+# docs/reader-xteink/AGENTS.md), and at least two documents not read in readeck. Run with
+# SIM_LANGUAGE=FR. Buttons and touch both.
+0:WAIT:Entering activity: Home
+# Browse Files, Library, reader-hub (list home, no recent book).
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: Synchronisé à \d+
+# 1: top level, groups and ungrouped collections.
+800:SHOT
+# Touch: tap the group (third row).
+1100:TAP:240,275
+0:WAIT:SCREEN: .*Articles \| Readeck \| \d+ \| Flux
+# 2: the group's collections.
+500:SHOT
+# Button: Confirm on the selected first collection.
+800:ENTER
+0:WAIT:SCREEN: .*Readeck \|.*(Non lu|En cours)
+# 3: the collection's documents.
+500:SHOT
+# Hold Confirm on the first document: the options.
+800:ENTER:1500
+0:WAIT:SCREEN: .*Marquer comme lu
+# 4: the options.
+500:SHOT
+800:DOWN
+1100:ENTER
+0:WAIT:marked \S+ read, 1 queued, state saved
+# 5: the first document read.
+800:SHOT
+# Open the second document.
+1100:DOWN
+1600:ENTER
+0:WAIT:Entering activity: EpubReader
+# 6: the reader.
+2000:SHOT
+2300:BACK
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:SCREEN: .*Readeck \|.*Lu
+# 7: back in the collection, the opened document selected.
+800:SHOT
+# Touch long-press on the second document: the options; Back closes them.
+1100:TAP:240,220,1200
+0:WAIT:SCREEN: .*Marquer comme lu
+2700:SHOT
+3000:BACK
+3500:BACK
+4000:BACK
+0:WAIT:SCREEN: .*reader-hub \| Synchroniser
+# 9: up two levels, the group selected; tap Sync, the read goes out.
+500:SHOT
+800:TAP:240,145
+0:WAIT:sync request: HTTP 200, 1 updates sent
+0:WAIT:status line: Synchronisé à \d+
+# 10: after the second sync.
+800:SHOT
+1100:QUIT

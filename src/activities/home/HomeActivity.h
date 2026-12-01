@@ -19,8 +19,8 @@ class HomeActivity final : public Activity {
   bool firstRenderDone = false;
   bool hasOpdsServers = false;
   bool hasPlugins = false;
-  // reader-hub: its entry after Library, in the list home only (the cover grid has fixed tabs).
-  bool hasReaderHub = false;
+  // reader-hub: its entry after Library (a tab in the cover grid home).
+  bool hasReaderHub = true;
   // The home "library" slot (index 2) shows Plugins while the plugin system is
   // enabled, otherwise OPDS when a server is configured. NONE hides the slot.
   // NetworkModeSelectionActivity lists OPDS in exactly the other cases.

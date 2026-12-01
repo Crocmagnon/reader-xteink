@@ -20,6 +20,7 @@
 #include "SdCardFontSystem.h"
 #include "XtcReaderActivity.h"
 #include "activities/RenderLock.h"
+#include "readerhub/ReaderHubActivity.h"  // reader-hub
 #include "sync/ReadingSessionLog.h"
 #include "util/PluginEvents.h"
 
@@ -177,8 +178,14 @@ void ReaderActivity::flushReaderSession() {
 }
 
 bool ReaderActivity::handleBackNavigation() {
-  return ReaderUtils::handleBackNavigation(mappedInput, activityManager, bookPath.c_str(),
-                                           {this, [](void* ctx) { static_cast<ReaderActivity*>(ctx)->onGoHome(); }});
+  return ReaderUtils::handleBackNavigation(
+      mappedInput, activityManager, bookPath.c_str(),
+      {this, [](void* ctx) {
+         auto* self = static_cast<ReaderActivity*>(ctx);
+         // reader-hub: a reader-hub document returns to its list.
+         if (readerhub::backToList(self->renderer, self->mappedInput, self->bookPath)) return;
+         self->onGoHome();
+       }});
 }
 
 void ReaderActivity::clearEndOfBookOptionsIfNeeded() {

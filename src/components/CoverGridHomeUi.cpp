@@ -12,6 +12,7 @@
 #include "UITheme.h"
 #include "icons/blocks.h"
 #include "icons/book.h"
+#include "icons/bookmark.h"  // reader-hub
 #include "icons/folder.h"
 #include "icons/library.h"
 #include "icons/settings2.h"
@@ -285,8 +286,8 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, Settings2Icon};
   int count = 0;
-  for (int i = 0; i < 5; ++i) {
-    if (i == 2 && slotTab == SlotTab::NONE) continue;
+  for (int i = 0; i < 5 + readerHub; ++i) {                        // reader-hub: + readerHub
+    if (i == 2 + readerHub && slotTab == SlotTab::NONE) continue;  // reader-hub: + readerHub
     auto& tab = tabItems[count];
     tab.value = books->size() + count;
     tab.selected = selected == tab.value;
@@ -302,7 +303,13 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   tabs.iconPainterUserData = this;
   tabs.iconPainter = [](fui::DrawTarget&, fui::Rect iconRect, const fui::TabItem& tab, uint8_t, void* user) {
     const auto& self = *static_cast<CoverGridHomeUi*>(user);
-    const int index = tab.value - static_cast<int>(self.books->size());
+    int index = tab.value - static_cast<int>(self.books->size());
+    // reader-hub: its tab after Library, then the upstream tabs
+    if (self.readerHub && index == 2) {
+      self.renderer.drawIcon(BookmarkIcon, iconRect.x, iconRect.y, iconRect.width);
+      return true;
+    }
+    if (self.readerHub && index > 2) --index;
     const int icon = self.slotTab == SlotTab::NONE && index >= 2 ? index + 1 : index;
     const uint8_t* bitmap = icon == 2 && self.slotTab == SlotTab::OPDS ? BookIcon : ICONS[icon];
     self.renderer.drawIcon(bitmap, iconRect.x, iconRect.y, iconRect.width);
