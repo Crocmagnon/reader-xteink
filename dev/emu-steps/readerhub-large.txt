@@ -5,7 +5,7 @@ ready
 touch:240,490
 wait-log:Entering activity: ReaderHub
 heap:before-sync
-touch:240,145
+touch:388,62
 wait-log:heap low while parsing and adopting
 wait-log:reply adopted
 heap:adopted
