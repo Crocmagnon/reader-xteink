@@ -286,8 +286,8 @@ void CoverGridHomeUi::drawGrid(UiScreen& screen) {
 void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   static constexpr const uint8_t* ICONS[] = {FolderIcon, LibraryIcon, BlocksIcon, TransferIcon, Settings2Icon};
   int count = 0;
-  for (int i = 0; i < 5 + readerHub; ++i) {                        // reader-hub: + readerHub
-    if (i == 2 + readerHub && slotTab == SlotTab::NONE) continue;  // reader-hub: + readerHub
+  for (int i = 0; i < 6; ++i) {                        // reader-hub: 6 (its tab), was 5
+    if (i == 3 && slotTab == SlotTab::NONE) continue;  // reader-hub: 3, was 2
     auto& tab = tabItems[count];
     tab.value = books->size() + count;
     tab.selected = selected == tab.value;
@@ -305,11 +305,11 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
     const auto& self = *static_cast<CoverGridHomeUi*>(user);
     int index = tab.value - static_cast<int>(self.books->size());
     // reader-hub: its tab after Library, then the upstream tabs
-    if (self.readerHub && index == 2) {
+    if (index == 2) {
       self.renderer.drawIcon(BookmarkIcon, iconRect.x, iconRect.y, iconRect.width);
       return true;
     }
-    if (self.readerHub && index > 2) --index;
+    if (index > 2) --index;
     const int icon = self.slotTab == SlotTab::NONE && index >= 2 ? index + 1 : index;
     const uint8_t* bitmap = icon == 2 && self.slotTab == SlotTab::OPDS ? BookIcon : ICONS[icon];
     self.renderer.drawIcon(bitmap, iconRect.x, iconRect.y, iconRect.width);

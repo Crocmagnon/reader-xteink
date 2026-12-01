@@ -37,7 +37,7 @@ int HomeActivity::getMenuItemCount() const {
   if (slotItem() != HomeMenuItem::NONE) {
     count++;
   }
-  if (hasReaderHub) count++;  // reader-hub
+  count++;  // reader-hub
   return count;
 }
 
@@ -266,7 +266,6 @@ void HomeActivity::onEnter() {
     fillCoverGridFromLibrary();
     resolveGridCoverPaths();
     const HomeMenuItem slot = slotItem();
-    coverGridUi->readerHub = hasReaderHub;  // reader-hub
     coverGridUi->begin(recentBooks,
                        slot == HomeMenuItem::PLUGINS        ? CoverGridHomeUi::SlotTab::PLUGINS
                        : slot == HomeMenuItem::OPDS_BROWSER ? CoverGridHomeUi::SlotTab::OPDS
@@ -278,8 +277,7 @@ void HomeActivity::onEnter() {
   }
 
   const auto base = static_cast<int>(recentBooks.size());
-  selectorIndex =
-      initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem(), hasReaderHub);
+  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem());
 
   // Trigger first update
   requestUpdate();
@@ -341,7 +339,7 @@ void HomeActivity::loop() {
       return;
     }
     const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex, slotItem(), hasReaderHub)) {
+    switch (indexToMenuItem(menuIndex, slotItem())) {
       case HomeMenuItem::FILE_BROWSER:
         onFileBrowserOpen();
         break;
@@ -581,7 +579,7 @@ void HomeActivity::render(RenderLock&&) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
     menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
   }
-  if (hasReaderHub) {  // reader-hub: after Library
+  {  // reader-hub: after Library
     menuItems.insert(menuItems.begin() + 2, tr(STR_READER_HUB));
     menuIcons.insert(menuIcons.begin() + 2, Book);
   }

@@ -20,8 +20,6 @@ class CoverGridHomeUi final : public UiAppHost {
   static_assert(MAX_BOOKS <= HomeCoverCache::MAX_COVERS);
   // What the third tab opens; NONE hides it.
   enum class SlotTab : uint8_t { NONE, PLUGINS, OPDS };
-  // reader-hub: its tab after Library.
-  bool readerHub = false;
 
   explicit CoverGridHomeUi(GfxRenderer& renderer);
   void begin(const std::vector<RecentBook>& books, SlotTab slotTab, bool hasContinueReading);

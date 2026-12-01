@@ -72,6 +72,6 @@ class ReaderHubActivity final : public UiListActivity {
 };
 
 namespace readerhub {
-// Back from the reader: a reader-hub document returns to its list. False for any other book.
+// Back from the reader: the document last opened from the list returns to it. False otherwise.
 bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& bookPath);
 }  // namespace readerhub

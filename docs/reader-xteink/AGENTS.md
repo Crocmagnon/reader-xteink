@@ -87,7 +87,8 @@ Scenarios (`dev/scenarios/`):
   `READER_HUB_TOKEN`; `readerhub-cancel` wants `READER_HUB_URL` pointing at `dev/slow_proxy.py <stack url>`, which
   holds each file download 3 s so Back lands during one.
 - `readerhub-browse.txt`: the reader-hub screen's levels (top, group, collection), hold Confirm and touch long-press,
-  mark read, open a document and back, then a sync sending the update; with `SIM_LANGUAGE=FR`. It wants a group
+  mark read, open a document and back to the list, a sync sending the update, then the same document from Home's
+  continue reading with Back going Home; with `SIM_LANGUAGE=FR`. It wants a group
   over the stack's `readeck` and `flux` libraries, made with a direct edit of the stack's database (no group in
   `up.sh`): `sqlite3 dev/stack/run/hub-state/reader-hub.db "INSERT INTO library_groups VALUES
   ('dev','articles',0,'Articles','','{}'); UPDATE libraries SET group_id='articles' WHERE id IN ('readeck','flux');"`

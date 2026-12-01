@@ -21,11 +21,13 @@ using readerhub::SyncOutcome;
 
 namespace {
 
-constexpr unsigned long HOLD_MS = 1000;  // as the Library's and the file browser's hold
+// As Library's LONG_PRESS_MS and the file browser's GO_HOME_MS: both file-local upstream.
+constexpr unsigned long HOLD_MS = 1000;
 
-// Where the open document was opened from (ids: a sync while reading may renumber the manifest).
+// The document opened from this screen and where from (ids: a sync while reading may renumber the
+// manifest). Empty after a reboot, or once Back has used it.
 struct {
-  std::string group, library, document;
+  std::string path, group, library, document;
 } returnTo;
 
 int groupIndex(const readerhub::Manifest& m, const std::string& id) {
@@ -104,21 +106,35 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows() const {
     return out;
   }
 
-  std::vector<uint16_t> held(m.libraries.size(), 0);
+  // Documents on the card per collection, and per group (once, even if in several of its collections).
+  std::vector<uint16_t> held(m.libraries.size(), 0), groupHeld(m.groups.size(), 0);
+  std::vector<int> libGroup(m.libraries.size());
+  for (size_t i = 0; i < m.libraries.size(); i++)
+    libGroup[i] = m.libraries[i].group.empty() ? -1 : groupIndex(m, m.libraries[i].group);
+  std::vector<bool> counted(m.groups.size());
   for (const auto& d : m.documents) {
     if (!isHeld(d)) continue;
-    for (const auto& r : d.ranks)
-      if (r.library < held.size()) held[r.library]++;
+    std::fill(counted.begin(), counted.end(), false);
+    for (const auto& r : d.ranks) {
+      if (r.library >= held.size()) continue;
+      held[r.library]++;
+      const int g = libGroup[r.library];
+      if (g >= 0 && !counted[g]) {
+        counted[g] = true;
+        groupHeld[g]++;
+      }
+    }
   }
   std::vector<bool> shown(m.groups.size(), false);
   for (size_t i = 0; i < m.libraries.size(); i++) {
-    const int g = m.libraries[i].group.empty() ? -1 : groupIndex(m, m.libraries[i].group);
+    const int g = libGroup[i];
     if (group >= 0 ? g != group : g >= 0) {
       // At the top, a group takes its first collection's place.
       if (group < 0 && !shown[g]) {
         shown[g] = true;
         Row row{Row::Group};
         row.index = uint16_t(g);
+        row.count = groupHeld[g];
         out.push_back(row);
       }
       continue;
@@ -225,10 +241,8 @@ void ReaderHubActivity::provideRow(void* ctx, const uint16_t index, fui::ListIte
   char* buf = self->valueBuf;
   switch (row.kind) {
     case Row::Group:
-      item.label = m.groups[row.index].name.c_str();
-      break;
     case Row::Library:
-      item.label = m.libraries[row.index].name.c_str();
+      item.label = (row.kind == Row::Group ? m.groups[row.index].name : m.libraries[row.index].name).c_str();
       snprintf(buf, sizeof(valueBuf), "%u", unsigned(row.count));
       item.value = buf;
       break;
@@ -353,6 +367,7 @@ void ReaderHubActivity::openDocument(const int index) {
   returnTo.library = library >= 0 ? m.libraries[library].id : "";
   returnTo.document = doc.id;
   const std::string path = readerhub::filePath(doc.id, client->held.at(doc.id));
+  returnTo.path = path;
   LOG_INF("RHUB", "opening %s", path.c_str());
   onSelectBook(path);
 }
@@ -407,7 +422,9 @@ void ReaderHubActivity::runSync() {
 namespace readerhub {
 
 bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& bookPath) {
-  if (bookPath.rfind(std::string(DIR) + "/", 0) != 0) return false;
+  // Only the document opened from the list: one opened from Home, Recents or the Library goes Home.
+  if (returnTo.path.empty() || bookPath != returnTo.path) return false;
+  returnTo.path.clear();
   auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput, /*resume=*/true);
   if (!activity) return false;
   activityManager.replaceActivity(std::move(activity));

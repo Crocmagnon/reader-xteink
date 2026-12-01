@@ -182,7 +182,7 @@ bool ReaderActivity::handleBackNavigation() {
       mappedInput, activityManager, bookPath.c_str(),
       {this, [](void* ctx) {
          auto* self = static_cast<ReaderActivity*>(ctx);
-         // reader-hub: a reader-hub document returns to its list.
+         // reader-hub: a document opened from its list returns to it.
          if (readerhub::backToList(self->renderer, self->mappedInput, self->bookPath)) return;
          self->onGoHome();
        }});

@@ -58,4 +58,13 @@
 0:WAIT:status line: Synchronisé à \d+
 # 10: after the second sync.
 800:SHOT
+# The book opened from the list, now opened from Home's continue reading: Back goes Home.
+1100:HOME
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+2000:BACK
+0:WAIT:Entering activity: Home
+# 11: Home, not the list.
+800:SHOT
 1100:QUIT
