@@ -36,7 +36,8 @@ void logBootSlot() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   esp_ota_img_states_t state;
   const bool known = running && esp_ota_get_state_partition(running, &state) == ESP_OK;
-  LOG_INF("OTA", "Boot slot %s, state %s", running ? running->label : "?", known ? stateName(state) : "none");
+  LOG_INF("OTA", "Boot slot %s, state %s, version " CROSSPOINT_VERSION, running ? running->label : "?",
+          known ? stateName(state) : "none");
 #ifdef READER_XTEINK_OTA_CRASH_TEST
   abort();  // Test build (mise run build-crash-test): never paints, so an OTA to it must roll back.
 #endif

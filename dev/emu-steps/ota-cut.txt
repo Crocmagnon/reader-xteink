@@ -1,0 +1,16 @@
+# OTA through dev/slow_proxy.py cut, which closes the first download at half its body: fetchResumable
+# resumes with a Range request and the install completes (dev/e2e_ota.py checks the proxy saw both). Then as
+# dev/emu-steps/ota.txt.
+timeout:300
+ready
+touch:240,706
+wait-screen
+touch:240,145
+wait-screen
+touch:240,448
+wait-log:firmware offer: 2099\.1\.1
+wait-quiet
+touch:240,456
+wait-log:firmware 2099\.1\.1 installed
+wait-log:Boot slot \S+, state pending-verify, version 2099\.1\.1
+wait-log:firmware marked valid

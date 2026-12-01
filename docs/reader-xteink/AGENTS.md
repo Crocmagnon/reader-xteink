@@ -317,7 +317,8 @@ slot at the next boot (design: `docs/superpowers/specs/2026-12-01-ota-via-reader
 `nm .pio/build/x4pro/firmware.elf | grep -w verifyRollbackLater` shows one unmangled `T`), so the core no longer
 marks it valid at start-up; `loop()` does, once the render task has painted a screen other than the boot splash
 (`ActivityManager::firstFrameDone()`), and so does `enterDeepSleep()`, since a wake resets through the bootloader.
-Every boot logs the slot label and OTA state: `smoke-emu` prints `[OTA] Boot slot app0, state valid` from an erased
+Every boot logs the slot label, OTA state and version: `smoke-emu` prints `[OTA] Boot slot app0, state valid, version
+2.1.0-dev-…` from an erased
 `otadata` (the bootloader writes a VALID entry for the slot it boots), and `state none` means the slot has no entry. A
 USB-flashed image is never pending, so `firmware marked valid` only shows on the first boot after an OTA.
 
@@ -336,6 +337,32 @@ CRC `zlib.crc32(seq as <I, 0xFFFFFFFF)`) logs `Boot slot app1, state pending-ver
 `run` fails at the first guest crash, so the crash case runs `qemu-system-xtensa` directly (the arguments the CLI
 prints in its `start` record, with `-display none` instead of its display and QMP sockets); a real OTA (reader-hub's
 download) can go through `eink-qemu run` with `--wifi`.
+
+## OTA
+
+Settings, System, Check for updates installs reader-hub's latest firmware for the board
+(`src/readerhub/FirmwareUpdater.cpp`; design: `docs/superpowers/specs/2026-12-01-ota-via-reader-hub-design.md`). The
+image streams from `GET /api/v1/firmware/<sha256>` (verified TLS, device token, resumed with a Range request after a
+cut) straight into the inactive slot; its size and SHA-256 are checked against the offer before `esp_ota_end`, and the
+boot slot switches only after that. Any failure aborts the slot write and keeps the running firmware: "Fichier corrompu"
+for a hash or size mismatch, "Mémoire insuffisante" below `HttpDownloader`'s TLS floor. The `[RHUB]` lines give the
+internal heap before, at its lowest during (sampled at each chunk) and after the install.
+
+- `mise run emu-ota` (`dev/e2e_ota.py`): builds the base image (`OTA_BASE_VERSION`,
+  default `2026.1.1`), the offered `2099.1.1` and a crash-test `2099.1.2` as release builds with the test CA (see the
+  docstring), then on eink-qemu over `dev/tlstest.go`'s HTTPS, French UI: `ota` (install, the new version boots and
+  marks itself valid), `ota-corrupt` (reader-hub's cached blob altered: refused, the base version boots again),
+  `ota-cut` (`dev/slow_proxy.py <url> cut` closes the first download at half: the Range resume completes it),
+  `ota-rollback` (the crash-test image boots pending-verify, aborts, and the bootloader goes back to the base slot;
+  run with `--no-crash-check` through `EMU_ARGS`). `dev/e2e_ota.py ok cut` runs a subset. It starts its own stack with
+  `FIRMWARE_RELEASE_DIR` from `READER_HUB_REPO` and refuses a running one: use a throwaway reader-hub worktree (`git -C
+  <reader-hub> wt-add <path> origin/main`), never the stack in use. `OTA_RELEASE_DIR=<dir>` serves that release to `ota`
+  instead of building one. Output in `dev/out/emu/ota*/`.
+- Recovery when OTA itself is broken: upstream's SD update (Settings, System, SD Card Firmware Update, or hold Down
+  while pressing Power for recovery mode) flashes a release's `.bin` from the card; USB flashing (`mise run flash`, or
+  the backup, see "Device") stays available.
+- On the device, once it is here: one OTA to a test release and back by SD, the heap of a real TLS download, then the
+  rollback with a `build-crash-test` image.
 
 ## Merging upstream
 

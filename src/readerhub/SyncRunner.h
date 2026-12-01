@@ -1,4 +1,7 @@
 #pragma once
+#include <HalMemory.h>
+
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <set>
@@ -38,6 +41,21 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
 // User-Agent, begin() on <config.url><path> and the device token.
 void beginRequest(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& path,
                   uint32_t timeoutMs);
+// Its parts, for fetchResumable, which calls begin() itself: the TLS roots, the timeout and our User-Agent;
+// and the URL.
+void prepareRequest(freeink::SecureHttpClient& http, uint32_t timeoutMs);
+std::string hubUrl(const HubConfig& config, const std::string& path);
+
+// The lowest heap seen over a transfer (the manifest's parsing and adoption, a firmware download).
+struct HeapLow {
+  size_t internalFree = SIZE_MAX, internalBlock = SIZE_MAX, psramFree = SIZE_MAX;
+  void sample() {
+    const HalMemory::HeapStats h = HalMemory::getInternalHeap();
+    internalFree = std::min(internalFree, h.freeBytes);
+    internalBlock = std::min(internalBlock, h.largestBlockBytes);
+    psramFree = std::min(psramFree, HalMemory::getPsramHeap().freeBytes);
+  }
+};
 // Before the first https request of a session: waits up to timeoutMs for SNTP (certificate dates).
 constexpr uint32_t CLOCK_WAIT_MS = 5000;
 void syncClockForTls(const HubConfig& config, uint32_t timeoutMs);
