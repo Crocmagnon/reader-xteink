@@ -11,12 +11,12 @@ import os
 import re
 import sys
 
-VERSION_RE = re.compile(r"^\d{4}\.\d{1,2}\.\d+$")
+VERSION_RE = re.compile(r"[0-9]{4}\.[0-9]{1,2}\.[0-9]+")
 BOARD_TAG = b"CROSSPOINT-BOARD-V1:x4pro;"
 
 
 def check_version(version, latest):
-    if not VERSION_RE.match(version):
+    if not VERSION_RE.fullmatch(version):
         print(f"version {version!r} is not YYYY.M.N", file=sys.stderr)
         return False
     latest = latest.removeprefix("xteink-")
