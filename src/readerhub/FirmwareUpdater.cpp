@@ -197,6 +197,8 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
     error = INTERNAL_UPDATE_ERROR;
   } else if (oversize) {
     error = DIGEST_MISMATCH;
+  } else if (result.status == 401 || result.status == 403) {
+    error = UNAUTHORIZED;
   } else if (result.stopped || result.aborted || !result.complete || result.status < 200 || result.status >= 300) {
     error = HTTP_ERROR;
   } else if (processedSize != offer.size || !digestMatches(digest, offer.sha256)) {

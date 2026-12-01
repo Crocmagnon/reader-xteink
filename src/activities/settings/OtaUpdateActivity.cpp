@@ -205,6 +205,7 @@ void OtaUpdateActivity::runUpdateInstall() {
       failedDetail = res == OtaUpdater::WRONG_DEVICE_ERROR ? tr(STR_FIRMWARE_WRONG_DEVICE)
                      : res == OtaUpdater::DIGEST_MISMATCH  ? tr(STR_RH_FIRMWARE_CORRUPT)  // reader-hub
                      : res == OtaUpdater::LOW_MEMORY       ? tr(STR_DICT_LOW_MEMORY)      // reader-hub
+                     : res == OtaUpdater::UNAUTHORIZED     ? tr(STR_RH_TOKEN_REFUSED)     // reader-hub
                                                            : nullptr;
       state = FAILED;
     }
