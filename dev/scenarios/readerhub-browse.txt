@@ -3,61 +3,72 @@
 # documents not read in readeck. dev/e2e_readerhub.py (mise run e2e-readerhub) makes the group with
 # reader-hub's `dev/stack/stack.py hub group`, runs this with SIM_LANGUAGE=FR, then puts the server back
 # (the read bookmark unarchived, the group removed). Buttons and touch both.
+# The bar: Source dropdown (x 20-205), Collection dropdown (213-400), Sync button (406-452), y 110-155.
 0:WAIT:Entering activity: Home
 # Browse Files, Library, reader-hub (list home, no recent book).
 500:DOWN
 800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
+# Sync has the focus.
 500:ENTER
 0:WAIT:status line: Synchronisé à \d+
-# 1: top level, groups and ungrouped collections.
+# 1: Livres, an ungrouped collection first in order (the group comes last): no Collection dropdown.
 800:SHOT
-# Touch: tap the group (third row).
-1100:TAP:240,275
-0:WAIT:SCREEN: .*Articles \| Readeck \| \d+ \| Flux
-# 2: the group's collections.
+# Touch: the Source dropdown.
+1100:TAP:110,133
+0:WAIT:SCREEN: .*Source \|.*Livres \(\d+\) \| Articles \(\d+\)
+# 2: the sources.
 500:SHOT
-# Button: Confirm on the selected first collection.
-800:ENTER
-0:WAIT:SCREEN: .*Readeck \|.*(Non lu|En cours)
-# 3: the collection's documents.
+# Button: the group; its first collection.
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
+# 3: a group's collection.
 500:SHOT
-# Hold Confirm on the first document: the options.
-800:ENTER:1500
+# Button: Collection dropdown, Flux.
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*Collection \|.*Readeck \(\d+\) \|.*Flux \(\d+\)
+# 4: the group's collections.
+500:SHOT
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*Articles \| Flux \|
+500:ENTER
+800:UP
+1100:ENTER
+0:WAIT:SCREEN: .*Articles \| Readeck \|.*(Non lu|En cours)
+# Hold Confirm on the first document (ring: Source, Collection, Sync, documents).
+500:DOWN
+800:DOWN
+1100:ENTER:1500
 0:WAIT:SCREEN: .*Marquer comme lu
-# 4: the options.
+# 5: the options.
 500:SHOT
 800:DOWN
 1100:ENTER
 0:WAIT:marked \S+ read, 1 queued, state saved
-# 5: the first document read.
+# 6: the first document read.
 800:SHOT
 # Open the second document.
 1100:DOWN
 1600:ENTER
 0:WAIT:Entering activity: EpubReader
-# 6: the reader.
-2000:SHOT
-2300:BACK
+2000:BACK
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:SCREEN: .*Readeck \|.*Lu
 # 7: back in the collection, the opened document selected.
 800:SHOT
 # Touch long-press on the second document: the options; Back closes them.
-1100:TAP:240,220,1200
+1100:TAP:240,300,1200
 0:WAIT:SCREEN: .*Marquer comme lu
-2700:SHOT
-3000:BACK
-3500:BACK
-4000:BACK
-0:WAIT:SCREEN: .*reader-hub \| Synchroniser
-# 9: up two levels, the group selected; tap Sync, the read goes out.
-500:SHOT
-800:TAP:240,145
+2700:BACK
+# Tap Sync: the read goes out.
+3200:TAP:429,133
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synchronisé à \d+
-# 10: after the second sync.
+# 8: after the second sync.
 800:SHOT
 # The book opened from the list, now opened from Home's continue reading: Back goes Home.
 1100:HOME
@@ -66,6 +77,6 @@
 0:WAIT:Entering activity: EpubReader
 2000:BACK
 0:WAIT:Entering activity: Home
-# 11: Home, not the list.
+# 9: Home, not the list.
 800:SHOT
 1100:QUIT

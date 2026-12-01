@@ -11,12 +11,16 @@
 0:WAIT:status line: Serveur injoignable
 500:SHOT
 # Livres, its first book (The Orchard).
+800:UP
+1100:ENTER
+0:WAIT:SCREEN: .*Source
+500:DOWN
 800:DOWN
-1100:DOWN
-1400:DOWN
-1700:ENTER
+1100:ENTER
 0:WAIT:SCREEN: .*Livres \|.*The Orchard
-500:ENTER
+500:DOWN
+800:DOWN
+1100:ENTER
 0:WAIT:Entering activity: EpubReader
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
 1000:RIGHT

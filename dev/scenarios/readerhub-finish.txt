@@ -8,7 +8,6 @@
 500:ENTER
 0:WAIT:status line: Synced at \d+
 500:DOWN
-800:ENTER
 0:WAIT:SCREEN: .*Readeck \|.*(Unread|Reading)
 500:ENTER
 0:WAIT:Entering activity: EpubReader
