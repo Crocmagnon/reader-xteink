@@ -6,7 +6,8 @@
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER
-0:WAIT:RHUB.*downloading
+# The download progress is drawn (an immediate render: the sync blocks the main loop).
+0:WAIT:SCREEN: .*(Downloading|Téléchargement) 1/
 200:BACK:3000
 0:WAIT:sync outcome: stopped
 0:WAIT:Entering activity: Home

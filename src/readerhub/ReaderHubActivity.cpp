@@ -1,18 +1,26 @@
 #include "ReaderHubActivity.h"
 
+#include <Arduino.h>
 #include <I18n.h>
+#include <LibraryText.h>
 #include <Logging.h>
 #include <Memory.h>
 
 #include <algorithm>
 #include <ctime>
+#include <tuple>
 #include <utility>
 
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/icons/headerIcons.h"
+#include "components/icons/listIcons.h"
+#include "components/icons/search32.h"
+#include "fontIds.h"
 #include "util/BookProgress.h"
 
 namespace fui = freeink::ui;
@@ -23,11 +31,18 @@ namespace {
 
 // As Library's LONG_PRESS_MS and the file browser's GO_HOME_MS: both file-local upstream.
 constexpr unsigned long HOLD_MS = 1000;
+// At most one progress refresh per this. A refresh holds the sync about 0.5 s (emulator, first sync of
+// 107 documents: 18.5 s on main, 23.5 s with 2 s, 19.5 s with 5 s); the count still moves on a slow one.
+constexpr unsigned long PROGRESS_REDRAW_MS = 5000;
+// As the Library's search field.
+constexpr size_t QUERY_MAX = 48;
+// returnTo.library for every document of returnTo.group (or of everything).
+constexpr const char* ALL_ID = "*";
 
-// The document opened from this screen and where from (ids: a sync while reading may renumber the
-// manifest). Empty after a reboot, or once Back has used it.
+// The view shown last and the document opened from it (ids: a sync may renumber the manifest).
+// Empty after a reboot; path is cleared once Back has used it, query is kept only for that Back.
 struct {
-  std::string path, group, library, document;
+  std::string path, group, library, document, query;
 } returnTo;
 
 int groupIndex(const readerhub::Manifest& m, const std::string& id) {
@@ -40,6 +55,29 @@ int libraryIndex(const readerhub::Manifest& m, const std::string& id) {
   for (size_t i = 0; i < m.libraries.size(); i++)
     if (m.libraries[i].id == id) return int(i);
   return -1;
+}
+
+int libraryGroup(const readerhub::Manifest& m, const int library) {
+  const std::string& g = m.libraries[library].group;
+  return g.empty() ? -1 : groupIndex(m, g);
+}
+
+// The group of each collection, -1 for an ungrouped one.
+std::vector<int> libraryGroups(const readerhub::Manifest& m) {
+  std::vector<int> groups(m.libraries.size());
+  for (size_t i = 0; i < m.libraries.size(); i++) groups[i] = libraryGroup(m, int(i));
+  return groups;
+}
+
+std::string withCount(const std::string& name, const unsigned count) {
+  char n[16];
+  snprintf(n, sizeof(n), " (%u)", count);
+  return name + n;
+}
+
+// Folded (case and accents dropped) substring match.
+bool contains(const std::string& text, const std::string& needle) {
+  return !text.empty() && library::fold(text).find(needle) != std::string::npos;
 }
 
 }  // namespace
@@ -56,15 +94,17 @@ void ReaderHubActivity::onEnter() {
   }
   updateStatusLine();
   UiListActivity::onEnter();
+  app.on(ACTION_BAR, &ReaderHubActivity::barActionTrampoline, this);
+  app.on(ACTION_BACK, &ReaderHubActivity::backActionTrampoline, this);
 
-  if (resume && client) {
-    const auto& m = client->manifest;
-    const auto& docs = m.documents;
-    const auto doc = std::find_if(docs.begin(), docs.end(), [](const auto& d) { return d.id == returnTo.document; });
-    showLevel(groupIndex(m, returnTo.group), libraryIndex(m, returnTo.library), Row::Document, int(doc - docs.begin()));
-  } else {
-    showLevel(-1, -1);
+  if (!resume) returnTo.query.clear();
+  int doc = -1;
+  if (client && resume) {
+    const auto& docs = client->manifest.documents;
+    const auto it = std::find_if(docs.begin(), docs.end(), [](const auto& d) { return d.id == returnTo.document; });
+    if (it != docs.end()) doc = int(it - docs.begin());
   }
+  show(remembered(), returnTo.query, Slot::Sync, doc);
 }
 
 void ReaderHubActivity::onExit() {
@@ -72,111 +112,124 @@ void ReaderHubActivity::onExit() {
   client.reset();
 }
 
-const char* ReaderHubActivity::headerTitle() const {
-  if (client && library >= 0) return client->manifest.libraries[library].name.c_str();
-  if (client && group >= 0) return client->manifest.groups[group].name.c_str();
-  return tr(STR_READER_HUB);
+// The view shown last, else the first collection.
+ReaderHubActivity::View ReaderHubActivity::remembered() const {
+  View v;
+  if (!client) return v;
+  const auto& m = client->manifest;
+  v.group = groupIndex(m, returnTo.group);
+  v.library = returnTo.library == ALL_ID ? ALL : libraryIndex(m, returnTo.library);
+  if (v.library >= 0) v.group = libraryGroup(m, v.library);
+  if (v.library == -1 && !m.libraries.empty()) {
+    v.library = 0;
+    v.group = libraryGroup(m, 0);
+  }
+  return v;
 }
 
-std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows() const {
-  std::vector<Row> out;
-  if (library < 0 && group < 0) out.push_back(Row{Row::Sync});
-  if (!client) return out;
+unsigned ReaderHubActivity::countHeld(std::vector<uint16_t>& perLibrary, std::vector<uint16_t>& perGroup) const {
   const auto& m = client->manifest;
-  const auto isHeld = [&](const readerhub::Document& d) { return client->held.count(d.id) != 0; };
-
-  if (library >= 0) {
-    std::vector<std::pair<int, uint16_t>> byRank;  // rank, document
-    for (size_t i = 0; i < m.documents.size(); i++) {
-      if (!isHeld(m.documents[i])) continue;
-      for (const auto& r : m.documents[i].ranks)
-        if (r.library == library) byRank.emplace_back(r.rank, uint16_t(i));
-    }
-    std::sort(byRank.begin(), byRank.end());
-    for (const auto& [rank, i] : byRank) {
-      Row row{Row::Document};
-      row.index = i;
-      const std::string& id = m.documents[i].id;
-      const std::string s = client->status(id);
-      row.status = s == "read" ? 2 : s == "reading" ? 1 : 0;
-      // A progress file exists only for a document opened on this device.
-      if (row.status == 1) row.percent = int8_t(loadBookProgress(readerhub::filePath(id, client->held.at(id))));
-      out.push_back(row);
-    }
-    return out;
-  }
-
-  // Documents on the card per collection, and per group (once, even if in several of its collections).
-  std::vector<uint16_t> held(m.libraries.size(), 0), groupHeld(m.groups.size(), 0);
-  std::vector<int> libGroup(m.libraries.size());
-  for (size_t i = 0; i < m.libraries.size(); i++)
-    libGroup[i] = m.libraries[i].group.empty() ? -1 : groupIndex(m, m.libraries[i].group);
+  perLibrary.assign(m.libraries.size(), 0);
+  perGroup.assign(m.groups.size(), 0);
+  const std::vector<int> libGroup = libraryGroups(m);
   std::vector<bool> counted(m.groups.size());
+  unsigned total = 0;
   for (const auto& d : m.documents) {
-    if (!isHeld(d)) continue;
+    if (client->held.count(d.id) == 0) continue;
     std::fill(counted.begin(), counted.end(), false);
+    bool listed = false;
     for (const auto& r : d.ranks) {
-      if (r.library >= held.size()) continue;
-      held[r.library]++;
+      if (r.library >= perLibrary.size()) continue;
+      listed = true;
+      perLibrary[r.library]++;
       const int g = libGroup[r.library];
       if (g >= 0 && !counted[g]) {
         counted[g] = true;
-        groupHeld[g]++;
+        perGroup[g]++;
       }
     }
+    if (listed) total++;
   }
-  std::vector<bool> shown(m.groups.size(), false);
-  for (size_t i = 0; i < m.libraries.size(); i++) {
-    const int g = libGroup[i];
-    if (group >= 0 ? g != group : g >= 0) {
-      // At the top, a group takes its first collection's place.
-      if (group < 0 && !shown[g]) {
-        shown[g] = true;
-        Row row{Row::Group};
-        row.index = uint16_t(g);
-        row.count = groupHeld[g];
-        out.push_back(row);
-      }
+  return total;
+}
+
+// Collections in manifest order, each by rank; a document is listed where it first appears.
+std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, const std::string& search) const {
+  [[maybe_unused]] readerhub::PsramFirst psram;  // per-document: the rows stay, the rest is transient
+  std::vector<Row> out;
+  if (!client || (v.library == -1 && search.empty())) return out;
+  const auto& m = client->manifest;
+  const std::vector<int> libGroup = libraryGroups(m);
+  const auto shown = [&](const uint16_t lib) {
+    if (!search.empty() || (v.library == ALL && v.group < 0)) return true;
+    return v.library == ALL ? libGroup[lib] == v.group : lib == v.library;
+  };
+  std::vector<std::tuple<uint16_t, int, uint16_t>> byPlace;  // collection, rank, document
+  for (size_t i = 0; i < m.documents.size(); i++) {
+    if (client->held.count(m.documents[i].id) == 0) continue;
+    for (const auto& r : m.documents[i].ranks)
+      if (r.library < m.libraries.size() && shown(r.library)) byPlace.emplace_back(r.library, r.rank, uint16_t(i));
+  }
+  std::sort(byPlace.begin(), byPlace.end());
+  const std::string needle = search.empty() ? std::string() : library::fold(search);
+  std::vector<bool> listed(m.documents.size(), false);
+  for (const auto& [lib, rank, i] : byPlace) {
+    if (listed[i]) continue;
+    listed[i] = true;
+    const auto& d = m.documents[i];
+    // The client keeps title, authors and site; no series or labels.
+    if (!needle.empty() && !contains(d.title, needle) && !contains(d.authors, needle) && !contains(d.site, needle))
       continue;
-    }
-    Row row{Row::Library};
-    row.index = uint16_t(i);
-    row.count = held[i];
+    Row row;
+    row.index = i;
+    const std::string s = client->status(d.id);
+    row.status = s == "read" ? Row::Read : s == "reading" ? Row::Reading : Row::Unread;
+    // A progress file exists only for a document opened on this device.
+    if (row.status == Row::Reading)
+      row.percent = int8_t(loadBookProgress(readerhub::filePath(d.id, client->held.at(d.id))));
     out.push_back(row);
   }
   return out;
 }
 
-void ReaderHubActivity::showLevel(const int g, const int l, const Row::Kind selectKind, const int select) {
-  std::vector<Row> next;
-  {
-    // buildRows() reads the level; the render task reads it too.
-    RenderLock lock(*this);
-    group = g;
-    library = l;
-  }
-  next = buildRows();  // reads progress files: outside the lock
-  int selected = 0;
-  for (size_t i = 0; i < next.size(); i++) {
-    const Row& r = next[i];
-    if (r.kind == selectKind && r.index == select) selected = int(i);
-  }
+void ReaderHubActivity::show(View next, std::string search, const Slot focus, const int document) {
+  std::vector<Row> nextRows = buildRows(next, search);  // reads progress files: outside the lock
+  int selected = -1;
+  for (size_t i = 0; i < nextRows.size(); i++)
+    if (document >= 0 && nextRows[i].index == document) selected = int(i);
+  // A new search lands on its first result.
+  if (selected < 0 && focus == Slot::Search && !search.empty() && !nextRows.empty()) selected = 0;
   {
     RenderLock lock(*this);
-    rows = std::move(next);
+    view = next;
+    query = std::move(search);
+    slotCount = 0;
+    slots[slotCount++] = Slot::Sync;
+    slots[slotCount++] = Slot::Search;
+    title = query.empty() ? tr(STR_READER_HUB) : "“" + query + "”";
+    if (client && query.empty() && view.library != -1) {
+      const auto& m = client->manifest;
+      slots[slotCount++] = Slot::Library;
+      libraryLabel = view.group >= 0     ? m.groups[view.group].name
+                     : view.library >= 0 ? m.libraries[view.library].name
+                                         : tr(STR_RH_ALL);
+      if (view.group >= 0) {
+        slots[slotCount++] = Slot::Collection;
+        collectionLabel = view.library >= 0 ? m.libraries[view.library].name : tr(STR_RH_ALL_COLLECTIONS);
+      }
+      returnTo.group = view.group >= 0 ? m.groups[view.group].id : "";
+      returnTo.library = view.library >= 0 ? m.libraries[view.library].id : ALL_ID;
+    }
+    rows = std::move(nextRows);
     activeNav().reset();
   }
-  moveSelectionTo(selected);
+  moveSelectionTo(selected >= 0 ? selected + slotCount : ringOf(focus));
 }
 
-void ReaderHubActivity::onBackButton() {
-  if (library >= 0) {
-    showLevel(group, -1, Row::Library, library);
-  } else if (group >= 0) {
-    showLevel(-1, -1, Row::Group, group);
-  } else {
-    onGoHome(HomeMenuItem::READER_HUB);
-  }
+int ReaderHubActivity::ringOf(const Slot slot) const {
+  for (int i = 0; i < slotCount; i++)
+    if (slots[i] == slot) return i;
+  return 0;  // Sync, always there
 }
 
 void ReaderHubActivity::updateStatusLine() {
@@ -230,64 +283,157 @@ void ReaderHubActivity::provideRow(void* ctx, const uint16_t index, fui::ListIte
   if (index >= self->rows.size()) return;
   const Row& row = self->rows[index];
   item.actionValue = static_cast<int16_t>(index);
-  if (row.kind == Row::Sync) {
-    item.label = tr(STR_RH_SYNC);
-    item.subtitle = self->statusLine.c_str();
-    return;
+  const auto& d = self->client->manifest.documents[row.index];
+  item.label = d.title.c_str();
+  // Articles have a site, books authors.
+  const std::string& by = d.site.empty() ? d.authors : d.site;
+  if (!by.empty()) item.subtitle = by.c_str();
+  if (row.status == Row::Read) {
+    item.value = tr(STR_RH_READ);
+  } else if (row.status == Row::Reading && row.percent >= 0) {
+    snprintf(self->valueBuf, sizeof(valueBuf), tr(STR_RH_READING_PERCENT), int(row.percent));
+    item.value = self->valueBuf;
+  } else {
+    item.value = row.status == Row::Reading ? tr(STR_RH_READING) : tr(STR_RH_UNREAD);
   }
-  const auto& m = self->client->manifest;
-  char* buf = self->valueBuf;
-  switch (row.kind) {
-    case Row::Group:
-    case Row::Library:
-      item.label = (row.kind == Row::Group ? m.groups[row.index].name : m.libraries[row.index].name).c_str();
-      snprintf(buf, sizeof(valueBuf), "%u", unsigned(row.count));
-      item.value = buf;
-      break;
-    case Row::Document: {
-      const auto& d = m.documents[row.index];
-      item.label = d.title.c_str();
-      // Articles have a site, books authors.
-      const std::string& by = d.site.empty() ? d.authors : d.site;
-      if (!by.empty()) item.subtitle = by.c_str();
-      if (row.status == 2) {
-        item.value = tr(STR_RH_READ);
-      } else if (row.status == 1 && row.percent >= 0) {
-        snprintf(buf, sizeof(valueBuf), tr(STR_RH_READING_PERCENT), int(row.percent));
-        item.value = buf;
-      } else {
-        item.value = row.status == 1 ? tr(STR_RH_READING) : tr(STR_RH_UNREAD);
-      }
-      break;
-    }
-    case Row::Sync:
-      break;
+}
+
+void ReaderHubActivity::buildHeader(UiScreen& screen, const int ring) {
+  // As the Library's header: back arrow, title, Sync and Search on the right.
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto& theme = screen.theme();
+  fui::HeaderProps header;
+  header.title = title.c_str();
+  header.titleText = theme.titleText;
+  header.titleText.align = theme.headerTitleAlign;
+  header.sidePadding = theme.headerSidePadding;
+  header.minTouchSize = theme.minTouchSize;
+  header.styles = theme.popup;
+  if (header.styles.normal.border.kind == fui::PaintKind::None && theme.headerUnderline > 0) {
+    header.styles.normal.border = fui::Paint::solid(fui::Color::Black);
+    header.styles.normal.borderWidth = theme.headerUnderline;
   }
+  header.trailingStyles = fui::plainStyles(fui::Paint::solid(fui::Color::Black));
+  header.borderEdges = fui::EdgeBottom;
+  GUI.applyHeaderStatus(renderer, header);
+  if (mappedInput.hasTouch()) {
+    header.leadingIcon = fui::bitmapFromIcon(icon_header_back_32);
+    header.leadingAction = ACTION_BACK;
+  }
+  header.trailingIcon = fui::bitmapFromIcon(icon_search_32);
+  header.trailingAction = ACTION_BAR;
+  header.trailingValue = int16_t(Slot::Search);
+  header.trailingEnabled = !syncing;
+  header.trailingAdjacentIcon = fui::bitmapFromIcon(icon_refresh_cw_32);
+  header.trailingAdjacentAction = syncing ? fui::NO_ACTION : ACTION_BAR;
+  header.trailingAdjacentValue = int16_t(Slot::Sync);
+  const auto frameRect = screen.frame().screen();
+  const fui::Rect band = BaseTheme::headerBand(renderer,
+                                               fui::Rect{frameRect.x, static_cast<int16_t>(metrics.topPadding),
+                                                         frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
+                                               header);
+  fui::header(screen.frame(), band, header);
+
+  // The header's buttons have no focus state: redraw the focused (or syncing) one over itself, at
+  // header()'s own place for them. That geometry is copied from freeink-sdk's header.h (the trailing
+  // and adjacent buttons in header()): check it again when the SDK changes.
+  const bool syncFocus = syncing || (ring >= 0 && ring < slotCount && slots[ring] == Slot::Sync);
+  const bool searchFocus = !syncing && ring >= 0 && ring < slotCount && slots[ring] == Slot::Search;
+  if (!syncFocus && !searchFocus) return;
+  const int16_t size = header.trailingSize;
+  const int16_t anchor = static_cast<int16_t>(band.right() - 12);
+  fui::ButtonProps focused;
+  focused.icon = fui::bitmapFromIcon(syncFocus ? icon_refresh_cw_32 : icon_search_32);
+  focused.state = syncing ? fui::StateActive : fui::StateFocused;
+  focused.radius = theme.listRowRadius;
+  const int16_t x = syncFocus ? static_cast<int16_t>(anchor - 4 - 2 * size) : static_cast<int16_t>(anchor - size);
+  fui::button(screen.frame(), fui::Rect{x, static_cast<int16_t>(band.y + 4 + header.actionOffsetY), size, size},
+              focused);
 }
 
 void ReaderHubActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                static_cast<int16_t>(metrics.buttonHintsHeight), 0});
+  const auto& theme = screen.theme();
+  const int ring = activeNav().selected;
+  buildHeader(screen, ring);
+  // As the Library: the line above the button hints is the status line's.
+  const int16_t statusReserved = static_cast<int16_t>(renderer.getLineHeight(SMALL_FONT_ID) + 6);
+  const Rect area = UITheme::getContentArea(renderer);
+  const auto bottomInset = static_cast<int16_t>(renderer.getScreenHeight() - area.y - area.height);
+  screen.setContentMarginFromScreen(
+      fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
+                  static_cast<int16_t>(bottomInset + metrics.buttonHintsHeight + statusReserved), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
+
+  // The bar: [library v] [collection v], when not searching.
+  int dropdowns = 0;
+  for (int i = 0; i < slotCount; i++) dropdowns += slots[i] == Slot::Library || slots[i] == Slot::Collection;
+  if (dropdowns > 0) {
+    const int16_t barH = std::max<int16_t>(theme.minTouchSize,
+                                           static_cast<int16_t>(screen.target().lineHeight(theme.bodyText.font) + 16));
+    const fui::Rect bar = screen.takeTop(barH, static_cast<int16_t>(metrics.verticalSpacing));
+    const auto side = static_cast<int16_t>(metrics.contentSidePadding);
+    constexpr int16_t GAP = 8;
+    const auto dropW = static_cast<int16_t>((bar.width - 2 * side - GAP * (dropdowns - 1)) / dropdowns);
+    int16_t x = static_cast<int16_t>(bar.x + side);
+    for (int i = 0; i < slotCount; i++) {
+      if (slots[i] != Slot::Library && slots[i] != Slot::Collection) continue;
+      fui::DropdownProps drop;
+      drop.value = (slots[i] == Slot::Library ? libraryLabel : collectionLabel).c_str();
+      drop.action = ACTION_BAR;
+      drop.actionValue = int16_t(slots[i]);
+      drop.inputMask = fui::InputTouch;
+      drop.valueText = theme.bodyText;
+      drop.state = !syncing && ring == i ? fui::StateFocused : fui::StateNormal;
+      drop.enabled = !syncing;  // the labels are copies, but nothing to pick while the manifest is replaced
+      drop.radius = theme.listRowRadius;
+      drop.minTouchSize = theme.minTouchSize;
+      drop.styles = fui::defaultButtonStyles();
+      drop.styles.normal.border = fui::Paint::solid(fui::Color::Black);
+      drop.styles.normal.borderWidth = 1;
+      fui::dropdown(screen.frame(), fui::Rect{x, bar.y, dropW, barH}, drop);
+      x = static_cast<int16_t>(x + dropW + GAP);
+    }
+  }
+
   if (listCount() == 0) {
-    screen.centeredText(tr(STR_RH_EMPTY), screen.theme().bodyText);
+    const char* empty = syncing             ? tr(STR_RH_SYNCING)
+                        : !query.empty()    ? tr(STR_RH_NO_RESULTS)
+                        : view.library >= 0 ? tr(STR_RH_EMPTY_COLLECTION)
+                                            : tr(STR_RH_EMPTY);
+    screen.centeredText(empty, theme.bodyText);
     return;
   }
   fui::ListProps props;
   props.rowProvider = &ReaderHubActivity::provideRow;
   props.rowProviderCtx = this;
-  // While syncing, only the Sync row: the reply replaces the manifest the other rows point into.
   props.count = static_cast<uint16_t>(listCount());
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;  // physical buttons stay in loop()
-  fui::TextStyle label = screen.theme().bodyText;
+  fui::TextStyle label = theme.bodyText;
   label.maxLines = 2;
   props.labelText = label;
-  props.subtitleText = screen.theme().smallText;
+  props.subtitleText = theme.smallText;
   props.subtitleText.maxLines = 2;
-  syncListViewport(screen, props);
+  syncListViewport(screen, props, slotCount);
   screen.list(props);
+}
+
+void ReaderHubActivity::drawFooter() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect area = UITheme::getContentArea(renderer);
+  const int x = area.x + metrics.contentSidePadding;
+  const int y = area.y + area.height - metrics.buttonHintsHeight - renderer.getLineHeight(SMALL_FONT_ID);
+  const std::string line =
+      renderer.truncatedText(SMALL_FONT_ID, statusLine.c_str(), area.width - 2 * metrics.contentSidePadding);
+  // A bottom bar, as Plato's: a rule, then the status.
+  renderer.drawLine(area.x, y - 3, area.x + area.width - 1, y - 3);
+  renderer.drawText(SMALL_FONT_ID, x, y, line.c_str(), true);
+  const bool onDocument = activeNav().selected >= slotCount;
+  const auto labels =
+      mappedInput.mapLabels(query.empty() ? tr(STR_HOME) : tr(STR_BACK), onDocument ? tr(STR_OPEN) : tr(STR_SELECT),
+                            tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
 void ReaderHubActivity::render(RenderLock&& lock) {
@@ -300,40 +446,177 @@ bool ReaderHubActivity::handleCustomInput() {
 }
 
 bool ReaderHubActivity::handleButtons() {
+  const int ring = activeNav().selected;
   if (mappedInput.wasLongPressed(MappedInputManager::Button::Confirm, HOLD_MS)) {
-    onRowLongPress(activeNav().selected);
+    if (ring >= slotCount) onRowLongPress(ring - slotCount);
     return true;
   }
-  return UiListActivity::handleButtons();
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    goBack();
+    return true;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    if (ring >= 0 && ring < slotCount) {
+      activateSlot(slots[ring]);
+    } else if (ring - slotCount < listCount()) {
+      activateIndex(ring - slotCount);
+    }
+    return true;
+  }
+  return false;
+}
+
+void ReaderHubActivity::navigateButtons() {
+  // One ring: the slots, then the documents.
+  const int size = slotCount + listCount();
+  const auto& n = activeNav();
+  buttonNavigator.onNextPress([&] { moveSelectionTo(ButtonNavigator::nextIndex(n.selected, size)); });
+  buttonNavigator.onPreviousPress([&] { moveSelectionTo(ButtonNavigator::previousIndex(n.selected, size)); });
+  buttonNavigator.onNextContinuous(
+      [&] { moveSelectionTo(ButtonNavigator::nextPageIndex(n.selected, size, n.inputPageRows())); });
+  buttonNavigator.onPreviousContinuous(
+      [&] { moveSelectionTo(ButtonNavigator::previousPageIndex(n.selected, size, n.inputPageRows())); });
+}
+
+void ReaderHubActivity::onRowAction(const fui::ActionEvent& event) {
+  activeNav().selected = event.value + slotCount;  // ring position, not row
+  if (event.longPress) {
+    onRowLongPress(event.value);
+    return;
+  }
+  activateIndex(event.value);
+}
+
+void ReaderHubActivity::barActionTrampoline(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<ReaderHubActivity*>(user);
+  self->app.clearTapFlash();
+  const auto slot = static_cast<Slot>(event.value);
+  self->activeNav().selected = self->ringOf(slot);
+  self->activateSlot(slot);
+}
+
+void ReaderHubActivity::backActionTrampoline(const fui::ActionEvent&, void* user) {
+  auto* self = static_cast<ReaderHubActivity*>(user);
+  self->app.clearTapFlash();
+  self->goBack();
+}
+
+// Out of the search results, else Home.
+void ReaderHubActivity::goBack() {
+  if (query.empty()) {
+    onGoHome(HomeMenuItem::READER_HUB);
+    return;
+  }
+  show(view, {}, Slot::Search);
+}
+
+void ReaderHubActivity::activateSlot(const Slot slot) {
+  switch (slot) {
+    case Slot::Sync:
+      if (config && client && loaded != LoadResult::Unreadable) runSync();
+      break;
+    case Slot::Search:
+      openSearch();
+      break;
+    case Slot::Library:
+      pickLibrary();
+      break;
+    case Slot::Collection:
+      pickCollection();
+      break;
+  }
+}
+
+void ReaderHubActivity::openSearch() {
+  if (!client) return;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_SEARCH), query, QUERY_MAX,
+                                                           InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("RHUB", "OOM: search keyboard");
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    show(view, std::get<KeyboardResult>(result.data).text, Slot::Search);
+    LOG_INF("RHUB", "search \"%s\": %u documents", query.c_str(), unsigned(rows.size()));
+  });
+}
+
+// "All", then groups and ungrouped collections in the manifest's order: a group takes its first
+// collection's place, and opens on its first collection with documents on the card.
+void ReaderHubActivity::pickLibrary() {
+  if (!client) return;
+  const auto& m = client->manifest;
+  std::vector<uint16_t> perLibrary, perGroup;
+  const unsigned total = countHeld(perLibrary, perGroup);
+  const std::vector<int> libGroup = libraryGroups(m);
+  std::vector<int> opens(m.groups.size(), -1);  // per group
+  for (size_t i = 0; i < m.libraries.size(); i++) {
+    const int g = libGroup[i];
+    if (g >= 0 && (opens[g] < 0 || (perLibrary[opens[g]] == 0 && perLibrary[i] > 0))) opens[g] = int(i);
+  }
+  std::vector<View> targets{View{-1, ALL}};
+  std::vector<std::string> options{withCount(tr(STR_RH_ALL), total)};
+  std::vector<bool> shown(m.groups.size(), false);
+  int current = 0;
+  for (size_t i = 0; i < m.libraries.size(); i++) {
+    const int g = libGroup[i];
+    if (g >= 0 && shown[g]) continue;
+    if (g >= 0 ? g == view.group : int(i) == view.library) current = int(targets.size());
+    if (g >= 0) {
+      shown[g] = true;
+      targets.push_back(View{g, opens[g]});
+      options.push_back(withCount(m.groups[g].name, perGroup[g]));
+    } else {
+      targets.push_back(View{-1, int(i)});
+      options.push_back(withCount(m.libraries[i].name, perLibrary[i]));
+    }
+  }
+  {
+    RenderLock lock(*this);
+    optionPopup.show(StrId::STR_RH_LIBRARY, std::move(options), current,
+                     [this, targets](const int choice) { show(targets[choice], {}, Slot::Library); });
+  }
+  requestUpdate();
+}
+
+// "All" of the group, then its collections.
+void ReaderHubActivity::pickCollection() {
+  if (!client || view.group < 0) return;
+  const auto& m = client->manifest;
+  std::vector<uint16_t> perLibrary, perGroup;
+  countHeld(perLibrary, perGroup);
+  const std::vector<int> libGroup = libraryGroups(m);
+  std::vector<int> targets{ALL};
+  std::vector<std::string> options{withCount(tr(STR_RH_ALL_COLLECTIONS), perGroup[view.group])};
+  int current = 0;
+  for (size_t i = 0; i < m.libraries.size(); i++) {
+    if (libGroup[i] != view.group) continue;
+    if (int(i) == view.library) current = int(targets.size());
+    targets.push_back(int(i));
+    options.push_back(withCount(m.libraries[i].name, perLibrary[i]));
+  }
+  {
+    RenderLock lock(*this);
+    optionPopup.show(StrId::STR_RH_COLLECTION, std::move(options), current, [this, targets](const int choice) {
+      show(View{view.group, targets[choice]}, {}, Slot::Collection);
+    });
+  }
+  requestUpdate();
 }
 
 void ReaderHubActivity::activateIndex(const int index) {
   app.clearTapFlash();
-  if (index < 0 || index >= listCount()) return;
-  const Row row = rows[index];
-  switch (row.kind) {
-    case Row::Sync:
-      if (config && client && loaded != LoadResult::Unreadable) runSync();
-      break;
-    case Row::Group:
-      showLevel(row.index, -1);
-      break;
-    case Row::Library:
-      showLevel(group, row.index);
-      break;
-    case Row::Document:
-      openDocument(index);
-      break;
-  }
+  if (index >= 0 && index < listCount()) openDocument(index);
 }
 
 void ReaderHubActivity::onRowLongPress(const int index) {
   app.clearTapFlash();
-  if (index < 0 || index >= listCount() || rows[index].kind != Row::Document) return;
-  const bool read = rows[index].status == 2;
+  if (index < 0 || index >= listCount()) return;
+  const bool read = rows[index].status == Row::Read;
   {
-    RenderLock lock(*this);
     const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
+    RenderLock lock(*this);
     optionPopup.show("", client->manifest.documents[rows[index].index].title.c_str(), options, 2, 0,
                      [this, index, read](const int choice) {
                        if (choice == 0) openDocument(index);
@@ -343,31 +626,29 @@ void ReaderHubActivity::onRowLongPress(const int index) {
   requestUpdate();
 }
 
+void ReaderHubActivity::openDocument(const int index) {
+  const auto& doc = client->manifest.documents[rows[index].index];
+  returnTo.document = doc.id;
+  returnTo.query = query;
+  const std::string path = readerhub::filePath(doc.id, client->held.at(doc.id));
+  returnTo.path = path;
+  LOG_INF("RHUB", "opening %s", path.c_str());
+  onSelectBook(path);
+}
+
 void ReaderHubActivity::setRead(const int index, const bool read) {
   if (index < 0 || index >= listCount() || loaded == LoadResult::Unreadable) return;
   const std::string& doc = client->manifest.documents[rows[index].index].id;
   {
     RenderLock lock(*this);
     read ? client->queueMarkRead(doc) : client->queueMarkUnread(doc);
-    rows[index].status = read ? 2 : 0;
+    rows[index].status = read ? Row::Read : Row::Unread;
     rows[index].percent = -1;
   }
   const bool saved = readerhub::saveState(*client, status);
   LOG_INF("RHUB", "marked %s %s, %u queued, state %s", doc.c_str(), read ? "read" : "unread",
           unsigned(client->queue.size()), saved ? "saved" : "NOT saved");
   requestUpdate();
-}
-
-void ReaderHubActivity::openDocument(const int index) {
-  const auto& m = client->manifest;
-  const auto& doc = m.documents[rows[index].index];
-  returnTo.group = group >= 0 ? m.groups[group].id : "";
-  returnTo.library = library >= 0 ? m.libraries[library].id : "";
-  returnTo.document = doc.id;
-  const std::string path = readerhub::filePath(doc.id, client->held.at(doc.id));
-  returnTo.path = path;
-  LOG_INF("RHUB", "opening %s", path.c_str());
-  onSelectBook(path);
 }
 
 void ReaderHubActivity::runSync() {
@@ -379,6 +660,7 @@ void ReaderHubActivity::runSync() {
   }
   requestUpdateAndWait();
 
+  unsigned long lastProgressDraw = 0;
   // The main loop is blocked while the sync runs: pump the input here, as upstream's downloads do.
   bool back = false, home = false;
   const SyncOutcome outcome = readerhub::sync(
@@ -398,12 +680,20 @@ void ReaderHubActivity::runSync() {
           updateStatusLine();
         }
         LOG_INF("RHUB", "status line: %s", statusLine.c_str());
-        requestUpdate();
+        // Immediate: a deferred update waits for the end of the loop pass, which the sync blocks. A
+        // refresh holds the sync about 0.5 s (emulator): the first and last steps, else one per
+        // PROGRESS_REDRAW_MS.
+        const unsigned long now = millis();
+        if (done == 0 || done + 1 == total || now - lastProgressDraw >= PROGRESS_REDRAW_MS) {
+          lastProgressDraw = now;
+          requestUpdate(true);
+        }
       });
 
   {
     RenderLock lock(*this);
     syncing = false;
+    rows.clear();  // they point into the manifest the sync replaced; show() rebuilds them
     lastOutcome = outcome;
     updateStatusLine();
   }
@@ -413,7 +703,7 @@ void ReaderHubActivity::runSync() {
   } else if (back) {
     onGoHome(HomeMenuItem::READER_HUB);
   } else {
-    showLevel(-1, -1);
+    show(remembered(), query, Slot::Sync);
   }
 }
 

@@ -9,21 +9,25 @@
 0:WAIT:Entering activity: ReaderHub
 500:DOWN
 800:DOWN
-1100:DOWN
-1400:ENTER
+1100:ENTER
+0:WAIT:SCREEN: .*(Library|Bibliothèque) \|
+500:DOWN
+800:DOWN
+1100:ENTER
 0:WAIT:SCREEN: .*Livres \|.*Three Stories
 500:DOWN
-800:ENTER:1500
+800:DOWN
+1100:ENTER:1500
 0:WAIT:SCREEN: .*Mark as read
 500:DOWN
 800:ENTER
 0:WAIT:marked \S+ read, 1 queued, state saved
 500:SHOT
-800:BACK
-1300:UP
-1600:UP
-1900:UP
-2200:ENTER
+800:UP
+1100:UP
+1400:UP
+1700:UP
+2000:ENTER
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synced at \d+
 500:SHOT
