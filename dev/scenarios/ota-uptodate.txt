@@ -1,0 +1,23 @@
+# Settings, System, Check for updates against reader-hub's stack started without FIRMWARE_RELEASE_DIR (the firmware
+# endpoint answers 404), its run/env sourced, SIM_LANGUAGE=FR: "Aucune mise à jour".
+0:WAIT:Entering activity: Home
+# Browse Files, Library, reader-hub, OPDS, File Transfer, Settings.
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:ENTER
+0:WAIT:Entering activity: SettingsList
+500:ENTER
+# System: Language, Keyboard layouts, Hidden files, File extensions, Clock, Check for updates.
+0:WAIT:Entering activity: Settings$
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:ENTER
+0:WAIT:SCREEN: .*Mise à jour \| Aucune mise à jour
+500:SHOT
+800:QUIT
