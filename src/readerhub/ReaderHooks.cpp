@@ -115,6 +115,7 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
   if (here && !samePage && !unread) client->queueSetPosition(doc, *here);
   if (atEnd) client->queueMarkRead(doc);
 
+  // cppcheck-suppress knownConditionTrueFalse ; false positive: queueSetPosition/queueMarkRead above grow the queue
   if (client->docs[doc].localPosition == before && client->queue.size() == queued) return;
   const bool saved = saveState(*client, status);
   LOG_INF(TAG, "%s closed: spine %d fraction %.4f%s, %u queued, state %s (count %lu ms, total %lu ms)", doc.c_str(),
