@@ -283,10 +283,11 @@ A new OTA image boots `PENDING_VERIFY` and must mark itself valid, or the bootlo
 slot at the next boot (design: `docs/superpowers/specs/2026-12-01-ota-via-reader-hub-design.md`, "Rollback").
 `src/readerhub/OtaValidity.cpp` overrides the core's weak `extern "C" verifyRollbackLater()` (check:
 `nm .pio/build/x4pro/firmware.elf | grep -w verifyRollbackLater` shows one unmangled `T`), so the core no longer
-marks it valid at start-up; `loop()` does, once the render task has painted a frame
+marks it valid at start-up; `loop()` does, once the render task has painted a screen other than the boot splash
 (`ActivityManager::firstFrameDone()`), and so does `enterDeepSleep()`, since a wake resets through the bootloader.
-Every boot logs `[OTA] Boot slot app0, state valid` (slot label and OTA state); a USB-flashed image is never
-pending, so `firmware marked valid` only shows on the first boot after an OTA.
+Every boot logs the slot label and OTA state: `smoke-emu` prints `[OTA] Boot slot app0, state valid` from an erased
+`otadata` (the bootloader writes a VALID entry for the slot it boots), and `state none` means the slot has no entry. A
+USB-flashed image is never pending, so `firmware marked valid` only shows on the first boot after an OTA.
 
 - `mise run build-crash-test` builds `.pio/build-crash/x4pro/` with `-DREADER_XTEINK_OTA_CRASH_TEST`: it aborts
   right after the slot line, before any screen. Never USB-flash it (it boot-loops); it is the image to OTA to.
