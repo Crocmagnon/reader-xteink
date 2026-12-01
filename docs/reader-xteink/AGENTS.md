@@ -207,24 +207,26 @@ to use another clone or worktree):
   dev/emu-steps/readerhub-large.txt`. Stop the stack afterwards (`down.sh`): the other scenarios expect its 7
   documents.
 
-HTTPS in the emulator, with throwaway CAs that only a TEST firmware trusts:
+HTTPS in the emulator, with a throwaway CA that only a TEST firmware trusts (`go` from the host, or prefix the
+commands with `nix shell nixpkgs#go -c`):
 
-- `go run dev/tlstest.go ca` makes `dev/out/tls/` once: two chains for `10.0.2.2` and `127.0.0.1`, shaped as Let's
-  Encrypt's, and `reader_hub_test_ca.h` with both roots (as the firmware embeds ISRG Root X1 and X2). `ecdsa`: P-384
-  root and intermediate, P-256 leaf, signed with ecdsa-with-SHA384 (Caddy's default key). `rsa`: RSA-4096 root,
-  RSA-2048 intermediate and leaf, sha256WithRSAEncryption (Caddy with `key_type rsa2048`).
+- `go run dev/tlstest.go ca` makes `dev/out/tls/` once: a chain for `10.0.2.2` and `127.0.0.1` shaped as Let's
+  Encrypt's RSA one (production's Caddy has `key_type rsa2048`): RSA-4096 root, RSA-2048 intermediate and leaf,
+  sha256WithRSAEncryption; and `reader_hub_test_ca.h` with the root.
 - `mise run build-tls` builds the TEST firmware to `.pio/build-tls/x4pro/`: `-DREADER_HUB_TEST_CA` makes
-  `src/readerhub/certs.h` include that header instead of the ISRG roots. Without the flag the firmware is unchanged
-  (`mise run build` gives the same symbols and sizes; only the ELF's hash in the app header differs).
-- `go run dev/tlstest.go proxy [-chain rsa] <stack url>` serves HTTPS in front of the stack on a free port and prints
-  the guest's URL, `https://10.0.2.2:<port>`. Go's `crypto/tls`, as Caddy in production: 16 KB records (no
-  `max_fragment_length`), the same curves and suites. The shipped wolfSSL has no SHA-384: the `ecdsa` chain fails
-  with `-232` (`HASH_TYPE_E`) unless the TEST build adds `-DWOLFSSL_SHA384 -DWOLFSSL_SHA512`.
+  `src/readerhub/certs.h` include that header instead of the ISRG roots. Without the flag, `mise run build` gives the
+  same symbols and sizes as main's; only the app header's ELF hash differs.
+- `go run dev/tlstest.go proxy <stack url>` serves HTTPS in front of the stack on a free port and prints the guest's
+  URL, `https://10.0.2.2:<port>`. Go's `crypto/tls` defaults, as Caddy uses Go's TLS stack: 16 KB records (no
+  `max_fragment_length`).
 - Then `EMU_BUILD=.pio/build-tls/x4pro EMU_READER_HUB_URL=<that URL> python3 dev/e2e_readerhub.py emu` (the simulator
   part stays on http), or `EMU_BUILD=... READER_HUB_URL=<that URL> ... python3 dev/emu.py smoke <steps>`. Clock: the
   run has `--rtc now`, which the firmware adopts at boot; its SNTP wait before the first TLS request always times
   out in eink-qemu (5 s per HTTPS sync, logged "clock not synced"), so sync times there are not the device's. The
-  leaves are valid 90 days from `ca`: after that delete `dev/out/tls/` and rebuild.
+  leaf is valid 90 days from `ca`: after that delete `dev/out/tls/` and rebuild.
+- Let's Encrypt's ECDSA chain (signed with ecdsa-with-SHA384) fails with the shipped wolfSSL (`-232`,
+  `HASH_TYPE_E`); verifying it needs `-DWOLFSSL_SHA384 -DWOLFSSL_SHA512` (measured: handshake 0.18 to 2.97 s, about
+  12 KB less internal heap at the sync's low point).
 
 Known limits, provable only on the device: HTTPS against the production URL (the real Let's Encrypt chain and
 ISRG roots), real Wi-Fi (join time, signal), and the sleep sync's battery drain. Check those first on the device,
