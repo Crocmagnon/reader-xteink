@@ -70,8 +70,9 @@ def reset():
         stack.bookorbit_from_env().set_status(b["id"], "unread")
     env = stack.read_env()
     _, _, bookmarks = stack.request("GET", env["READECK_URL"] + "/api/bookmarks?is_archived=true&limit=100", env["READECK_TOKEN"])
+    readeck = stack.readeck_from_env()
     for bm in bookmarks:
-        stack.readeck_from_env().patch(bm["id"], is_archived=False)
+        readeck.patch(bm["id"], is_archived=False)
     wait_for(lambda: (d := manifest_doc(BOOK)) and d["state"]["status"] == "unread", f"{BOOK} unread on the server")
     wait_for(lambda: stack.hub_sync()["count"] == 7, "the stack's 7 documents back on the server")
 
@@ -90,7 +91,7 @@ def e2e(env):
 
     seed = {"SIM_SD_SEED": str(ROOT / "dev/out/sim/readerhub-e2e/sd")}
     sim("dev/scenarios/readerhub-e2e-read.txt", env, **seed)
-    assert manifest_doc(BOOK) is None, f"{BOOK} still listed as not read"
+    wait_for(lambda: manifest_doc(BOOK) is None, f"{BOOK} read on the server")
     wait_for(lambda: (bookorbit_book(BOOK)["readStatus"] or {}).get("status") == "read", "BookOrbit's book read")
     print(f"server: {BOOK} read (left the not-read libraries; BookOrbit says read)")
 

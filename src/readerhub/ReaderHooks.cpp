@@ -93,7 +93,7 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
     }
   }
   if (!here) LOG_DBG(TAG, "%s: no position to queue (spine %d)", doc.c_str(), position.spineIndex);
-  const unsigned long counted = millis();
+  const unsigned long countedAt = millis();
 
   SyncStatus status;
   const auto client = load(status);
@@ -119,7 +119,7 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
   const bool saved = saveState(*client, status);
   LOG_INF(TAG, "%s closed: spine %d fraction %.4f%s, %u queued, state %s (count %lu ms, total %lu ms)", doc.c_str(),
           here ? here->spine : -1, here ? here->fraction : 0.0, atEnd ? ", read" : "", unsigned(client->queue.size()),
-          saved ? "saved" : "NOT saved", counted - start, millis() - start);
+          saved ? "saved" : "NOT saved", countedAt - start, millis() - start);
 }
 
 bool syncOnSleep(const std::string& sleepBook) {

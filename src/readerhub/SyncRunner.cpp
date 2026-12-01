@@ -21,6 +21,7 @@
 #include "WifiCredentialStore.h"
 #include "certs.h"
 #include "network/WifiPowerSaveGuard.h"
+#include "util/BookCacheUtils.h"
 
 // main.cpp: the saved networks to try, best first (the sleep path's choice).
 std::vector<WifiCredential> pickSleepNetworks();
@@ -217,7 +218,6 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
         if (http->getStatus() == 200) {
           [[maybe_unused]] PsramFirst psram;
           reader->feed(reinterpret_cast<const char*>(data), len);
-          low.sample();
         }
         return true;
       },
@@ -233,6 +233,8 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
   ApplyResult result;
   {
     [[maybe_unused]] PsramFirst psram;
+    // The parse only grows: its end holds the parsed reply next to the previous manifest.
+    low.sample();
     result = client.applyReply(*reader, sentIds, protectedDocs);
     low.sample();
     reader.reset();
@@ -267,7 +269,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
       continue;
     }
     const auto held = client.held.find(doc);
-    if (held != client.held.end() && held->second != version) Storage.remove(filePath(doc, held->second).c_str());
+    if (held != client.held.end() && held->second != version) removeBookFile(filePath(doc, held->second));
     client.held[doc] = version;
   }
   return failed ? SyncOutcome::Error : SyncOutcome::Ok;
