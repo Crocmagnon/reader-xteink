@@ -173,7 +173,7 @@ bool download(freeink::SecureHttpClient& http, const HubConfig& config, const st
 }
 
 SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                     const std::set<std::string>& protectedDocs, const StopCheck& stop) {
+                     const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress) {
   removeLeftovers();
   client.held = reconcileHeldFiles(client.manifest);
   auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
@@ -227,8 +227,10 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     client.held.erase(doc);
   }
   bool failed = false;
-  for (const auto& [doc, version] : result.downloads) {
+  for (size_t i = 0; i < result.downloads.size(); i++) {
+    const auto& [doc, version] = result.downloads[i];
     if (stop()) return SyncOutcome::Stopped;
+    if (progress) progress(i, result.downloads.size());
     const auto& docs = client.manifest.documents;
     const auto d = std::find_if(docs.begin(), docs.end(), [&](const Document& x) { return x.id == doc; });
     if (d == docs.end()) continue;
@@ -248,7 +250,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
 }  // namespace
 
 SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const StopCheck& stop) {
+                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress) {
   // Once stopped, stays stopped (the check may consume an input edge).
   bool stopped = false;
   const StopCheck stopNow = [&] { return stopped || (stopped = stop()); };
@@ -263,7 +265,7 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
     // server certificate's notBefore. Nothing tells whether the RTC was adopted at boot, so always wait (bounded)
     // for SNTP before the first TLS request; a failure is not fatal, the clock may already be right.
     if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(5000)) LOG_INF(TAG, "clock not synced");
-    outcome = exchange(config, client, status, protectedDocs, stopNow);
+    outcome = exchange(config, client, status, protectedDocs, stopNow, progress);
   }
   if (!wifiWasUp) {
     WiFi.disconnect(true);
