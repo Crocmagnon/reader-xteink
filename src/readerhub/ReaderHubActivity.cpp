@@ -213,9 +213,7 @@ void ReaderHubActivity::updateStatusLine() {
     const time_t at = time_t(status.lastSyncTime);
     struct tm local;
     localtime_r(&at, &local);
-    const auto& docs = client->manifest.documents;
-    const auto missing =
-        unsigned(std::count_if(docs.begin(), docs.end(), [&](const auto& d) { return client->held.count(d.id) == 0; }));
+    const auto missing = unsigned(client->pendingDownloads());
     if (missing > 0) {
       snprintf(line, sizeof(line), tr(STR_RH_SYNCED_AT_MISSING), local.tm_hour, local.tm_min, missing);
     } else {
