@@ -31,9 +31,9 @@ namespace {
 
 // As Library's LONG_PRESS_MS and the file browser's GO_HOME_MS: both file-local upstream.
 constexpr unsigned long HOLD_MS = 1000;
-// At most one progress refresh per this: a refresh costs about 0.5 s of the sync's time, so this keeps
-// it near a quarter at worst on a fast server while the count still moves visibly on a slow one.
-constexpr unsigned long PROGRESS_REDRAW_MS = 2000;
+// At most one progress refresh per this. A refresh holds the sync about 0.5 s (emulator, first sync of
+// 107 documents: 18.5 s on main, 23.5 s with 2 s, 19.5 s with 5 s); the count still moves on a slow one.
+constexpr unsigned long PROGRESS_REDRAW_MS = 5000;
 // As the Library's search field.
 constexpr size_t QUERY_MAX = 48;
 // returnTo.library for every document of returnTo.group (or of everything).
