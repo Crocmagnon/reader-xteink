@@ -8,12 +8,13 @@ wait-screen
 touch:240,145
 wait-screen
 touch:240,448
-wait-log:firmware offer: 2099\.1\.1
+wait-log:firmware offer: \S+
 wait-quiet
 touch:240,456
 # 10: FirmwareUpdater::DIGEST_MISMATCH
 wait-log:firmware install failed: 10
 wait-screen
+# eink-qemu logs no screen text: shots/corrupt.png shows "Échec de la mise à jour / Fichier corrompu".
 shot:corrupt
 touch:240,400
 wait-log:Boot slot app0, state valid

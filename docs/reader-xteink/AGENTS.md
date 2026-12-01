@@ -345,7 +345,7 @@ Settings, System, Check for updates installs reader-hub's latest firmware for th
 image streams from `GET /api/v1/firmware/<sha256>` (verified TLS, device token, resumed with a Range request after a
 cut) straight into the inactive slot; its size and SHA-256 are checked against the offer before `esp_ota_end`, and the
 boot slot switches only after that. Any failure aborts the slot write and keeps the running firmware: "Fichier corrompu"
-for a hash or size mismatch, "Mémoire insuffisante" below `HttpDownloader`'s TLS floor. The `[RHUB]` lines give the
+for a hash or size mismatch, "Mémoire insuffisante" below `HttpDownloader`'s TLS floor, "Jeton refusé" for a 401 or 403. The `[RHUB]` lines give the
 internal heap before, at its lowest during (sampled at each chunk) and after the install.
 
 - `mise run emu-ota` (`dev/e2e_ota.py`): builds the base image (`OTA_BASE_VERSION`,
@@ -353,11 +353,13 @@ internal heap before, at its lowest during (sampled at each chunk) and after the
   docstring), then on eink-qemu over `dev/tlstest.go`'s HTTPS, French UI: `ota` (install, the new version boots and
   marks itself valid), `ota-corrupt` (reader-hub's cached blob altered: refused, the base version boots again),
   `ota-cut` (`dev/slow_proxy.py <url> cut` closes the first download at half: the Range resume completes it),
+  `ota-norange` (`dev/slow_proxy.py <url> norange`: the same cut, then 200 to the Range request; the install fails and
+  the base version boots again),
   `ota-rollback` (the crash-test image boots pending-verify, aborts, and the bootloader goes back to the base slot;
   run with `--no-crash-check` through `EMU_ARGS`). `dev/e2e_ota.py ok cut` runs a subset. It starts its own stack with
   `FIRMWARE_RELEASE_DIR` from `READER_HUB_REPO` and refuses a running one: use a throwaway reader-hub worktree (`git -C
-  <reader-hub> wt-add <path> origin/main`), never the stack in use. `OTA_RELEASE_DIR=<dir>` serves that release to `ota`
-  instead of building one. Output in `dev/out/emu/ota*/`.
+  <reader-hub> wt-add <path> origin/main`), never the stack in use. `OTA_RELEASE_DIR=<dir>` serves that release (a real one, such
+  as `2026.12.1`: the steps match any version) instead of building `2099.1.1`, to every case but rollback. Output in `dev/out/emu/ota*/`.
 - Recovery when OTA itself is broken: upstream's SD update (Settings, System, SD Card Firmware Update, or hold Down
   while pressing Power for recovery mode) flashes a release's `.bin` from the card; USB flashing (`mise run flash`, or
   the backup, see "Device") stays available.

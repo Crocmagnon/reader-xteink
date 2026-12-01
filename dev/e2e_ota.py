@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Over-the-air update end to end in eink-qemu, over HTTPS, against a reader-hub stack serving a fake release
-(mise run emu-ota). Usage: dev/e2e_ota.py [ok] [corrupt] [cut] [rollback]   (default: all four)
+(mise run emu-ota). Usage: dev/e2e_ota.py [ok] [corrupt] [cut] [norange] [rollback]   (default: all five)
 
 Both images are release builds (x4pro-gh_release: the dev env x4pro takes its version from platformio.ini
 alone), with the version in platformio.local.ini and dev/tlstest.go's CA (as `mise run build-tls`), each in its
@@ -8,20 +8,23 @@ own .pio/build-ota-* directory. The base image boots in the emulator; the offere
   ok        install 2099.1.1, it boots and marks itself valid
   corrupt   reader-hub's cached blob altered (same name): "Fichier corrompu", the base version boots again
   cut       dev/slow_proxy.py cut closes the first download at 50 %: the Range resume completes the install
+  norange   the same cut, then the Range answered 200 (dev/slow_proxy.py norange): the install fails, base boots
   rollback  a build-crash-test image offered as 2099.1.2: it aborts before its first screen, the bootloader
             goes back to the base version
 Environment: OTA_BASE_VERSION (default 2026.1.1); OTA_RELEASE_DIR=<dir> serves that directory's release
-(reader-xteink-<version>-x4pro.bin and SHA256SUMS) to `ok` instead of building one; READER_HUB_REPO (default
-~/Projects/github.com/Crocmagnon/reader-hub): the stack is that clone's dev/stack, which must not be running.
+(reader-xteink-<version>-x4pro.bin and SHA256SUMS) instead of building 2099.1.1, to every case but rollback;
+READER_HUB_REPO (default ~/Projects/github.com/Crocmagnon/reader-hub): the stack is that clone's dev/stack, which
+must not be running.
 platformio.local.ini is put back and the stacks and proxies stopped at the end.
 """
-import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, urllib.request
+import hashlib, json, os, re, shutil, signal, subprocess, sys, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STACK = Path(os.environ.get("READER_HUB_REPO", Path.home() / "Projects/github.com/Crocmagnon/reader-hub")) / "dev/stack"
 BASE = os.environ.get("OTA_BASE_VERSION", "2026.1.1")
 OFFER, CRASH = "2099.1.1", "2099.1.2"
+CASES = ["ok", "corrupt", "cut", "norange", "rollback"]
 LOCAL_INI = ROOT / "platformio.local.ini"
 TLS = ROOT / "dev/out/tls"
 OUT = ROOT / "dev/out/emu"
@@ -41,8 +44,10 @@ def build(name, version, flags=""):
 
 
 def release(build_dir, version):
-    """A release directory as the fork's workflow publishes it."""
-    d = Path(tempfile.mkdtemp(prefix=f"ota-{version}-", dir=OUT))
+    """A release directory as the fork's workflow publishes it (dev/out/emu/ota-release-<version>, made again)."""
+    d = OUT / f"ota-release-{version}"
+    shutil.rmtree(d, ignore_errors=True)
+    d.mkdir()
     name = f"reader-xteink-{version}-x4pro.bin"
     shutil.copy(build_dir / "firmware.bin", d / name)
     (d / "SHA256SUMS").write_text(f"{hashlib.sha256((d / name).read_bytes()).hexdigest()}  {name}\n")
@@ -51,16 +56,32 @@ def release(build_dir, version):
 
 class Stack:
     """reader-hub's stack with the release behind the fake GitHub, and dev/tlstest.go's HTTPS proxy in front of it
-    (or of a dev/slow_proxy.py cut in front of it)."""
+    (or of a dev/slow_proxy.py in front of it). Stopped on leaving, or as soon as starting it fails."""
 
     def __init__(self, release_dir):
         if (STACK / "run").exists():
             sys.exit(f"{STACK}/run exists: this stack is running. Use a stack of your own (READER_HUB_REPO).")
-        print(f"--- stack with {release_dir.name}")
-        subprocess.run([str(STACK / "up.sh")], check=True, stdout=subprocess.DEVNULL,
-                       env={**os.environ, "FIRMWARE_RELEASE_DIR": str(release_dir)})
-        self.env = dict(l.split("=", 1) for l in (STACK / "run/env").read_text().splitlines() if "=" in l)
+        self.release_dir = release_dir
         self.procs = []
+
+    def __enter__(self):
+        print(f"--- stack with {self.release_dir.name}")
+        self.log = (OUT / "ota-proxies.log").open("a")
+        try:
+            subprocess.run([str(STACK / "up.sh")], check=True, stdout=subprocess.DEVNULL,
+                           env={**os.environ, "FIRMWARE_RELEASE_DIR": str(self.release_dir)})
+            self.env = dict(l.split("=", 1) for l in (STACK / "run/env").read_text().splitlines() if "=" in l)
+        except BaseException:
+            self.__exit__()
+            raise
+        return self
+
+    def __exit__(self, *_):
+        for p in self.procs:  # the whole group: `go run` leaves its program running otherwise
+            os.killpg(p.pid, signal.SIGTERM)
+            p.wait()
+        self.log.close()
+        subprocess.run([str(STACK / "down.sh")], check=False, stdout=subprocess.DEVNULL)
 
     def proxy(self, *cmd):
         """Starts a proxy that prints its URL first; returns that URL."""
@@ -71,17 +92,6 @@ class Stack:
     def https(self, upstream):
         """dev/tlstest.go's HTTPS proxy; returns its URL as the guest sees it (https://10.0.2.2:<port>)."""
         return self.proxy("go", "run", "dev/tlstest.go", "proxy", upstream)
-
-    def __enter__(self):
-        self.log = (OUT / "ota-proxies.log").open("a")
-        return self
-
-    def __exit__(self, *_):
-        for p in self.procs:  # the whole group: `go run` leaves its program running otherwise
-            os.killpg(p.pid, signal.SIGTERM)
-            p.wait()
-        self.log.close()
-        subprocess.run([str(STACK / "down.sh")], check=False, stdout=subprocess.DEVNULL)
 
     def blob(self, sha):
         """Asks for the offer as the device does, so reader-hub caches the blob; returns the cached file."""
@@ -132,7 +142,7 @@ def main(cases):
             LOCAL_INI.write_text(saved)
     sha = (rel / "SHA256SUMS").read_text().split()[0]
 
-    if {"ok", "corrupt", "cut"} & set(cases):
+    if {"ok", "corrupt", "cut", "norange"} & set(cases):
         with Stack(rel) as s:
             url, token = s.https(s.env["READER_HUB_URL"]), s.env["READER_HUB_TOKEN"]
             if "ok" in cases:
@@ -149,14 +159,23 @@ def main(cases):
                 finally:
                     blob.write_bytes(good)
                 assert len(boots) == 2 and all(b[2] == BASE for b in boots), boots
-            if "cut" in cases:
-                cut = s.https(s.proxy(sys.executable, "dev/slow_proxy.py", s.env["READER_HUB_URL"], "cut"))
-                boots = emu("dev/emu-steps/ota-cut.txt", cut, token, base)
+            for mode in ("cut", "norange"):
+                if mode not in cases:
+                    continue
+                start = (OUT / "ota-proxies.log").stat().st_size
+                proxied = s.https(s.proxy(sys.executable, "dev/slow_proxy.py", s.env["READER_HUB_URL"], mode))
+                boots = emu(f"dev/emu-steps/ota-{mode}.txt", proxied, token, base)
                 s.log.flush()
-                proxies = (OUT / "ota-proxies.log").read_text()
-                print("  proxy: " + "; ".join(re.findall(r"^(?:cut|range) .*", proxies, re.M)))
-                assert re.search(r"^cut ", proxies, re.M) and re.search(r"^range bytes=\d+-: 206", proxies, re.M)
-                assert boots[-1][1:] == ("pending-verify", offered), boots
+                with (OUT / "ota-proxies.log").open() as f:
+                    f.seek(start)
+                    proxy = re.findall(r"^(?:cut|range) .*", f.read(), re.M)
+                print("  proxy: " + "; ".join(proxy))
+                resumed = 206 if mode == "cut" else 200  # norange: the whole file again, refused by the sink
+                assert proxy[0].startswith("cut ") and re.match(rf"range bytes=\d+-: {resumed}$", proxy[1]), proxy
+                if mode == "cut":
+                    assert boots[-1][1:] == ("pending-verify", offered), boots
+                else:
+                    assert len(boots) == 2 and all(b[2] == BASE for b in boots), boots
     if "rollback" in cases:
         with Stack(crash) as s:
             url = s.https(s.env["READER_HUB_URL"])
@@ -167,7 +186,7 @@ def main(cases):
 
 
 if __name__ == "__main__":
-    cases = sys.argv[1:] or ["ok", "corrupt", "cut", "rollback"]
-    if not set(cases) <= {"ok", "corrupt", "cut", "rollback"}:
+    cases = sys.argv[1:] or CASES
+    if not set(cases) <= set(CASES):
         sys.exit(__doc__)
     main(cases)

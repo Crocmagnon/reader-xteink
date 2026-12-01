@@ -8,9 +8,9 @@ wait-screen
 touch:240,145
 wait-screen
 touch:240,448
-wait-log:firmware offer: 2099\.1\.2
+wait-log:firmware offer: \S+
 wait-quiet
 touch:240,456
-wait-log:firmware 2099\.1\.2 installed
-wait-log:Boot slot app1, state pending-verify, version 2099\.1\.2
+wait-log:firmware \S+ installed
+wait-log:Boot slot app1, state pending-verify, version \S+
 wait-log:Boot slot app0, state valid
