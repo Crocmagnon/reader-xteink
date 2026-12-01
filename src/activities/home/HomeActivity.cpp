@@ -26,6 +26,7 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/ReaderHubActivity.h"  // reader-hub
 #include "util/BookProgress.h"
 
 int HomeActivity::getMenuItemCount() const {
@@ -36,6 +37,7 @@ int HomeActivity::getMenuItemCount() const {
   if (slotItem() != HomeMenuItem::NONE) {
     count++;
   }
+  if (hasReaderHub) count++;  // reader-hub
   return count;
 }
 
@@ -258,6 +260,7 @@ void HomeActivity::onEnter() {
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "OOM: cover grid UI; using standard home");
   }
+  hasReaderHub = !coverGridUi;  // reader-hub
   loadRecentBooks(coverGridUi ? CoverGridHomeUi::MAX_BOOKS : metrics.homeRecentBooksCount);
   hasContinueReading = !recentBooks.empty();
   if (coverGridUi) {
@@ -275,7 +278,8 @@ void HomeActivity::onEnter() {
   }
 
   const auto base = static_cast<int>(recentBooks.size());
-  selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem());
+  selectorIndex =
+      initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, slotItem(), hasReaderHub);
 
   // Trigger first update
   requestUpdate();
@@ -337,12 +341,15 @@ void HomeActivity::loop() {
       return;
     }
     const int menuIndex = selectorIndex - static_cast<int>(recentBooks.size());
-    switch (indexToMenuItem(menuIndex, slotItem())) {
+    switch (indexToMenuItem(menuIndex, slotItem(), hasReaderHub)) {
       case HomeMenuItem::FILE_BROWSER:
         onFileBrowserOpen();
         break;
       case HomeMenuItem::LIBRARY:
         onLibraryOpen();
+        break;
+      case HomeMenuItem::READER_HUB:  // reader-hub
+        onReaderHubOpen();
         break;
       case HomeMenuItem::PLUGINS:
         onPluginsOpen();
@@ -574,6 +581,10 @@ void HomeActivity::render(RenderLock&&) {
     menuItems.insert(menuItems.begin() + 2, hasPlugins ? tr(STR_PLUGINS) : tr(STR_OPDS_BROWSER));
     menuIcons.insert(menuIcons.begin() + 2, hasPlugins ? Plugins : Book);
   }
+  if (hasReaderHub) {  // reader-hub: after Library
+    menuItems.insert(menuItems.begin() + 2, tr(STR_READER_HUB));
+    menuIcons.insert(menuIcons.begin() + 2, Book);
+  }
 
   if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {
     // Insert Continue Reading at the top if enabled in theme
@@ -618,3 +629,9 @@ void HomeActivity::onFileTransferOpen() { activityManager.goToFileTransfer(); }
 void HomeActivity::onOpdsBrowserOpen() { activityManager.goToBrowser(); }
 
 void HomeActivity::onPluginsOpen() { activityManager.goToPlugins(); }
+
+// reader-hub
+void HomeActivity::onReaderHubOpen() {
+  auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput);
+  if (activity) activityManager.replaceActivity(std::move(activity));
+}

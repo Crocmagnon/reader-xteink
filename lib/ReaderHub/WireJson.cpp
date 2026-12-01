@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 
+namespace readerhub {
+
 namespace {
 
 void appendString(std::string& out, const std::string& s) {
@@ -11,11 +13,21 @@ void appendString(std::string& out, const std::string& s) {
   for (const char ch : s) {
     const auto c = static_cast<unsigned char>(ch);
     switch (c) {
-      case '"': out += "\\\""; break;
-      case '\\': out += "\\\\"; break;
-      case '\n': out += "\\n"; break;
-      case '\r': out += "\\r"; break;
-      case '\t': out += "\\t"; break;
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
       default:
         if (c < 0x20) {
           char buf[7];
@@ -37,9 +49,12 @@ void appendKey(std::string& out, const char* key) {
 
 const char* kindName(const Update::Kind k) {
   switch (k) {
-    case Update::MarkRead: return "mark_read";
-    case Update::MarkUnread: return "mark_unread";
-    default: return "set_position";
+    case Update::MarkRead:
+      return "mark_read";
+    case Update::MarkUnread:
+      return "mark_unread";
+    default:
+      return "set_position";
   }
 }
 
@@ -114,3 +129,5 @@ std::string encodeSyncRequest(const std::vector<Update>& updates, const std::map
   out += "},\"saves\":[]}";
   return out;
 }
+
+}  // namespace readerhub

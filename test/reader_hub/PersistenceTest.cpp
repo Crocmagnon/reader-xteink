@@ -6,6 +6,8 @@
 
 #include "Persistence.h"
 
+using namespace readerhub;
+
 namespace {
 
 std::string seqId(void*) { return "id"; }
@@ -126,7 +128,9 @@ TEST(Persistence, TrailingGarbageHeaderAndChecksumFlipsAreCorrupt) {
 TEST(Persistence, CorruptCountsAndLengthsAreRejectedWithoutHugeAllocations) {
   std::string bytes = save(filled(), {1, "ok"});
   // outcome length (offset 16) -> 0x00FFFFFF
-  bytes[16] = char(0xff); bytes[17] = char(0xff); bytes[18] = char(0xff);
+  bytes[16] = char(0xff);
+  bytes[17] = char(0xff);
+  bytes[18] = char(0xff);
   ReaderHubClient b(seqId, nullptr);
   SyncStatus s;
   EXPECT_EQ(load(bytes, b, s), StateLoad::Corrupt);

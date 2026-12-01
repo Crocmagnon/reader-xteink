@@ -3,7 +3,7 @@
   mise run sim                      window, interactive
   mise run sim-run <scenario-file>  headless scenario, outputs in dev/out/sim/<scenario>/
 """
-import os, re, shutil, socket, struct, subprocess, sys, zlib
+import json, os, re, shutil, socket, struct, subprocess, sys, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -13,10 +13,32 @@ TIMEOUT = 120  # seconds, whole scenario; the simulator's own WAIT timeout is 30
 
 
 def fresh_sd(out: Path) -> Path:
+    """A copy of dev/sd/ (or of SIM_SD_SEED, e.g. the SD of an earlier run), plus the reader-hub config."""
     sd = out / "sd"
+    seed = Path(os.environ.get("SIM_SD_SEED") or ROOT / "dev/sd").resolve()
+    if seed == sd.resolve():
+        sys.exit("SIM_SD_SEED must not be this run's own SD")
     shutil.rmtree(sd, ignore_errors=True)
-    shutil.copytree(ROOT / "dev/sd", sd)
+    shutil.copytree(seed, sd)
+    reader_hub_config(sd)
+    if os.environ.get("SIM_LANGUAGE"):  # a language code, e.g. FR
+        (sd / ".crosspoint").mkdir(exist_ok=True)
+        (sd / ".crosspoint/settings.json").write_text(json.dumps({"language": os.environ["SIM_LANGUAGE"]}))
     return sd
+
+
+def reader_hub_config(sd: Path):
+    """With READER_HUB_URL and READER_HUB_TOKEN set (e.g. sourced from reader-hub's dev/stack/run/env), write
+    /.reader-hub/config.json and save the simulator's Wi-Fi network so the sync can join it. Never in dev/sd/."""
+    url, token = os.environ.get("READER_HUB_URL"), os.environ.get("READER_HUB_TOKEN")
+    if not (url and token):
+        return
+    (sd / ".reader-hub").mkdir(exist_ok=True)
+    (sd / ".reader-hub/config.json").write_text(json.dumps({"url": url, "token": token}))
+    ssid = "Simulator WiFi (fake)"
+    (sd / ".crosspoint").mkdir(exist_ok=True)
+    (sd / ".crosspoint/wifi.json").write_text(
+        json.dumps({"lastConnectedSsid": ssid, "credentials": [{"ssid": ssid, "password": ""}]}))
 
 
 def serve_opds(out: Path, sd: Path):

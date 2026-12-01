@@ -15,11 +15,12 @@ constexpr char DIR[] = "/.reader-hub";
 std::optional<HubConfig> loadConfig();
 
 enum class LoadResult {
-  Missing,   // no state file: first run
+  Missing,  // no state file: first run
   Ok,
-  SetAside,  // verified corrupt or another format version: moved to state.bin.corrupt.N, client empty
-  Unreadable,  // an I/O error: state.bin untouched, client empty. The caller must NOT saveState() in
-               // this run (it would overwrite the queue that a retry could still read).
+  SetAside,    // verified corrupt or another format version: moved to state.bin.corrupt.N, client empty
+  Unreadable,  // an I/O error, or a corrupt file that could not be set aside: state.bin untouched,
+               // client empty. The caller must NOT saveState() in this run (it would overwrite the
+               // queue that a retry could still read).
 };
 // Fills client (queue, docs, toApply, manifest) and status. `held` is left to reconcileHeldFiles().
 LoadResult loadState(ReaderHubClient& client, SyncStatus& status);

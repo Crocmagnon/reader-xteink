@@ -1,9 +1,11 @@
 # Open the OPDS browser on the local catalogue (URL and port set by dev/sim.py) and see its entry.
 # Times are ms since the last matched WAIT, so they accumulate within a block.
 0:WAIT:Entering activity: Home
+# Browse Files, Library, reader-hub, OPDS Browser.
 500:DOWN
 800:DOWN
-1100:ENTER
+1100:DOWN
+1400:ENTER
 0:WAIT:SCREEN: .*Wi-Fi Networks .*Simulator WiFi
 500:ENTER
 0:WAIT:SCREEN: .*Dev Smoke Book

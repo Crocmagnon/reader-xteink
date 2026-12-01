@@ -10,6 +10,8 @@
 #include "ManifestReader.h"
 #include "ReaderHubClient.h"
 
+using namespace readerhub;
+
 namespace {
 
 std::string seqId(void* ctx) {
@@ -490,6 +492,19 @@ TEST_F(ClientTest, RejectedRepliesChangeNothing) {
     EXPECT_TRUE(r.deletes.empty());
     EXPECT_TRUE(snap(c) == before) << bad;
   }
+}
+
+TEST_F(ClientTest, UpdatesOfAFailedRequestAreResent) {
+  // A sync stopped or cut before its reply was adopted: the next request carries the same updates.
+  reading();
+  c.queueMarkRead("d");
+  std::vector<std::string> first;
+  c.buildRequest(first);
+  ASSERT_FALSE(applyJson(c, reply({{"d", state(1, "read", 0.1, 3, "w0")}}).substr(0, 40), first).accepted);
+  std::vector<std::string> second;
+  const std::string body = c.buildRequest(second);
+  EXPECT_EQ(second, first);
+  EXPECT_NE(body.find(first[0]), std::string::npos);
 }
 
 TEST_F(ClientTest, TruncatedReplyAtAnyByteIsRejected) {

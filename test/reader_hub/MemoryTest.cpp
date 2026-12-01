@@ -11,6 +11,8 @@
 #include "ManifestReader.h"
 #include "ReaderHubClient.h"
 
+using namespace readerhub;
+
 namespace {
 size_t heapNow = 0, heapPeak = 0;
 }

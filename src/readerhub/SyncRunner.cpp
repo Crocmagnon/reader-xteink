@@ -1,0 +1,289 @@
+#include "SyncRunner.h"
+
+#include <HalMemory.h>
+#include <HalStorage.h>
+#include <Logging.h>
+#include <Memory.h>
+#include <SecureHttpClient.h>
+#include <TrustedTime.h>
+#include <WiFi.h>
+#include <esp_random.h>
+#include <mbedtls/sha256.h>
+
+#include <algorithm>
+#include <cstring>
+#include <ctime>
+#include <memory>
+#include <vector>
+
+#include "Storage.h"
+#include "WifiCredentialStore.h"
+#include "certs.h"
+#include "network/WifiPowerSaveGuard.h"
+
+// main.cpp: the saved networks to try, best first (the sleep path's choice).
+std::vector<WifiCredential> pickSleepNetworks();
+
+#define TAG "RHUB"
+
+namespace readerhub {
+namespace {
+
+constexpr unsigned long JOIN_TIMEOUT_MS = 10000;  // per network, as the sleep path
+constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
+
+const char* outcomeCode(const SyncOutcome outcome) {
+  switch (outcome) {
+    case SyncOutcome::Ok:
+      return "ok";
+    case SyncOutcome::Offline:
+      return "offline";
+    case SyncOutcome::Unreachable:
+      return "unreachable";
+    case SyncOutcome::TokenRefused:
+      return "token";
+    case SyncOutcome::Error:
+      return "error";
+    case SyncOutcome::Stopped:
+      break;
+  }
+  return "stopped";
+}
+
+void logHeap(const char* when) {
+  const HalMemory::HeapStats h = HalMemory::getInternalHeap();
+  LOG_INF(TAG, "internal heap %s sync: free %u, largest block %u", when, unsigned(h.freeBytes),
+          unsigned(h.largestBlockBytes));
+}
+
+std::string toHex(const uint8_t* bytes, size_t n) {
+  static constexpr char DIGITS[] = "0123456789abcdef";
+  std::string s(n * 2, '0');
+  for (size_t i = 0; i < n; i++) {
+    s[2 * i] = DIGITS[bytes[i] >> 4];
+    s[2 * i + 1] = DIGITS[bytes[i] & 15];
+  }
+  return s;
+}
+
+// A file version is the sha256 of its bytes.
+class Sha256 {
+ public:
+#ifdef SIMULATOR
+  // The simulator's streaming mbedtls_sha256_* is a stand-in, not SHA-256; its one-shot
+  // mbedtls_sha256() is the host's real one. The host has the memory for the whole file.
+  void update(const uint8_t* data, size_t len) { bytes.append(reinterpret_cast<const char*>(data), len); }
+  std::string hex() {
+    uint8_t out[32];
+    mbedtls_sha256(reinterpret_cast<const unsigned char*>(bytes.data()), bytes.size(), out, 0);
+    return toHex(out, sizeof(out));
+  }
+
+ private:
+  std::string bytes;
+#else
+  Sha256() {
+    mbedtls_sha256_init(&ctx);
+    mbedtls_sha256_starts(&ctx, 0);
+  }
+  ~Sha256() { mbedtls_sha256_free(&ctx); }
+  Sha256(const Sha256&) = delete;
+  Sha256& operator=(const Sha256&) = delete;
+  void update(const uint8_t* data, size_t len) { mbedtls_sha256_update(&ctx, data, len); }
+  std::string hex() {
+    uint8_t out[32];
+    mbedtls_sha256_finish(&ctx, out);
+    return toHex(out, sizeof(out));
+  }
+
+ private:
+  mbedtls_sha256_context ctx;
+#endif
+};
+
+// Joins a saved network as the sleep path does (main.cpp joinWifiForSleep), bounded per network.
+bool joinWifi(const StopCheck& stop) {
+  WIFI_STORE.loadFromFile();
+  WiFi.mode(WIFI_STA);
+  const std::vector<WifiCredential> networks = pickSleepNetworks();
+  WiFi.persistent(false);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  for (const WifiCredential& network : networks) {
+    LOG_INF(TAG, "joining %s", network.ssid.c_str());
+    WiFi.disconnect(true, true);
+    delay(100);
+    WiFi.begin(network.ssid.c_str(), network.password.c_str());
+    const unsigned long deadline = millis() + JOIN_TIMEOUT_MS;
+    while (WiFi.status() != WL_CONNECTED && millis() < deadline && !stop()) delay(100);
+    if (WiFi.status() == WL_CONNECTED) {
+      WiFi.setSleep(false);  // modem sleep stalls transfers; the radio goes off after the sync
+      trustedtime::startSync();
+      return true;
+    }
+    if (stop()) break;
+  }
+  LOG_INF(TAG, "no saved network joined (%u saved in range)", unsigned(networks.size()));
+  return false;
+}
+
+void request(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& path) {
+  std::string base = config.url;
+  while (!base.empty() && base.back() == '/') base.pop_back();
+  http.begin(base + path);
+  http.addHeader("Authorization", "Bearer " + config.token);
+}
+
+// GET the file into its .part, then rename it, only once its size and sha256 are the manifest's.
+bool download(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& doc,
+              const std::string& version, int64_t size, const StopCheck& stop) {
+  const std::string part = partPath(doc, version);
+  HalFile file;
+  if (part.empty() || !Storage.openFileForWrite(TAG, part, file)) return false;
+  Sha256 sha;
+  int64_t received = 0;
+  bool written = true;
+  request(http, config, "/api/v1/files/" + version);
+  const int code = http.sendRequest(
+      "GET", nullptr, 0,
+      [&](const uint8_t* data, size_t len) {
+        if (http.getStatus() != 200) return true;  // an error body: not the file
+        if (file.write(data, len) != len) {
+          written = false;
+          return false;
+        }
+        sha.update(data, len);
+        received += int64_t(len);
+        return true;
+      },
+      stop);
+  written = file.close() && written;
+  const bool complete = code == 200 && http.responseComplete() && written;
+  if (!complete || received != size || sha.hex() != version || !commitDownload(doc, version)) {
+    if (stop()) {
+      LOG_INF(TAG, "download of %s stopped, not kept", doc.c_str());
+    } else {
+      LOG_ERR(TAG, "download of %s failed (HTTP %d, %lld of %lld bytes, complete %d)", doc.c_str(), code,
+              (long long)received, (long long)size, int(complete));
+    }
+    Storage.remove(part.c_str());
+    return false;
+  }
+  return true;
+}
+
+SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
+                     const std::set<std::string>& protectedDocs, const StopCheck& stop) {
+  removeLeftovers();
+  client.held = reconcileHeldFiles(client.manifest);
+  auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+  auto reader = makeUniqueNoThrow<ManifestReader>(client.manifest.documents.size());
+  if (!http || !reader) {
+    LOG_ERR(TAG, "OOM: sync client");
+    return SyncOutcome::Error;
+  }
+  http->setCACert(ROOT_CERTS);  // used for https only
+  http->setTimeout(HTTP_TIMEOUT_MS);
+
+  // Marks the queue sent: from here a failure leaves the updates queued, resent next time.
+  std::vector<std::string> sentIds;
+  const std::string body = client.buildRequest(sentIds);
+  request(*http, config, "/api/v1/sync");
+  http->addHeader("Content-Type", "application/json");
+  const int code = http->sendRequest(
+      "POST", reinterpret_cast<const uint8_t*>(body.data()), body.size(),
+      [&](const uint8_t* data, size_t len) {
+        if (http->getStatus() == 200) {
+          [[maybe_unused]] PsramFirst psram;
+          reader->feed(reinterpret_cast<const char*>(data), len);
+        }
+        return true;
+      },
+      stop);
+  LOG_INF(TAG, "sync request: HTTP %d, %u updates sent", code, unsigned(sentIds.size()));
+  if (code == 401 || code == 403) return SyncOutcome::TokenRefused;
+  if (code != 200 || !http->responseComplete()) return stop() ? SyncOutcome::Stopped : SyncOutcome::Unreachable;
+  if (!reader->accepted()) {
+    LOG_ERR(TAG, "reply rejected (incomplete manifest or count mismatch)");
+    return SyncOutcome::Error;
+  }
+
+  ApplyResult result;
+  {
+    [[maybe_unused]] PsramFirst psram;
+    result = client.applyReply(*reader, sentIds, protectedDocs);
+    reader.reset();
+  }
+  const int64_t now = trustedtime::trustedNow();
+  status.lastSyncTime = now ? now : int64_t(time(nullptr));
+  status.outcome = "ok";
+  if (!saveState(client, status)) return SyncOutcome::Error;
+  LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
+          unsigned(client.manifest.documents.size()), unsigned(result.downloads.size()),
+          unsigned(result.deletes.size()), unsigned(client.queue.size()));
+
+  for (const std::string& doc : result.deletes) {
+    removeDocumentFiles(doc);
+    client.held.erase(doc);
+  }
+  bool failed = false;
+  for (const auto& [doc, version] : result.downloads) {
+    if (stop()) return SyncOutcome::Stopped;
+    const auto& docs = client.manifest.documents;
+    const auto d = std::find_if(docs.begin(), docs.end(), [&](const Document& x) { return x.id == doc; });
+    if (d == docs.end()) continue;
+    LOG_INF(TAG, "downloading %s (%lld bytes)", doc.c_str(), (long long)d->fileSize);
+    if (!download(*http, config, doc, version, d->fileSize, stop)) {
+      if (stop()) return SyncOutcome::Stopped;
+      failed = true;
+      continue;
+    }
+    const auto held = client.held.find(doc);
+    if (held != client.held.end() && held->second != version) Storage.remove(filePath(doc, held->second).c_str());
+    client.held[doc] = version;
+  }
+  return failed ? SyncOutcome::Error : SyncOutcome::Ok;
+}
+
+}  // namespace
+
+SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
+                 const std::set<std::string>& protectedDocs, const StopCheck& stop) {
+  // Once stopped, stays stopped (the check may consume an input edge).
+  bool stopped = false;
+  const StopCheck stopNow = [&] { return stopped || (stopped = stop()); };
+  logHeap("before");
+  const bool wifiWasUp = WiFi.status() == WL_CONNECTED;
+  SyncOutcome outcome;
+  if (!wifiWasUp && !joinWifi(stopNow)) {
+    outcome = stopNow() ? SyncOutcome::Stopped : SyncOutcome::Offline;
+  } else {
+    WifiPowerSaveGuard powerSave;
+    // wolfSSL checks certificate dates: after a power loss the clock may restart at the NVS floor, before the
+    // server certificate's notBefore. Nothing tells whether the RTC was adopted at boot, so always wait (bounded)
+    // for SNTP before the first TLS request; a failure is not fatal, the clock may already be right.
+    if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(5000)) LOG_INF(TAG, "clock not synced");
+    outcome = exchange(config, client, status, protectedDocs, stopNow);
+  }
+  if (!wifiWasUp) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+  LOG_INF(TAG, "sync outcome: %s", outcomeCode(outcome));
+  logHeap("after");
+  return outcome;
+}
+
+std::string newId(void*) {
+  uint8_t b[16];
+  for (int i = 0; i < 16; i += 4) {
+    const uint32_t r = esp_random();
+    memcpy(b + i, &r, 4);
+  }
+  b[6] = (b[6] & 0x0f) | 0x40;  // version 4
+  b[8] = (b[8] & 0x3f) | 0x80;  // RFC 4122 variant
+  const std::string h = toHex(b, sizeof(b));
+  return h.substr(0, 8) + "-" + h.substr(8, 4) + "-" + h.substr(12, 4) + "-" + h.substr(16, 4) + "-" + h.substr(20);
+}
+
+}  // namespace readerhub

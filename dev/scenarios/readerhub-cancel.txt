@@ -1,0 +1,14 @@
+# Back during a download stops the sync and leaves the screen; the file being downloaded is not kept.
+# Run against dev/slow_proxy.py so the download lasts long enough to press Back during it.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:RHUB.*downloading
+200:BACK:3000
+0:WAIT:sync outcome: stopped
+0:WAIT:Entering activity: Home
+500:SHOT
+800:QUIT

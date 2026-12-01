@@ -9,6 +9,8 @@
 
 #include "ClientState.h"
 
+namespace readerhub {
+
 // The compact manifest kept for offline display: no descriptions, labels or sort keys.
 
 struct Library {
@@ -92,3 +94,5 @@ class ManifestReader {
   bool closed = false;
   bool invalid = false;
 };
+
+}  // namespace readerhub

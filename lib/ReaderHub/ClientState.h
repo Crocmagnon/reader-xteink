@@ -3,6 +3,8 @@
 #include <optional>
 #include <string>
 
+namespace readerhub {
+
 // Protocol types shared with reader-hub (internal/adapters/httpapi/wire.go).
 
 struct Position {
@@ -44,3 +46,5 @@ struct AdoptedState {
 
   bool operator==(const AdoptedState&) const = default;
 };
+
+}  // namespace readerhub

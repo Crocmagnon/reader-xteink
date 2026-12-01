@@ -4,6 +4,8 @@
 
 #include "WireJson.h"
 
+namespace readerhub {
+
 namespace {
 
 bool isStatus(const Update& u) { return u.kind != Update::SetPosition; }
@@ -213,3 +215,5 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
   manifest = std::move(reply.manifest);
   return result;
 }
+
+}  // namespace readerhub
