@@ -331,9 +331,9 @@ void ReaderHubActivity::onRowLongPress(const int index) {
   app.clearTapFlash();
   if (index < 0 || index >= listCount() || rows[index].kind != Row::Document) return;
   const bool read = rows[index].status == 2;
-  const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
   {
     RenderLock lock(*this);
+    const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
     optionPopup.show("", client->manifest.documents[rows[index].index].title.c_str(), options, 2, 0,
                      [this, index, read](const int choice) {
                        if (choice == 0) openDocument(index);
