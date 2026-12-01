@@ -87,7 +87,8 @@ def window():
     out.mkdir(parents=True, exist_ok=True)
     sd = fresh_sd(out)
     http = serve_opds(out, sd)
-    env = {**os.environ, "CROSSPOINT_SIM_SD": str(sd)}
+    # SDL's Wayland window never maps under KDE Plasma; XWayland does.
+    env = {"SDL_VIDEODRIVER": "x11", **os.environ, "CROSSPOINT_SIM_SD": str(sd)}
     try:
         rc = subprocess.call([str(PROGRAM)], env=env, cwd=ROOT)
     finally:
