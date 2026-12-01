@@ -17,6 +17,10 @@ client of reader-hub. Read this file first.
   appended to `platformio.ini`, and `.gitignore` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English.
+- CI (`CI (build)`: clang-format, cppcheck, 9 builds, unit tests) and `PR Formatting` run on every PR and must be
+  green. PR titles are Conventional Commits (`ci: ...`, `feat: ...`), checked by `PR Formatting`. Upstream's
+  `Compile Release`, `Compile Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links`
+  workflows are disabled on the fork (`gh workflow disable`); a merge from upstream does not re-enable them.
 
 ## Commands
 
