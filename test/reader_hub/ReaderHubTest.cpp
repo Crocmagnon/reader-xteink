@@ -95,7 +95,14 @@ TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
   EXPECT_FALSE(sleepSyncDue(synced, last + 60, 0));
   EXPECT_FALSE(sleepSyncDue(synced, last + SLEEP_SYNC_INTERVAL_S - 1, 0));
   EXPECT_TRUE(sleepSyncDue(synced, last + SLEEP_SYNC_INTERVAL_S, 0));
-  EXPECT_TRUE(sleepSyncDue(synced, last + 60, 2));   // files still to download
+  EXPECT_FALSE(sleepSyncDue(synced, last + 60, 2));  // files to download: not before 10 minutes
+  EXPECT_FALSE(sleepSyncDue(synced, last + SLEEP_RETRY_S - 1, 2));
+  EXPECT_TRUE(sleepSyncDue(synced, last + SLEEP_RETRY_S, 2));
+  // A sleep sync left files undownloaded (failing, too big for the budget): only the hour retries.
+  const SyncStatus left{last, SLEEP_DOWNLOADS_LEFT};
+  EXPECT_FALSE(sleepSyncDue(left, last + SLEEP_RETRY_S, 2));
+  EXPECT_FALSE(sleepSyncDue(left, last + SLEEP_SYNC_INTERVAL_S - 1, 2));
+  EXPECT_TRUE(sleepSyncDue(left, last + SLEEP_SYNC_INTERVAL_S, 2));
   EXPECT_TRUE(sleepSyncDue(SyncStatus{}, last, 0));  // never synced
   EXPECT_TRUE(sleepSyncDue(synced, 0, 0));           // clock not trusted
   EXPECT_TRUE(sleepSyncDue(synced, last - 10, 0));   // clock behind the last sync

@@ -614,10 +614,9 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   syncBookOnSleep(bluetoothStopped);
   // reader-hub: its sleep sync, the reader closed (position queued, memory free); the book read at sleep is kept.
-  if (bluetoothStopped) {
-    readerhub::syncOnSleep(APP_STATE.lastSleepFromReader ? APP_STATE.openEpubPath : "",
-                           [] { return joinWifiForSleep(false); });
-  }
+  // A key that stops it is a wake: the power button then wakes the device if still held.
+  const bool hubSyncStoppedByKey =
+      bluetoothStopped && readerhub::syncOnSleep(APP_STATE.lastSleepFromReader ? APP_STATE.openEpubPath : "");
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.
@@ -637,7 +636,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
-  powerManager.startDeepSleep(gpio, wakeOnHeldButton);
+  powerManager.startDeepSleep(gpio, wakeOnHeldButton || hubSyncStoppedByKey);  // reader-hub: || stopped
 }
 
 void setupDisplayAndFonts(bool seamless = false) {

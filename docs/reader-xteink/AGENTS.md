@@ -103,6 +103,10 @@ Scenarios (`dev/scenarios/`):
   `readerhub-sleep.txt` (open Home's continue-reading book, turn a page, `SLEEP`: position queued, then the sleep
   sync runs or logs "not due") and `readerhub-sleep-resume.txt` (the same on an SD that slept in the book, which
   wakes into it). `dev/readerhub_age.py <sd> 7200` moves an SD's last sync two hours back, to make it due.
+  `readerhub-sleep-budget.txt`: a fresh SD against `dev/slow_proxy.py <stack url> 70` with
+  `CROSSPOINT_SIM_WAIT_TIMEOUT_MS=90000`: the sleep sync stops at its 60 s ceiling and records the files left.
+  A key press during the sleep sync cannot be scripted with a WAIT after it: the simulator only advances its input
+  script between the sync's stop checks and the device sleeps right after; read its log instead.
 
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a

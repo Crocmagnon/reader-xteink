@@ -20,9 +20,13 @@ struct SyncStatus {
 };
 
 // The sleep sync runs (a saved network in range permitting) when the last complete sync is an hour
-// old or more, or files are still to download (a cancelled sync, a budget run out): those would
-// otherwise wait behind the hour. now 0 (clock not trusted) or behind the last sync: due.
+// old or more. Files still to download (a cancelled sync) also make it due, 10 minutes after the last
+// sync, unless a sleep sync already left files undownloaded (outcome SLEEP_DOWNLOADS_LEFT): a file
+// that keeps failing or does not fit the sleep budget then waits for the hour or a manual sync,
+// rather than turning Wi-Fi on at every sleep. now 0 (clock not trusted) or behind the last sync: due.
 constexpr int64_t SLEEP_SYNC_INTERVAL_S = 3600;
+constexpr int64_t SLEEP_RETRY_S = 600;
+constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
 bool sleepSyncDue(const SyncStatus& status, int64_t now, size_t pendingDownloads);
 
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than

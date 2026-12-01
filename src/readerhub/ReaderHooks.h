@@ -36,9 +36,10 @@ std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub);
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
                    bool atEnd);
 
-// The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncDue) and
-// joinWifi() connects, one sync within a 60 s budget, join included. sleepBook (the book open at
-// sleep, or "") is protected: not deleted, re-versioned or repositioned.
-void syncOnSleep(const std::string& sleepBook, bool (*joinWifi)());
+// The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncDue), the battery
+// not low and a saved network joins, one sync with a 60 s ceiling, join included. Any key stops it at
+// once; returns true then (the user is waking the device). sleepBook (the book open at sleep, or "")
+// is protected: not deleted, re-versioned or repositioned.
+bool syncOnSleep(const std::string& sleepBook);
 
 }  // namespace readerhub

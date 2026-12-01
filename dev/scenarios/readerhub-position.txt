@@ -1,5 +1,5 @@
 # Positions out: sync, open "Three Stories" from Livres (dev/stack's BookOrbit library), turn pages
-# into its second chapter, Back: a set_position is queued; Sync sends it. Environment as
+# to its second chapter, Back: a set_position is queued; Sync sends it. Environment as
 # readerhub-sync.txt.
 0:WAIT:Entering activity: Home
 500:DOWN
@@ -17,14 +17,14 @@
 500:DOWN
 800:ENTER
 0:WAIT:Entering activity: EpubReader
+# The first chapter has 3 pages: 3 turns land on the second chapter's first page, fraction 0, which
+# is still sent (only a never-read book closed where it opened is not).
 1500:RIGHT
 2000:RIGHT
 2500:RIGHT
-3000:RIGHT
-3500:RIGHT
-4000:SHOT
-4500:BACK
-0:WAIT:closed: spine \d+ fraction [0-9.]+, 1 queued, state saved
+3000:SHOT
+3500:BACK
+0:WAIT:closed: spine 1 fraction 0\.0000, 1 queued, state saved
 0:WAIT:Entering activity: ReaderHub
 500:BACK
 1000:UP

@@ -8,8 +8,10 @@
 namespace readerhub {
 
 bool sleepSyncDue(const SyncStatus& status, const int64_t now, const size_t pendingDownloads) {
-  if (pendingDownloads > 0 || status.lastSyncTime <= 0 || now <= 0 || now < status.lastSyncTime) return true;
-  return now - status.lastSyncTime >= SLEEP_SYNC_INTERVAL_S;
+  if (status.lastSyncTime <= 0 || now <= 0 || now < status.lastSyncTime) return true;
+  const int64_t age = now - status.lastSyncTime;
+  if (age >= SLEEP_SYNC_INTERVAL_S) return true;
+  return pendingDownloads > 0 && age >= SLEEP_RETRY_S && status.outcome != SLEEP_DOWNLOADS_LEFT;
 }
 
 namespace {

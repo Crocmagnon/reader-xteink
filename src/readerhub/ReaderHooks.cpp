@@ -4,10 +4,13 @@
 #include <CrossPointPosition.h>
 #include <Epub.h>
 #include <Epub/Section.h>
+#include <HalGPIO.h>
+#include <HalPowerManager.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <TrustedTime.h>
 
+#include <algorithm>
 #include <set>
 
 #include "Position.h"
@@ -88,7 +91,7 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
       here = Position{1, version, position.spineIndex, fractionFromOffset(position.visibleTextOffset, total), true};
     }
   }
-  if (!here) LOG_ERR(TAG, "%s: no position to queue (spine %d)", doc.c_str(), position.spineIndex);
+  if (!here) LOG_DBG(TAG, "%s: no position to queue (spine %d)", doc.c_str(), position.spineIndex);
 
   SyncStatus status;
   const auto client = load(status);
@@ -104,7 +107,9 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
                         before->spine == here->spine &&
                         section->getPageForVisibleTextOffset(offsetFromFraction(before->fraction, total)) ==
                             std::optional<uint16_t>(uint16_t(position.pageNumber));
-  const bool unread = !atEnd && here && !before && here->fraction == 0.0;
+  // (where a first opening lands: the text reference's spine item, or one before it).
+  const bool unread = !atEnd && here && !before && here->fraction == 0.0 &&
+                      here->spine <= std::max(0, epub->getSpineIndexForTextReference());
   if (here && !samePage && !unread) client->queueSetPosition(doc, *here);
   if (atEnd) client->queueMarkRead(doc);
 
@@ -115,14 +120,14 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
           saved ? "saved" : "NOT saved");
 }
 
-void syncOnSleep(const std::string& sleepBook, bool (*joinWifi)()) {
+bool syncOnSleep(const std::string& sleepBook) {
   const auto config = loadConfig();
-  if (!config) return;
+  if (!config) return false;
   SyncStatus status;
   const auto client = load(status);
   if (!client) {
     LOG_ERR(TAG, "sleep sync skipped: state unreadable");
-    return;
+    return false;
   }
   std::string open, version;
   std::set<std::string> protectedDocs;
@@ -132,17 +137,38 @@ void syncOnSleep(const std::string& sleepBook, bool (*joinWifi)()) {
   const size_t pending = client->pendingDownloads(open);
   const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
   if (!sleepSyncDue(status, now, pending)) {
-    LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, nothing to download", age);
-    return;
+    LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
+            status.outcome.c_str());
+    return false;
+  }
+  // As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips it.
+  uint16_t battery = 0;
+  if (powerManager.readBatteryPercentage(battery) && battery < 20) {
+    LOG_INF(TAG, "sleep sync skipped: battery %u%%", unsigned(battery));
+    return false;
   }
   LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s", age, unsigned(pending),
           unsigned(client->queue.size()), open.empty() ? "none" : open.c_str());
   const unsigned long start = millis();
-  if (!joinWifi()) {
-    LOG_INF(TAG, "sleep sync: no network joined");
-    return;
+  const int64_t lastSync = status.lastSyncTime;
+  // Any key stops it: the user is waking the device.
+  bool keyPressed = false;
+  sync(
+      *config, *client, status, protectedDocs,
+      [&] {
+        gpio.update();
+        return keyPressed = keyPressed || gpio.wasAnyPressed();
+      },
+      {}, start + SLEEP_BUDGET_MS);
+  LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");
+  // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncDue).
+  if (status.lastSyncTime != lastSync && client->pendingDownloads(open) > 0) {
+    status.outcome = SLEEP_DOWNLOADS_LEFT;
+    if (!saveState(*client, status)) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");
+    LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client->pendingDownloads(open)),
+            SLEEP_DOWNLOADS_LEFT);
   }
-  sync(*config, *client, status, protectedDocs, [start] { return millis() - start >= SLEEP_BUDGET_MS; });
+  return keyPressed;
 }
 
 }  // namespace readerhub
