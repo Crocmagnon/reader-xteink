@@ -16,7 +16,7 @@ client of reader-hub. Read this file first.
   `docs/superpowers/`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
-- Repository prose is English.
+- Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, 9 builds, unit tests) and `PR Formatting` run on every PR and must be
   green. PR titles are Conventional Commits (`ci: ...`, `feat: ...`), checked by `PR Formatting`. Upstream's
   `Compile Release`, `Compile Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links`
@@ -89,9 +89,11 @@ Scenarios (`dev/scenarios/`):
   `set -a` first: with `READER_HUB_URL` and `READER_HUB_TOKEN` set, `dev/sim.py` writes `/.reader-hub/config.json`
   and saves the simulator's Wi-Fi network in the run's SD (never in `dev/sd/`). `readerhub-token` wants a wrong
   `READER_HUB_TOKEN`; `readerhub-cancel` wants `READER_HUB_URL` pointing at `dev/slow_proxy.py <stack url>`, which
-  holds each file download 3 s so Back lands during one.
-- `readerhub-browse.txt`: the reader-hub screen's levels (top, group, collection), hold Confirm and touch long-press,
-  mark read, open a document and back to the list, a sync sending the update, then the same document from Home's
+  holds each file download 3 s so Back lands during one (it also checks the download progress is drawn).
+- `readerhub-browse.txt`: the reader-hub screen's header (Sync, Search) and bar (Library and Collection dropdowns, their
+  "All" entries), an ungrouped collection and a group's, hold Confirm and touch long-press, mark read, open a document
+  and back to the list, a search typed on the touch keyboard (open a result, Back to the results, Back out), a sync
+  sending the update, then the same document from Home's
   continue reading with Back going Home; with `SIM_LANGUAGE=FR`. It wants a group over the stack's `readeck` and
   `flux` libraries: `mise run e2e-readerhub` makes it (reader-hub's `dev/stack/stack.py hub group`), runs the
   scenario and puts the server back.
@@ -276,6 +278,30 @@ flasher at https://crosspointreader.com/#flash-tools.
 
 Screenshots and input on the device (touch, keys) need a debug command designed in a later milestone; for
 now use the simulator and the emulator for those.
+
+## Releases
+
+`.github/workflows/reader-xteink-release.yml` builds the `x4pro-gh_release` env and publishes a GitHub release with
+`reader-xteink-<version>-x4pro.bin` and `SHA256SUMS` (`sha256sum` format). reader-hub serves it to the device (spec:
+`docs/superpowers/specs/2026-12-01-ota-via-reader-hub-design.md`).
+
+- Versions are calendar `YYYY.M.N`: `2026.12.1` is the first release of December 2026, `N` counts from 1 within the
+  month. The upstream base goes in the notes (`Based on CrossPoint 2.1.0`, the `[crosspoint]` version of
+  `platformio.ini`).
+- Cutting one: `git tag xteink-2026.12.1 origin/main && git push origin xteink-2026.12.1`. The workflow takes the
+  version from the tag, checks it (`dev/release_check.py version`: `YYYY.M.N`, greater than the latest release),
+  writes it into `platformio.local.ini`, builds, checks the version is in the image, checks the image fits `app0`
+  and carries the `x4pro` board tag (`dev/release_check.py image`), creates a draft release with both files, then
+  publishes it. `mise run release-check` runs the checks' tests.
+  The tag's commit must be on `origin/main`. The build job has a read-only token; only the release job writes.
+- Immutability: immutable releases are on. Once published, a release's assets cannot change and its tag cannot
+  move. A failed run leaves at most a draft: delete it (`gh release delete xteink-<version> --yes`) before running
+  again, re-runs included (the release job cannot create a release that already exists); if the tag must move too,
+  delete it (`git push origin :xteink-<version>`) and tag again.
+- Superseding: a bad published release is never fixed in place. Tag the next version, `N+1`.
+- Dry run: `gh workflow run reader-xteink-release.yml -R Crocmagnon/reader-xteink -f version=<version>` builds
+  `main` into a **draft** only (no tag is created, nothing is published). Delete the draft afterwards, and always
+  before tagging the same version.
 
 ## Rollback
 

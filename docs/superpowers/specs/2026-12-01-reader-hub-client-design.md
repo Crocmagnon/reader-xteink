@@ -1,5 +1,7 @@
 # reader-xteink: reader-hub client, first slice
 
+> PR #18 replaced the first drill-down reader-hub screen with the Library-style screen described below.
+
 ## Intent
 
 The vision (`docs/superpowers/specs/2026-11-30-vision-and-dev-env-design.md`) in one line: on the
@@ -17,14 +19,15 @@ reconciliation", "Positions") and its wire format (`internal/adapters/httpapi/wi
 ## Goals
 
 - A **"reader-hub" screen**, reached from CrossPoint's home screen, next to the existing Library
-  *(Gabriel's decision: alongside, not instead)*: reader-hub's groups and collections in the
-  server's display order, then a collection's documents in the server's rank order; opening one
-  opens it in CrossPoint's reader.
+  *(Gabriel's decision: alongside, not instead)*, laid out like the Library and Plato: reader-hub's
+  groups and collections picked from dropdowns in the server's display order, a collection's
+  documents in the server's rank order; opening one opens it in CrossPoint's reader. A search finds
+  any document on the card.
 - **Documents offline**: files downloaded to the SD card by the sync, readable without network.
 - **Reading state both ways**: positions, "read" and "unread" sent to reader-hub; what the server
   reconciled applied on the device.
-- **Sync triggers** *(Gabriel's decision)*: a "Synchroniser" entry on the reader-hub screen, and an
-  automatic sync when the device goes to sleep, only if a known Wi-Fi network is in range and the
+- **Sync triggers** *(Gabriel's decision)*: a Sync button always on the reader-hub screen, with the
+  sync status always shown there, and an automatic sync when the device goes to sleep, only if a known Wi-Fi network is in range and the
   last successful sync is more than one hour old.
 - **Resuming** stays CrossPoint's: the home screen's "continue reading" opens the last book,
   reader-hub's or not, with no network.
@@ -94,27 +97,46 @@ reconciliation", "Positions") and its wire format (`internal/adapters/httpapi/wi
 
 ### The reader-hub screen
 
-- Top level: groups and ungrouped collections in the manifest's order (the `libraries` array order
-  is the display order). A group opens to its collections; a collection opens to its documents,
-  sorted by rank. A group behaves like a folder: back returns up. *(Designer's call, as on the
-  Kobo.)*
+Laid out like CrossPoint's Library and Plato's home *(Gabriel's decision, PR #18)*.
+
+- **Header**, as the Library's: back arrow, title, then a Sync icon and a Search icon.
+- **Bar** under it, two dropdowns:
+  - "Bibliothèque" ("Library"): "Tous" ("All", every document), then the groups and the ungrouped
+    collections in the manifest's order (the `libraries` array order is the display order). A group
+    opens on its first collection with documents on the card.
+  - "Collection": "Toutes" ("All", every document of the group), then the group's collections.
+    Shown only when a group is chosen.
+  Each entry shows how many documents are on the card. The menus open as upstream's
+  `OptionPopup`, centred on the screen.
+- **List**: the documents of the choice. A collection's are sorted by rank. "All" lists each
+  document once, where it first appears: collections in manifest order, each by rank.
 - A document line: title, then authors (books) or site (articles), and its state (unread, reading
   with a percentage, read). Only documents whose file is on the card are listed.
-- A header shows the **status line**: "Synchronisé à 7 h 42", "Synchronisation…", "Hors ligne, 3 en
-  attente", or one short error ("Serveur injoignable", "Jeton refusé"); and the "Synchroniser"
-  action. Long-press (or hold Confirm) on a document: "Marquer comme lu" / "Marquer comme non lu".
-- Built on upstream's list activities (`UiListActivity` / `UiTabListActivity`) and their touch and
-  button handling, in French and English through upstream's i18n.
+- **Bottom bar**, as Plato's: the **status line**, always visible on this screen: "Synchronisé à
+  7 h 42", "Synchronisation…", "Téléchargement 3/12", "Hors ligne, 3 en attente", or one short error
+  ("Serveur injoignable", "Jeton refusé"). During a sync the screen is redrawn for the first and last
+  download and at most every 5 s in between: a refresh holds the sync about 0.5 s.
+- **Buttons** walk one ring: Sync, Search, the dropdowns, then the documents. Sync has the focus on
+  entry. Long-press (or hold Confirm) on a document: "Ouvrir" / "Marquer comme lu" / "Marquer comme
+  non lu". Back goes to the home screen, or out of search results.
+- **Search**: upstream's keyboard, then every document on the card whose title, authors or site
+  contain the text, ignoring case and accents (the client keeps no series or labels). Results open
+  like a collection's documents.
+- **Back from a book** opened from the list returns to the list (or the search results) with that
+  document selected; the screen also keeps the last choice until a reboot.
+- Built on upstream's `UiListActivity`, header, dropdown and button components, with their touch
+  and button handling, in French and English through upstream's i18n.
 
 ### Sync
 
 As the Kobo's "Sync" section, with these X4 Pro specifics:
 
 - **Manual sync runs in the foreground** *(Gabriel's decision)*: on the reader-hub screen, which
-  shows "Synchronisation…" then the time. Leaving the screen cancels it cleanly: files already
+  shows "Synchronisation…" and the download count, then the time. Back or Home during it cancels it
+  and leaves the screen, cleanly: files already
   downloaded stay (renamed only once complete), updates sent in a request whose reply was not fully
   processed stay queued, the rest waits for the next sync. No background task while reading.
-- **Triggers**: the "Synchroniser" action; going to sleep, when a known network is in range and the
+- **Triggers**: the header's Sync icon; going to sleep, when a known network is in range and the
   last successful sync is older than one hour, run in upstream's sleep path (as `syncOnSleep`), after
   the reader has closed and recorded its position. Nothing while reading, nothing periodic.
 - **Wi-Fi**: turned on for the sync and off after it, downloads included, through upstream's Wi-Fi
@@ -163,7 +185,10 @@ until the next sync says it left its collections.
   upstream's test setup (`test/`), against JSON fixtures in reader-hub's wire format.
 - End to end on the simulator against a local reader-hub (`dev/stack`): sync, browse, open, read,
   mark read, sync again, check the server's state; a sync at sleep; offline behaviour (server down:
-  status line, reading unaffected).
+  status line, reading unaffected). `readerhub-browse` drives the screen with buttons and touch:
+  both dropdowns and their "All" entries, an ungrouped collection and a group's, long-press and mark
+  read, open and Back, a search typed on the keyboard (open a result, Back to the results), Sync from
+  the header. `readerhub-cancel` checks the download progress is drawn.
 - The emulator runs the same journey on the real binary, with heap readings before and after a
   sync.
 

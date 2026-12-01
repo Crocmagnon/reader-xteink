@@ -89,3 +89,7 @@ run = "python3 dev/e2e_readerhub.py sim"
 description = "reader-hub journey on the real binary in eink-qemu, Wi-Fi NAT to the local stack -> dev/out/emu/readerhub/"
 depends = ["build", "sim-build"]  # the simulator makes the card
 run = "python3 dev/e2e_readerhub.py emu"
+
+[tasks.release-check]
+description = "Unit tests of dev/release_check.py (the release workflow's version and image checks)"
+run = "python3 -m unittest dev/test_release_check.py"

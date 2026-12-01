@@ -1,0 +1,85 @@
+# reader-hub client: memory and TLS benchmarks
+
+Measurements taken on the eink-qemu emulator (0.9.3, X4 Pro machine) on 2026-12-01, with
+the real `x4pro` binary, against reader-hub's local stack. Not measured on the device yet (it has not arrived).
+
+How to read them:
+
+- Heap figures are **internal RAM** (the ESP32-S3's ~300 KB; PSRAM is 8 MB and never the limit here), in KB:
+  free / largest free block. "Low-water" is the minimum over the whole run (the emulator's figure; the
+  firmware's own `[MEM]` line reads about 7 KB higher).
+- Durations are guest time in the emulator: network waits follow the emulator's clock, Wi-Fi is simulated and
+  the server is local. Use them to compare builds, not as device timings. Heap figures and failure points are
+  the firmware's own.
+- HTTPS runs use the local TLS test path (`dev/tlstest.go`, `mise run build-tls`): a throwaway CA shaped as
+  Let's Encrypt's, behind Go's `crypto/tls` like production's Caddy (16 KB records).
+- SNTP never succeeds in eink-qemu: every HTTPS sync waits 5 s for it first; that wait is outside the handshake
+  times below.
+
+## Sync memory, before the PSRAM fix (main at 68e7e940)
+
+| case | before | handshake | parse low | after | low-water | sync |
+|---|---|---|---|---|---|---|
+| 7 docs, http | 162/111 | – | 101/57 | 141/63 | 87 | 4.1 s |
+| 7 docs, https (RSA chain) | 162/111 | 86/46 | 95/45 | 141/49 | 72 | 7.6 s |
+| 408 docs (286 KB manifest), http, first sync | 165/111 | – | 82/41 | 43/18 | **2** | failed: 347 files, then 61 × HTTP -1 |
+| 408 docs, https (RSA), first sync | 165/111 | 92/55 | 76/30 | – | **~3** | failed from the 308th file |
+| card already holding 408, http | 136/95 | – | 52/30 | 116/30 | **0** | 7.2 s |
+| card already holding 408, https (RSA) | 136/95 | 67/31 | 46/30 | 116/30 | **0** | 12.6 s |
+
+Cause: per-document data allocated from internal RAM during a sync (about 210 B per held document: the held-files
+map, the request body, the directory listing, small strings under `PsramFirst`'s former 32-byte threshold).
+
+## After the PSRAM fix (PR #21)
+
+`PsramFirst` (`src/readerhub/Storage.h`) now covers everything the client builds per document, threshold 0,
+never around a request. 408 documents, http:
+
+| run | before the fix | fix as first proposed (3 scopes, 32 B threshold) | PR #21 |
+|---|---|---|---|
+| first sync, 408 downloads: low-water / smallest largest block | 4.6 / 19.4 (63 failures) | 73.0 / 43.0 (0 failures) | **102.3 / 63.5** (0 failures) |
+| sync on a full card | 0.1 / 31.7 | 52.4 / 31.7 | **103.6 / 63.5** |
+| free before the sync, full card | 140.1 | 140.1 | 169.4 (as on an empty card) |
+
+With the first-proposed fix, a full HTTPS download of 408 documents took 152 s with a 59 KB low-water, and the
+next sync kept 29 KB.
+
+## TLS cost and certificate chain
+
+Firmware as shipped (wolfSSL without SHA-384, `WOLFSSL_LOW_MEMORY`, SP math "small"):
+
+- RSA chain (RSA-2048 leaf and intermediate, sha256WithRSAEncryption, root as ISRG X1): handshake **~0.18 s**,
+  about 15 KB lower low-water than http. One handshake per sync: the connection stays open for the downloads.
+- ECDSA chain as Let's Encrypt's current one (P-256 leaf, P-384 intermediates, every signature
+  ecdsa-with-SHA384): **fails** with `-232` (`HASH_TYPE_E`), since SHA-384 is not compiled in.
+
+Hence production's Caddy serves an RSA certificate for `reader-hub.srv-1-pub` (`key_type rsa2048`,
+nixos-config #81). ECDSA builds measured for comparison (3-level chain as production's: leaf ← YE1 ← Root YE ←
+X2), 7 documents, main at 522d3e53:
+
+| build | ECDSA handshake | heap after handshake | firmware size vs shipped | RSA chain |
+|---|---|---|---|---|
+| `-DWOLFSSL_SHA384 -DWOLFSSL_SHA512` | 4.34 s (2.97 s on a 2-level chain) | 75.2 / 56.2 | +14.9 KB | OK, 0.18 s |
+| + `WOLFSSL_SP_384`, SP "small" | 1.69 s | 83.0 / 56.2 | +24.8 KB | OK, 0.18 s |
+| + SP "fast" (`WOLFSSL_SP_SMALL`, `WOLFSSL_LOW_MEMORY`, `RSA_LOW_MEM` removed) | 0.35 s | 83.7 / 56.2 | +96.0 KB | OK, 0.18 s |
+
+Decision: stay with RSA. Even the fastest ECDSA build is twice as slow as RSA on the shipped firmware, and it
+needs a change to the wolfSSL configuration that also affects the other crypto (unmeasured). Notes for a later
+change: the "fast" variant cannot be reached by build flags alone (Arduino-wolfSSL's `user_settings.h` defines
+`WOLFSSL_LOW_MEMORY`, `settings.h` then defines `RSA_LOW_MEM`, which forces `WOLFSSL_SP_SMALL` in `sp_c32.c`);
+`WOLFSSL_SP_MATH_ALL` conflicts with the configured `USE_FAST_MATH`; the S3 has no ECC accelerator and
+wolfSSL's ESP32 hardware port is not compiled in.
+
+## Other observations
+
+- Opening a reader-hub book costs +15 ms (7 docs) to about +200 ms (408 docs) over the same EPUB outside
+  reader-hub, on 2.2 to 3.5 s; closing it costs 70 ms (7 docs) to 562 ms (408 docs), the whole state being
+  rewritten. `countVisibleText` takes 77 ms on a 53 KB chapter. A sleep sync with nothing to do takes 3.9 s.
+- Per-file time grows with the directory: 156 ms per file over the first 50 downloads, 538 ms over the last 50,
+  with about 400 files in `/.reader-hub`.
+- A panel refresh takes about 480 ms: redrawing on every downloaded file made a first sync four times slower
+  (20 files in 12 s against 90); PR #18 throttles progress redraws.
+- The Library-style reader-hub screen (PR #18), 408 documents held, no sync: opening it 130/95 (34 KB internal,
+  323 KB PSRAM); the "All" list 26 ms; a search over 408 documents 38 ms.
+- eink-qemu 0.9.3 corrupts its heap a few seconds after any Wi-Fi shutdown (its Wi-Fi model keeps writing beacons
+  into buffers the driver freed), with upstream's binary too: emulator scripts put syncs last.
