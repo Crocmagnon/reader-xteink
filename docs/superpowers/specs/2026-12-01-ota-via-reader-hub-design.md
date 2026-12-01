@@ -39,7 +39,7 @@ and the device side.
 ## Anti-goals
 
 - **Bricking the device.** A power cut, Wi-Fi drop, truncated download or wrong image must leave the
-  device booting the old firmware. A new firmware that does not reach Home must roll back by itself.
+  device booting the old firmware. A new firmware that does not paint its first screen must roll back by itself.
 - **Booting an image nobody verified**: one whose bytes differ from what the fork's CI built, or one
   for another board.
 - **Installing upstream CrossPoint over the fork by accident** (losing the reader-hub client). The
@@ -134,12 +134,17 @@ the wrong board's image.
 - **A fork-owned updater with upstream's interface (picked, my call).**
   `src/readerhub/FirmwareUpdater.{h,cpp}` exposes the methods `OtaUpdateActivity` calls on
   `OtaUpdater` (`checkForUpdate`, `isUpdateNewer`, `getLatestVersion`, `installUpdate`,
-  `getProcessedSize`, `getTotalSize`), plus `getSize`. It reuses upstream's free functions
-  (`board_tag::Scanner`, `firmware_flash::runningPartitionChipId`) and the reader-hub client's TLS
-  setup and config. Upstream files change by a few lines: the member's type and include in
-  `OtaUpdateActivity.h`, and in `OtaUpdateActivity.cpp` the size line and two error
-  texts. `OtaUpdater.cpp` stays untouched, so upstream's fixes there merge cleanly (and are ported
-  by hand when relevant: the install loop is about 60 duplicated lines).
+  `getProcessedSize`, `getTotalSize`) and the same error enum values (`OK`, `NO_UPDATE`,
+  `WRONG_DEVICE_ERROR`, …) plus its own. It reuses upstream's free functions (`board_tag::Scanner`,
+  `firmware_flash::runningPartitionChipId`) and the reader-hub client's TLS setup and config. The
+  activity compares results against `OtaUpdater::…` constants (`OtaUpdateActivity.cpp:32`, `:40`,
+  `:191`, `:195`), so `OtaUpdateActivity.h` swaps its include (`:5`) for ours and adds
+  `using OtaUpdater = readerhub::FirmwareUpdater;`, and `OtaUpdateActivity.cpp` drops its own include
+  of `network/OtaUpdater.h` (`:12`). Hunks in upstream files, in all: those 3 lines, the size line on
+  the offer screen, the failure texts for the check (`:40`) and the install (`:195`), about 15 lines
+  in `OtaUpdateActivity`; plus the mark-valid hooks (see "Rollback"). `OtaUpdater.cpp` stays
+  untouched, so upstream's fixes there merge cleanly (and are ported by hand when relevant: the
+  install loop is about 60 duplicated lines).
 - **Patching `OtaUpdater.cpp` in place**: no duplication, but hunks in both of its functions (URL,
   JSON parsing replaced, TLS setup, token, hash), in a file upstream changes often.
 - **A new activity on the reader-hub screen**: more of our code, a second update screen in the
@@ -153,7 +158,8 @@ the wrong board's image.
   first release of December 2026, `N` counting from 1 within the month. Upstream is at `2.1.0`; a
   year in the major segment stays above it for good, needs no bump at upstream merges, still parses
   as three integers in upstream's `isUpdateNewer`, and tells Gabriel how old the firmware is. The
-  upstream base goes in the release notes (`Based on CrossPoint 2.1.0, upstream/develop <sha>`).
+  upstream base goes in the release notes (`Based on CrossPoint 2.1.0`, the `[crosspoint]` version of
+  `platformio.ini`; no upstream commit, which would need the `upstream` remote in CI).
   Rejected: upstream's version plus a large major offset (`102.1.0`), which needs a rule at every
   upstream bump; a fourth segment (`2.1.0.3`), which the 3-segment comparison ignores.
 - **Immutable releases** are on for the repository: once published, a release's assets cannot be
@@ -172,8 +178,10 @@ the wrong board's image.
   check it matches `^\d{4}\.\d{1,2}\.\d+$` and is greater than the latest release's; build; fail if
   the image exceeds the `app0` size read from `partitions.csv`; check the board tag is in the image;
   copy to `reader-xteink-<version>-x4pro.bin`; write `SHA256SUMS` (`sha256sum` format); create a
-  **draft** release with both files (`gh release create <tag> --draft --verify-tag --title <version>
-  --notes … <bin> SHA256SUMS`); then publish it (`gh release edit <tag> --draft=false`). A failed run
+  **draft** release with both files (`gh release create <tag> --draft --title <version> --notes …
+  <bin> SHA256SUMS`, with `--verify-tag` on a tag push, where the tag exists, and `--target <sha>` on a
+  manual dry run, where it does not: a draft creates no tag); then, on a tag push only, publish it
+  (`gh release edit <tag> --draft=false`). A failed run
   leaves at most a draft, which is deleted by hand before running again; reader-hub never sees a
   draft (`releases/latest` ignores drafts), so it never sees a release without its assets.
 - **GitHub's release attestation**, which comes with immutable releases, could be checked by
@@ -212,21 +220,24 @@ the wrong board's image.
 ```json
 "firmware": {
   "repo": "Crocmagnon/reader-xteink",
-  "asset": "reader-xteink-{version}-{board}.bin",
-  "sums": "SHA256SUMS"
+  "cache_dir": "/var/cache/reader-hub/firmware"
 }
 ```
 
-`api_url` (default `https://api.github.com`) exists for tests only. No GitHub token: the repository
+The asset name (`reader-xteink-{version}-{board}.bin`), the sums file (`SHA256SUMS`) and the tag
+prefix (`xteink-`) are constants in the code, not settings: one repository, one naming. `api_url`
+(default `https://api.github.com`) exists for tests only. No GitHub token: the repository
 is public and the call rate is tiny. The cache lives in its own directory, `cache_dir` in the
 config, which the nix module points at a systemd `CacheDirectory` (`/var/cache/reader-hub/firmware`),
 outside the restic backup since everything in it can be downloaded again *(my call)*. Without
 `cache_dir` it defaults to `<state_dir>/firmware/` (local stack, tests). Releases are immutable, so a
 cached file, named by its SHA-256, is never revalidated against GitHub; only the question "which
-release is the latest" is.
+release is the latest" is. Nothing prunes the cache *(my call)*: a release is about 5.5 MB, a few a
+month, and the `CacheDirectory` can be wiped at any time (the next check downloads again).
 
-**Endpoints**, behind the existing `auth` (device token), for devices of client type `crosspoint`
-only (a Kobo token gets 404):
+**Endpoints**, behind the existing `auth` (device token). Any device token may use them *(my call:
+gating on the client type would change the `Devices.DeviceUser` port and its callers for no gain; a
+Kobo has nothing that asks)*:
 
 - `GET /api/v1/firmware/latest?board=x4pro` → `200` with
   `{"version": "2026.12.1", "board": "x4pro", "size": 5419296, "sha256": "<hex>"}`, the newest
@@ -237,27 +248,31 @@ only (a Kobo token gets 404):
   with `http.ServeContent` (Range, `Content-Length`). `404` if not cached. Content-addressed, like
   `/api/v1/files/{version}`.
 
-The device sends its version in its `User-Agent` already (`CrossPoint-ESP32-<version>`); the
-server logs it with the device on each check and download, so Gabriel can see which device runs what.
+The reader-hub client sends `FreeInk-ESP32` as its `User-Agent` today (`SecureHttpClient`'s
+default): the request setup it shares with the updater sets `CrossPoint-ESP32-<version>`, as
+`HttpDownloader` does, for the sync too. The server logs it with the device on each check and
+download, so Gabriel can see which device runs what.
 
 **Domain and adapters**:
 
-- `internal/domain/firmware`: types `Board` (validated name), `Version`, `Offer` (version, board,
+- `internal/domain/firmware`: types `Board` (validated name), `Version` (parsed from the tag:
+  `xteink-` then `YYYY.M.N`; a tag that does not parse is no release), `Offer` (version, board,
   size, sha256); the service `Latest(ctx, board) (Offer, error)` and `Open(ctx, sha256)
-  (io.ReadSeekCloser, error)`. `Latest` holds the release seen last and when, re-asks the
-  `Releases` port after 10 minutes, and on a new asset streams it into the `Blobs` port and compares
-  the hash with the sums before offering it; a mismatch is an error, logged, and the asset is
-  dropped. Errors `ErrNoFirmware`, `ErrUpstream`.
+  (io.ReadSeekCloser, error)`. `Latest` holds the release seen last and when, and re-asks the
+  `Releases` port after 10 minutes. For a release it has not offered yet, it reads `SHA256SUMS`
+  (`<hex>  <name>` or `<hex> *<name>` lines), and takes the asset's hash from there; if `Blobs`
+  already holds that hash (after a restart), it offers it without downloading; otherwise it streams
+  the asset into `Blobs`, under `context.WithoutCancel` so a device that gives up does not cut the
+  server's download, and compares the hash before offering it; a mismatch is an error, logged, and
+  the blob is removed. Errors `ErrNoFirmware`, `ErrUpstream`.
 - Ports, declared in the domain: `Releases` (`Latest(ctx) (Release, error)` with tag and assets
   by name; `Download(ctx, asset) (io.ReadCloser, error)`) and `Blobs` (`Put(io.Reader) (sha256,
-  size, error)`, `Open(sha256)`).
+  size, error)`, `Open(sha256)`, `Remove(sha256)`).
 - Adapters: `internal/adapters/github` (new: the releases API and asset download, `Accept:
   application/octet-stream`, redirects followed, bounded size); `Blobs` is the existing
   content-addressed `internal/adapters/files.Store` on another directory, reused as is; `httpapi`
   gets the two handlers; `config` the optional block. `cmd/reader-hub serve` wires them. `poll` is
   untouched.
-- The device's client type: `auth` passes user and device; the handler needs the client type. The
-  builder extends `Devices.DeviceUser` or adds a lookup, whichever is smaller.
 
 ### 3. The device
 
@@ -267,10 +282,11 @@ server logs it with the device on each check and download, so Gabriel can see wh
 keeps to documents)*. What the user sees:
 
 1. Upstream's Wi-Fi selection (saved networks join as usual), then "Recherche de mise à jour…".
-2. No reader-hub config: "reader-hub n'est pas configuré" (the same hint as the reader-hub screen).
-   Up to date: upstream's "Pas de mise à jour". Unreachable or token refused: upstream's failure
-   screen with the reader-hub screen's short texts ("Serveur injoignable", "Jeton refusé").
-3. An update: current version, new version and size in MB, then Cancel / Update. **No battery
+2. No reader-hub config: upstream's failure screen with the reader-hub screen's hint
+   (`STR_RH_NOT_CONFIGURED`). Up to date: upstream's "Pas de mise à jour". Unreachable or token
+   refused: the failure screen with the reader-hub screen's texts (`STR_RH_UNREACHABLE`,
+   `STR_RH_TOKEN_REFUSED`). Existing strings only, plus one new: "Fichier corrompu" (install).
+3. An update: current version, new version and size in MB (`STR_SIZE`), then Cancel / Update. **No battery
    threshold** *(my call)*: an interrupted download is harmless (below), the old firmware stays.
 4. Progress: upstream's bar and bytes. Back is ignored during the download (upstream's behaviour);
    upstream's `preventAutoSleep` keeps the device awake.
@@ -280,15 +296,21 @@ keeps to documents)*. What the user sees:
 reader-hub client's `SecureHttpClient` setup (`setCACert(ROOT_CERTS)`, the SNTP wait it already does
 before TLS, its timeouts), config from `/.reader-hub/config.json`. A small JSON answer, parsed with
 the reader-hub client's JSON helpers. Newer means upstream's 3-segment rule; equal or older is "Pas
-de mise à jour".
+de mise à jour". Our comparison initialises its numbers (upstream's `sscanf` leaves them undefined on
+a string that does not parse): a current version that does not parse (the simulator's) counts as
+`0.0.0`, an offered one that does not parse is never newer.
 
-**The install**, as upstream's `installUpdate` with three differences:
+**The install**, as upstream's `installUpdate` with these differences:
 
+- `esp_ota_begin(next, offer.size)`: the size is known, so the slot is erased once, up front;
 - source `GET /api/v1/firmware/<sha256>` with the token, verified TLS, through `fetchResumable` so
-  a cut connection resumes with a Range request;
+  a cut connection resumes with a Range request. Its sink's `rewind` returns false: a server that
+  ignores Range stops the transfer rather than restarting a half-written slot;
 - a streaming SHA-256 (mbedTLS's `mbedtls_sha256_*`, in ESP-IDF; or wolfSSL's) over every byte
-  given to `esp_ota_write`; after `esp_ota_end`, a mismatch or a size different from the offer's
-  means `esp_ota_abort` semantics (the slot is never set to boot) and "Fichier corrompu";
+  given to `esp_ota_write`;
+- after the transfer: stopped, aborted, incomplete or a non-2xx status → `esp_ota_abort`. Then the
+  size and the hash against the offer's, **before** `esp_ota_end`: a mismatch → `esp_ota_abort` and
+  "Fichier corrompu";
 - upstream's checks kept: chip ID from the header, board tag scan, `esp_ota_end`'s own image check.
 
 Only then `esp_ota_set_boot_partition`. Until that call the old slot stays the boot target: a power
@@ -300,24 +322,35 @@ sync runs only on the reader-hub screen and stops when it is left, and the sleep
 going to sleep, which the update screen prevents. Nothing of the manifest is in memory. The download
 streams in TLS records straight to flash (no SD file, no growing buffer). Before the download, the
 updater checks `HttpDownloader::MIN_TLS_FREE_HEAP` and `MIN_TLS_MAX_ALLOC`, and fails cleanly
-("Mémoire insuffisante, redémarrer et réessayer") below them. It logs the heap before, at its lowest
+("Mémoire insuffisante", `STR_DICT_LOW_MEMORY`) below them. Whether a restart frees enough to
+retry is measured on the emulator before any such advice goes on screen. It logs the heap before, at its lowest
 during, and after, as the sync does (`[RHUB]` style), for the emulator and device measurements.
 Upstream's exit path (silent restart when leaving with Wi-Fi on) is kept, so a cancelled check
 leaves no fragmentation behind.
 
-**Rollback (mark valid after boot).** A fork file defines `verifyRollbackLater()` returning true, so
-the core no longer marks the app valid at start-up. One hook (one line in an upstream file, where
-Home is first displayed) calls `esp_ota_mark_app_valid_cancel_rollback()`. A new image that
-crashes, watchdogs or resets before Home stays `PENDING_VERIFY`; at the next boot the bootloader
-marks it invalid and boots the previous slot. On a normal boot (not after an OTA) the call is a
-no-op. *(My call: "reached Home" is the validity test. Stricter, e.g. "a reader-hub sync succeeded",
-would roll back a good firmware on a day without Wi-Fi.)* This only works if the bootloader on the
+**Rollback (mark valid after boot).** A fork file defines `extern "C" bool verifyRollbackLater()`
+returning true: the core declares it weak with C linkage (`esp32-hal-misc.c:285`), so a C++
+definition without `extern "C"` would be a different, mangled symbol and change nothing; `nm` on the
+ELF must show one unmangled `T verifyRollbackLater`, from our object. The core then no longer marks
+the app valid at start-up. The firmware calls `esp_ota_mark_app_valid_cancel_rollback()` **on every
+boot route, once the first screen has been painted**: setup can route to Home, straight to the
+reader (`main.cpp:951-963`, a wake with `openEpubPath` and `lastSleepFromReader`), the crash report,
+the SD recovery picker, or a silent-reboot target, so "where Home is entered" would miss most boots.
+Every wake from deep sleep is a reset through the bootloader: an image still `PENDING_VERIFY` when
+it first sleeps would be rolled back at the next wake although it works. So the call sits in
+`loop()`, one-shot, at the first iteration after the render task finished its first frame (a flag
+set there; `ActivityManager` has no such signal today), and also on the way into deep sleep if it has
+not happened yet. A new image that crashes, watchdogs or resets before its first screen stays
+`PENDING_VERIFY`; at the next boot the bootloader marks it invalid and boots the previous slot. On a
+boot that is not the first after an OTA the call is a no-op. *(My call: "painted its first screen"
+is the validity test. Stricter, e.g. "a reader-hub sync succeeded", would roll back a good firmware
+on a day without Wi-Fi.)* This only works if the bootloader on the
 device has rollback support: the one PlatformIO flashes (`mise run flash` writes bootloader,
 partition table and app) does; the X4 Pro's factory bootloader is unknown. The first USB flash on the
 device installs ours; the builder adds a boot log line with the running slot and its OTA state, so the
 device shows whether rollback is active.
 
-**Recovery, when OTA itself is broken** (a firmware that reaches Home but whose update path fails):
+**Recovery, when OTA itself is broken** (a firmware that boots but whose update path fails):
 upstream's SD update (Settings, or holding Down while pressing Power for recovery mode, `main.cpp`)
 flashes a `.bin` from the card, and USB flashing with the backup stays available. The release
 assets are the files for both. Documented in `docs/reader-xteink/AGENTS.md`.
@@ -327,24 +360,34 @@ assets are the files for both. Documented in `docs/reader-xteink/AGENTS.md`.
 - **reader-hub**: unit tests of the `firmware` service with fake ports (new release, cached, hash
   mismatch, no asset for the board, GitHub down with and without cache, the 10-minute reuse); the
   `github` adapter against an `httptest` server shaped like the releases API; handler tests (auth,
-  Kobo token 404, Range). An e2e test in `cmd/reader-hub` with a fake GitHub.
-- **A fake release for the device**: a small fake GitHub in reader-hub's `dev/stack` (Python
-  stdlib, like its other fakes) serving `releases/latest`, the asset and `SHA256SUMS` from a
-  directory given by the caller; the stack's reader-hub pointed at it with `firmware.api_url`. In
-  reader-hub because the stack writes reader-hub's config. The asset is a second `x4pro`
-  build with a higher version (`platformio.local.ini` override, e.g. `2099.1.1`), into its own build
-  directory.
+  not configured, Range); a restart that finds the blob cached and does not download again. An e2e test in `cmd/reader-hub` with a fake GitHub.
+- **A fake release for the device**: a fake GitHub in reader-hub's `dev/stack`, as a static tree
+  served by `python3 -m http.server` like the stack's articles (`up.sh:54`):
+  `repos/<repo>/releases/latest` (a JSON file the stack writes from the caller's release directory,
+  with `browser_download_url`s on the same server) and the assets. The stack's reader-hub points at it
+  with `firmware.api_url`. In reader-hub because the stack writes reader-hub's config.
+- **Emulator images are release builds.** The dev env `x4pro` gets its version from
+  `scripts/git_branch.py`, which reads `platformio.ini` itself (`2.1.0-dev-<branch>-<sha>`) and
+  ignores `platformio.local.ini`. So both emulator images, the starting one and the offered one (e.g.
+  `2099.1.1`), are built from `x4pro-gh_release` with the version in `platformio.local.ini` and the
+  test CA through `PLATFORMIO_BUILD_FLAGS` and `PLATFORMIO_BUILD_DIR`, as `mise run build-tls` does.
+  That env logs at info level: the lines the steps wait for must be `INF` or above.
 - **Emulator, the main check**: a steps file runs Settings, Check for updates, the confirmation, the
-  download over HTTPS (PR #19's test CA and `dev/tlstest.go proxy` in front of the stack), the restart,
+  download over HTTPS (the test CA and `dev/tlstest.go proxy` of PR #19, merged, in front of the
+  stack), the restart,
   and checks the new version on the boot screen and in the log, with heap readings. Then the failure
   cases: a corrupted asset (the device refuses, still boots the old version); a download cut by the
   slow proxy closing the connection (resume, or failure and old version); a build that aborts before
-  Home (`-D` flag in our rollback file, test builds only), which must come back on the old version
+  its first screen (`-D` flag in our rollback file, test builds only), which must come back on the old version
   after the reset. Whether eink-qemu's flash model keeps `otadata` and the second slot across its
   restart, and runs a rollback-capable bootloader, is the builder's first thing to check; if not,
   rollback is a device-only test.
-- **Simulator**: the screens only (no reader-hub config, up to date, offer, failure
-  texts), if it stubs `esp_ota_*`; otherwise those screens are checked on the emulator too.
+- **Simulator**: the check screens only (no reader-hub config, up to date, offer, failure texts).
+  Its `esp_ota_ops.h` stub has only `esp_ota_get_next_update_partition` and
+  `esp_ota_mark_app_valid_cancel_rollback`, and `simulator_x4pro` leaves out
+  `network/FirmwareFlasher.cpp`, `OtaBootSwitch.cpp` and `OtaUpdater.cpp` (`platformio.ini:844-850`):
+  our install and boot-slot code sits under `#ifndef SIMULATOR` (install returns an error there), and
+  every device task keeps `mise run sim-build` green.
 - **On the device, once it is here** (with a full flash backup, as for any flash): one OTA to a test
   release and back by SD, the heap during a real TLS download, then the rollback test: a deliberately
   broken build installed over the air must come back on the previous firmware *(my call: a step of
@@ -354,7 +397,7 @@ assets are the files for both. Documented in `docs/reader-xteink/AGENTS.md`.
 
 reader-kobo has no self-update: its design lists "client self-update" as a non-goal, and Plato forks
 update by copying a release zip into `.adds/plato` over USB (thataboy's README); it has no CI either.
-Nothing to reuse. The endpoint is keyed by board and client type, so a Kobo bundle could be served the
+Nothing to reuse. The endpoint is keyed by board, so a Kobo bundle could be served the
 same way later (board `kobo`, an asset pattern per board), without a protocol change; KoboRoot.tgz
 installation on the Kobo side would be its own design.
 
@@ -369,10 +412,9 @@ installation on the Kobo side would be its own design.
 
 - Class and file names, the JSON parsing of the offer, the exact hunks in `OtaUpdateActivity`, the
   French and English strings through upstream's i18n.
-- Where exactly "Home first displayed" is hooked for mark-valid.
+- Where the render task sets its "first frame done" flag.
 - Whether the release workflow builds with upstream's uv steps (default) or with the dev
   environment's Nix shell, and its caching.
-- How old cached images are pruned (keeping the latest two is enough).
 - Whether to read GitHub's asset `digest` field as well as `SHA256SUMS` (redundant; `SHA256SUMS` is
   computed by our build before upload, so it is the one that counts).
 
@@ -391,3 +433,5 @@ by the coordinator or the designer.
    `firmware` block at deploy time *(my call)*.
 7. The rollback test with a broken build is a step of the device test, once the device is here, with
    a USB backup at hand; not a blocker *(my call)*.
+8. Any device token may query the firmware endpoints, no gating on the client type *(my call, after
+   review)*.
