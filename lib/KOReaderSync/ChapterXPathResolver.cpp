@@ -695,3 +695,15 @@ std::string ChapterXPathResolver::findXPathForProgress(const std::shared_ptr<Epu
   LOG_DBG("KOX", "Could not resolve progress %.3f in spine %d", intraSpineProgress, spineIndex);
   return "";
 }
+
+// reader-hub
+std::optional<uint32_t> ChapterXPathResolver::countVisibleText(const std::shared_ptr<Epub>& epub,
+                                                               const int spineIndex) {
+  if (!epub || spineIndex < 0 || spineIndex >= epub->getSpineItemsCount()) return std::nullopt;
+  const auto href = epub->getSpineItem(spineIndex).href;
+  ParagraphTextCounter counter;
+  if (href.empty() || !counter.ok() || !epub->readItemContentsToStream(href, counter, 1024) || !counter.finish()) {
+    return std::nullopt;
+  }
+  return static_cast<uint32_t>(counter.totalVisibleChars());
+}

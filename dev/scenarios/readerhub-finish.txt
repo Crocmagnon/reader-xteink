@@ -1,0 +1,25 @@
+# End of a document: sync, open the first Readeck article, page to its end, Home: closing it queues
+# set_position (end of its last spine item) and mark_read. Environment as readerhub-sync.txt.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: Synced at \d+
+500:DOWN
+800:ENTER
+0:WAIT:SCREEN: .*Readeck \|.*(Unread|Reading)
+500:ENTER
+0:WAIT:Entering activity: EpubReader
+1500:RIGHT
+2000:RIGHT
+2500:RIGHT
+3000:RIGHT
+0:WAIT:SCREEN: End of book
+800:SHOT
+1100:HOME
+0:WAIT:closed: spine \d+ fraction 1\.0000, read, 2 queued, state saved
+0:WAIT:Entering activity: Home
+800:SHOT
+1100:QUIT

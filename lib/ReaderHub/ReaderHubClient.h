@@ -65,6 +65,9 @@ class ReaderHubClient {
   // That position was applied, or the reader declined the jump: it becomes the write base.
   void positionApplied(const std::string& doc);
 
+  // Manifest documents whose file is missing from `held` or held in another version, except `skip`.
+  size_t pendingDownloads(const std::string& skip = "") const;
+
   // unread | reading | read, queued updates included.
   std::string status(const std::string& doc) const;
 

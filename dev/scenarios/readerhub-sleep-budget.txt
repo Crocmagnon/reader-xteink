@@ -1,0 +1,9 @@
+# Sleep sync budget: a fresh SD (never synced: due) against dev/slow_proxy.py <stack url> 70, which
+# holds each file download 70 s; CROSSPOINT_SIM_WAIT_TIMEOUT_MS=90000. The sync stops at the 60 s
+# ceiling and records that files were left, so the next sleeps do not retry them before the hour.
+0:WAIT:Entering activity: Home
+800:SLEEP
+0:WAIT:sleep sync: last sync
+0:WAIT:sleep sync ended after \d+ ms
+0:WAIT:sleep sync left \d+ to download
+1000:QUIT

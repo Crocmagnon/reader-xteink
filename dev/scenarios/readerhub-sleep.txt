@@ -1,0 +1,13 @@
+# Sleep sync: with SIM_SD_SEED an SD whose reader-hub book is Home's continue reading. Opens it,
+# turns a page, sleeps: the reader queues its position on closing, then the sleep sync runs if due
+# (stale last sync: dev/readerhub_age.py <sd> 7200) or not (fresh, nothing to download).
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:RIGHT
+1500:SLEEP
+0:WAIT:closed: spine \d+ fraction [0-9.]+, \d+ queued, state saved
+0:WAIT:sleep sync( not due|: last sync)
+0:WAIT:(sync outcome|not due)
+2000:QUIT

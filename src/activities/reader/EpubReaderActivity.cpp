@@ -60,6 +60,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/ReaderHooks.h"  // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
@@ -249,6 +250,8 @@ EpubReaderActivity::~EpubReaderActivity() {
 
   if (footnoteDepth > 0 && epub) saveLinkStack();
 
+  // reader-hub: queue a reader-hub document's position (and mark_read at its end).
+  readerhub::readerClosing(epub, section.get(), getCurrentPosition(), isAtEndOfBook());
   section.reset();
   CLIPPINGS.unload();
 #if CROSSPOINT_VECTOR_FONTS
@@ -338,6 +341,14 @@ bool EpubReaderActivity::loadBook() {
       cachedVisibleTextOffset.reset();
       LOG_DBG("ERS", "Opened for first time, navigating to text reference at index %d", textSpineIndex);
     }
+  }
+
+  // reader-hub: a position written on another device, applied at this opening.
+  if (const auto jump = readerhub::takeJump(epub)) {
+    clearDeferredReposition();
+    currentSpineIndex = jump->spine;
+    nextPageNumber = 0;
+    pendingOffsetJump = jump->offset;
   }
 
   loadLinkStack();
@@ -844,7 +855,8 @@ void EpubReaderActivity::loop() {
   }
 
   if (atEndOfBook) {
-    pendingReadFolderMove = SETTINGS.moveFinishedToReadFolder && !isInReadFolder(epub->getPath());
+    pendingReadFolderMove = SETTINGS.moveFinishedToReadFolder && !isInReadFolder(epub->getPath()) &&
+                            !readerhub::isHubBook(epub->getPath());  // reader-hub: its files stay in place
   } else {
     pendingReadFolderMove = false;
   }

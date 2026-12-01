@@ -13,6 +13,7 @@
 #include "activities/Activity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/ReaderHooks.h"  // reader-hub
 #include "util/ButtonNavigator.h"
 #include "util/NextBookFinder.h"
 
@@ -35,7 +36,8 @@ void EndOfBookOptions::loadOnce(const std::string& currentBookPath) {
     return;
   }
   folder = FsHelpers::extractFolderPath(currentBookPath);
-  names = NextBookFinder::findNextBooks(currentBookPath, MAX_SUGGESTIONS);
+  // reader-hub: no suggestions next to its files (named by document id).
+  if (!readerhub::isHubBook(currentBookPath)) names = NextBookFinder::findNextBooks(currentBookPath, MAX_SUGGESTIONS);
   selector.store(0, std::memory_order_relaxed);
   if (!names.empty()) {
     // One-time app setup on the render task, before the first render/route.

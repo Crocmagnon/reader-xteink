@@ -103,6 +103,13 @@ std::string ReaderHubClient::status(const std::string& doc) const {
   return s;
 }
 
+size_t ReaderHubClient::pendingDownloads(const std::string& skip) const {
+  return std::count_if(manifest.documents.begin(), manifest.documents.end(), [&](const Document& d) {
+    const auto h = held.find(d.id);
+    return d.id != skip && (h == held.end() || h->second != d.file);
+  });
+}
+
 std::optional<Position> ReaderHubClient::positionToApply(const std::string& doc) const {
   const auto it = toApply.find(doc);
   if (it == toApply.end()) return std::nullopt;

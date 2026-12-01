@@ -38,8 +38,11 @@ using Progress = std::function<void(size_t done, size_t total)>;
 // reply is adopted, `status` records the time and outcome "ok" and the state is saved; a failure
 // saves nothing.
 // protectedDocs: open documents, never deleted, re-versioned or repositioned.
+// deadline: a millis() time (0: none) that also caps the waits stop cannot interrupt (clock sync,
+// HTTP connect and read timeouts), so it is a ceiling for the whole sync, Wi-Fi join included.
 SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress = {});
+                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress = {},
+                 unsigned long deadline = 0);
 
 // A UUID v4 from the hardware RNG, for ReaderHubClient's update IDs.
 std::string newId(void* ctx);

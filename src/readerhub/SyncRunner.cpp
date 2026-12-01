@@ -172,8 +172,16 @@ bool download(freeink::SecureHttpClient& http, const HubConfig& config, const st
   return true;
 }
 
+// Up to `ms`, but no later than the deadline (0: none); at least 1 ms.
+uint32_t capped(const uint32_t ms, const unsigned long deadline) {
+  if (deadline == 0) return ms;
+  const long left = long(deadline - millis());
+  return left <= 1 ? 1 : std::min<uint32_t>(ms, uint32_t(left));
+}
+
 SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                     const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress) {
+                     const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress,
+                     const unsigned long deadline) {
   removeLeftovers();
   client.held = reconcileHeldFiles(client.manifest);
   auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
@@ -183,7 +191,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     return SyncOutcome::Error;
   }
   http->setCACert(ROOT_CERTS);  // used for https only
-  http->setTimeout(HTTP_TIMEOUT_MS);
+  http->setTimeout(capped(HTTP_TIMEOUT_MS, deadline));
 
   // Marks the queue sent: from here a failure leaves the updates queued, resent next time.
   std::vector<std::string> sentIds;
@@ -235,6 +243,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     const auto d = std::find_if(docs.begin(), docs.end(), [&](const Document& x) { return x.id == doc; });
     if (d == docs.end()) continue;
     LOG_INF(TAG, "downloading %s (%lld bytes)", doc.c_str(), (long long)d->fileSize);
+    http->setTimeout(capped(HTTP_TIMEOUT_MS, deadline));
     if (!download(*http, config, doc, version, d->fileSize, stop)) {
       if (stop()) return SyncOutcome::Stopped;
       failed = true;
@@ -250,10 +259,13 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
 }  // namespace
 
 SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress) {
+                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress,
+                 const unsigned long deadline) {
   // Once stopped, stays stopped (the check may consume an input edge).
   bool stopped = false;
-  const StopCheck stopNow = [&] { return stopped || (stopped = stop()); };
+  const StopCheck stopNow = [&] {
+    return stopped || (stopped = stop() || (deadline != 0 && long(millis() - deadline) >= 0));
+  };
   logHeap("before");
   const bool wifiWasUp = WiFi.status() == WL_CONNECTED;
   SyncOutcome outcome;
@@ -264,8 +276,10 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
     // wolfSSL checks certificate dates: after a power loss the clock may restart at the NVS floor, before the
     // server certificate's notBefore. Nothing tells whether the RTC was adopted at boot, so always wait (bounded)
     // for SNTP before the first TLS request; a failure is not fatal, the clock may already be right.
-    if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(5000)) LOG_INF(TAG, "clock not synced");
-    outcome = exchange(config, client, status, protectedDocs, stopNow, progress);
+    if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(capped(5000, deadline))) {
+      LOG_INF(TAG, "clock not synced");
+    }
+    outcome = exchange(config, client, status, protectedDocs, stopNow, progress, deadline);
   }
   if (!wifiWasUp) {
     WiFi.disconnect(true);

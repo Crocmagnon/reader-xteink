@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>  // reader-hub
 #include <string>
 
 class ChapterXPathResolver {
@@ -45,4 +46,8 @@ class ChapterXPathResolver {
    * An empty string means parsing failed or the location could not be resolved.
    */
   static std::string findXPathForProgress(const std::shared_ptr<Epub>& epub, int spineIndex, float intraSpineProgress);
+
+  // reader-hub: the spine item's visible codepoints, counted as above (trailing whitespace excluded);
+  // nullopt when it cannot be read.
+  static std::optional<uint32_t> countVisibleText(const std::shared_ptr<Epub>& epub, int spineIndex);
 };
