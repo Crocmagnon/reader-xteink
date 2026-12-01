@@ -62,8 +62,7 @@ class ManifestReader {
   // xtensa, strings and allocator headers included: about 0.9 KB per document between syncs
   // (Document ~0.36 KB, DocState ~0.36 KB, held ~0.2 KB), about 1.5 KB while a reply is adopted
   // (the new manifest and states beside the old manifest): 0.9 MB / 1.5 MB at this cap. PSRAM
-  // placement (heap_caps_malloc_extmem_enable around the sync) and the internal-heap measurement
-  // belong to the storage and the sync runner (Tasks 3, 4).
+  // placement: PsramFirst (src/readerhub/Storage.h).
   static constexpr size_t MAX_DOCUMENTS = 1000;
 
   Manifest manifest;

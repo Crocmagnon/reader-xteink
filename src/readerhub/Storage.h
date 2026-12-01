@@ -15,8 +15,10 @@ constexpr char DIR[] = "/.reader-hub";
 
 // While reader-hub's own data is built (client state, file lists, request, reply, held files),
 // every allocation goes to PSRAM first, even the small ones (short strings, rank vectors), so a
-// large card leaves internal RAM to Wi-Fi and TLS. Never around a request: lwIP and wolfSSL
-// allocate with plain malloc (CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP is off). Nests; main task only.
+// large card leaves internal RAM to Wi-Fi and TLS. Global: while open, other tasks' plain mallocs
+// (lwIP, the Wi-Fi driver, the render task) go to PSRAM too; IDF supports that (it is what
+// CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP does), only slower: keep windows short and off the
+// transfers. Nests; main task only.
 #if defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR) && !defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
 #error "PsramFirst restores CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (sdkconfig)"
 #endif
