@@ -1,4 +1,6 @@
 #pragma once
+#include <esp_heap_caps.h>
+
 #include <map>
 #include <optional>
 #include <string>
@@ -10,6 +12,27 @@
 namespace readerhub {
 
 constexpr char DIR[] = "/.reader-hub";
+
+// While reader-hub's own data is built (client state, file lists, request, reply, held files),
+// every allocation goes to PSRAM first, even the small ones (short strings, rank vectors), so a
+// large card leaves internal RAM to Wi-Fi and TLS. Never around a request: lwIP and wolfSSL
+// allocate with plain malloc (CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP is off). Nests; main task only.
+#if defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR) && !defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
+#error "PsramFirst restores CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (sdkconfig)"
+#endif
+struct PsramFirst {
+#if defined(BOARD_HAS_PSRAM) && defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
+  PsramFirst() {
+    if (depth++ == 0) heap_caps_malloc_extmem_enable(0);
+  }
+  ~PsramFirst() {
+    if (--depth == 0) heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+  }
+
+ private:
+  static inline int depth = 0;
+#endif
+};
 
 // /.reader-hub/config.json; nullopt when missing or invalid.
 std::optional<HubConfig> loadConfig();

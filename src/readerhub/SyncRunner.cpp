@@ -208,7 +208,11 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
 
   // Marks the queue sent: from here a failure leaves the updates queued, resent next time.
   std::vector<std::string> sentIds;
-  const std::string body = client.buildRequest(sentIds);
+  std::string body;
+  {
+    [[maybe_unused]] PsramFirst psram;
+    body = client.buildRequest(sentIds);
+  }
   HeapLow low;
   request(*http, config, "/api/v1/sync");
   http->addHeader("Content-Type", "application/json");
@@ -270,6 +274,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     }
     const auto held = client.held.find(doc);
     if (held != client.held.end() && held->second != version) removeBookFile(filePath(doc, held->second));
+    [[maybe_unused]] PsramFirst psram;
     client.held[doc] = version;
   }
   return failed ? SyncOutcome::Error : SyncOutcome::Ok;
