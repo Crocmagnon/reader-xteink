@@ -88,12 +88,11 @@ Scenarios (`dev/scenarios/`):
   holds each file download 3 s so Back lands during one.
 - `readerhub-browse.txt`: the reader-hub screen's levels (top, group, collection), hold Confirm and touch long-press,
   mark read, open a document and back to the list, a sync sending the update, then the same document from Home's
-  continue reading with Back going Home; with `SIM_LANGUAGE=FR`. It wants a group
-  over the stack's `readeck` and `flux` libraries, made with a direct edit of the stack's database (no group in
-  `up.sh`): `sqlite3 dev/stack/run/hub-state/reader-hub.db "INSERT INTO library_groups VALUES
-  ('dev','articles',0,'Articles','','{}'); UPDATE libraries SET group_id='articles' WHERE id IN ('readeck','flux');"`
-  from reader-hub's repository, and two documents not read in `readeck` (each run marks one read: add bookmarks with
-  `dev/stack/stack.py readeck add "$ARTICLES_URL/orchard.html?copy=N"`).
+  continue reading with Back going Home; with `SIM_LANGUAGE=FR`. It wants a group over the stack's `readeck` and
+  `flux` libraries: `mise run e2e-readerhub` makes it (reader-hub's `dev/stack/stack.py hub group`), runs the
+  scenario and puts the server back.
+- `readerhub-e2e.txt`, `readerhub-e2e-read.txt`, `readerhub-offline.txt`: the end-to-end journey, run by
+  `mise run e2e-readerhub` (see "reader-hub client" below).
 - Positions and sleep (reader and sleep hooks), environment as `readerhub-sync`, without the group above:
   `readerhub-position.txt` (read into the second chapter of "Three Stories", Back queues `set_position`, Sync sends
   it); `readerhub-position-in.txt` (`SIM_SD_SEED` = the SD of `readerhub-position`, after another device moved the
@@ -164,7 +163,53 @@ Steps file: one eink-qemu step per line, `#` comments (`eink-qemu steps` lists t
   order the lines come (`Page render` precedes `Progress saved`).
 - `ready` waits for Home and the first `[MEM]` report (about 4 s host). The baseline log has one `[ERR]`
   (`[GYR] SDK IMU not found`), emulated board has no IMU.
-- Wi-Fi/OPDS are not wired in `smoke-emu` (the simulator covers the network paths).
+- Wi-Fi/OPDS are not wired in `smoke-emu`. `mise run emu-readerhub` runs reader-hub's journey with Wi-Fi (see
+  "reader-hub client"): `dev/emu.py smoke` takes `EMU_SD_SEED=<dir>` (the card's content instead of `dev/sd/`) and,
+  with `READER_HUB_URL` and `READER_HUB_TOKEN` set, writes `/.reader-hub/config.json` and the saved network
+  `PICSimLabWifi`, and runs with `--wifi --rtc now`. The guest reaches the host's `127.0.0.1` at `10.0.2.2`
+  (eink-qemu's NAT).
+- eink-qemu 0.9.3's Wi-Fi model writes received frames (the fake AP's beacons, every 0.5 s) into the RX buffers the
+  driver gave it, even after Wi-Fi was turned off and those buffers freed (`hw/misc/esp32s3_wifi.c`,
+  `Esp32_sendFrame`): after any Wi-Fi off the heap breaks within seconds (asserts in `tlsf`, `LoadProhibited` in
+  `free`). Keeping Wi-Fi on avoids it; joining then turning Wi-Fi off with no request reproduces it. So steps files
+  put a sync last, and anything to read after a sync starts from a card a simulator run made.
+
+## reader-hub client
+
+The X4 Pro client of reader-hub: `lib/ReaderHub/` (protocol core, host-tested in `test/reader_hub*/`) and
+`src/readerhub/` (SD storage, sync runner, the reader-hub screen, reader and sleep hooks). Design:
+`docs/superpowers/specs/2026-12-01-reader-hub-client-design.md`.
+
+Configuration: `/.reader-hub/config.json` on the SD card, `{"url": "https://reader-hub.example", "token": "..."}`
+(`http://` is accepted as written, for local tests). The token is a device token: in reader-hub's web UI,
+Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. The sync joins a Wi-Fi network
+already saved on the device (Settings, Wi-Fi). Files live next to it: `<document-id>-<version>.epub` and
+`state.bin`.
+
+Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
+to use another clone or worktree):
+
+- `mise run e2e-readerhub`: starts the stack if it is not running (and stops it at the end only then), then on the
+  simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync
+  sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
+  book `reading` at the device's spine and fraction), `readerhub-e2e-read` (on that SD: mark it read from the list,
+  Sync; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
+  on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-browse`. It puts
+  the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
+- `mise run emu-readerhub`: the same journey on the real binary in eink-qemu, from the card `readerhub-e2e` made
+  (`dev/emu-steps/readerhub.txt`: open, read, close, resume, the same EPUB outside reader-hub for comparison, mark
+  read, sync with heap readings), then `readerhub-sleep.txt` (that card with its last sync aged two hours: Power,
+  the sleep sync runs, deep sleep). Output in `dev/out/emu/readerhub*/`; the `[RHUB]` lines give the heap before,
+  at its lowest while the manifest is parsed and adopted, and after each sync, and each close's cost.
+- `dev/emu-steps/readerhub-large.txt`, by hand: the heap with a large manifest. Seed the stack first, e.g. 400
+  Readeck bookmarks with `stack.py readeck add "$ARTICLES_URL/orchard.html?copy=N"`, wait for `stack.py hub count`,
+  then `EMU_SD_SEED=dev/sd READER_HUB_URL=http://10.0.2.2:<port> READER_HUB_TOKEN=... python3 dev/emu.py smoke
+  dev/emu-steps/readerhub-large.txt`. Stop the stack afterwards (`down.sh`): the other scenarios expect its 7
+  documents.
+
+Known limits, provable only on the device: HTTPS (TLS with the embedded ISRG roots, against the production URL),
+real Wi-Fi (join time, signal), the heap during a real TLS sync (the emulator and simulator use plain http), and
+the sleep sync's battery drain. Check those first on the device, in that order.
 
 ## Device
 

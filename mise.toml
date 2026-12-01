@@ -69,3 +69,13 @@ run = "python3 dev/device.py monitor"
 description = "Read the full 16 MB flash to dev/out/device/flash-<date>.bin (restore stock firmware)"
 depends = ["build"]  # pio fetches esptool during the build
 run = "python3 dev/device.py backup"
+
+[tasks.e2e-readerhub]
+description = "reader-hub end to end on the simulator against reader-hub's local stack (started if needed), server state checked"
+depends = ["sim-build"]
+run = "python3 dev/e2e_readerhub.py sim"
+
+[tasks.emu-readerhub]
+description = "reader-hub journey on the real binary in eink-qemu, Wi-Fi NAT to the local stack -> dev/out/emu/readerhub/"
+depends = ["build", "sim-build"]  # the simulator makes the card
+run = "python3 dev/e2e_readerhub.py emu"

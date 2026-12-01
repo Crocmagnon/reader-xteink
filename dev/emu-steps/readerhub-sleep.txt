@@ -1,0 +1,8 @@
+# Sleep sync on the real binary: the card of readerhub.txt's seed with its last sync two hours back
+# (dev/readerhub_age.py), so the sleep sync is due: Power from Home, the sync runs, then deep sleep.
+ready
+mark:sleep
+press:power:1500
+wait-log:sleep sync: last sync
+wait-log:sleep sync ended after \d+ ms
+wait-log:Entering deep sleep
