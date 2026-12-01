@@ -177,7 +177,11 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
 
     const bool restored = s.positionRev < d.positionRev;
     const bool ownWrite = !d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId;
-    if (restored || ownWrite || (!positionQueued && s.positionRev == d.positionRev)) {
+    // CrossPoint keeps its progress per file path: it stands for the server's position only in the
+    // file the manifest names, once any position pending there was applied. Revision 0: never written.
+    const bool nativeHere = h != held.end() && h->second == file && !toApply.count(id);
+    if (restored || s.positionRev == 0 ||
+        (nativeHere && (ownWrite || (!positionQueued && s.positionRev == d.positionRev)))) {
       d.positionRev = s.positionRev;
       toApply.erase(id);
     } else if (!positionQueued) {

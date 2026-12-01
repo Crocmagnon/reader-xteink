@@ -422,6 +422,42 @@ TEST_F(ClientTest, ProtectedDocumentIsNotReversionedOrRepositioned) {
   EXPECT_EQ(c.status("d"), "read");
 }
 
+// The server moved to a new file version and translated our own last write into it without a new
+// revision. CrossPoint's progress is kept per file path, so the new file opens without it: the
+// manifest's position is applied there, even across syncs before it is opened.
+TEST_F(ClientTest, OwnWriteTranslatedToANewVersionIsApplied) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  AdoptedState translated = state(1, "reading", 0.4, 4, sent[0]);
+  translated.position.file = "v2";
+  ApplyResult r = applyJson(c, reply({{"d", translated, "v2"}}), sent);
+  using P = std::pair<std::string, std::string>;
+  EXPECT_EQ(r.downloads, (std::vector<P>{{"d", "v2"}}));
+  EXPECT_EQ(c.positionToApply("d"), pos(0.4, "v2"));
+  EXPECT_EQ(d().positionRev, 3) << "not applied yet: the base stays";
+
+  // Downloaded, not opened yet: the next sync keeps it.
+  c.held["d"] = "v2";
+  r = applyJson(c, reply({{"d", translated, "v2"}}));
+  EXPECT_EQ(c.positionToApply("d"), pos(0.4, "v2"));
+  EXPECT_EQ(d().positionRev, 3);
+
+  c.positionApplied("d");
+  EXPECT_EQ(d().positionRev, 4);
+  EXPECT_EQ(d().localPosition, pos(0.4, "v2"));
+  // Opened since: CrossPoint's progress for v2 holds it from now on.
+  applyJson(c, reply({{"d", translated, "v2"}}));
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+}
+
+TEST_F(ClientTest, NeverWrittenPositionIsNotApplied) {
+  const ApplyResult r = applyJson(c, reply({{"n", state(1, "unread", 0.0, 0, "")}}));
+  ASSERT_EQ(r.downloads.size(), 1u);
+  EXPECT_EQ(c.positionToApply("n"), std::nullopt) << "CrossPoint's first opening lands on the text";
+}
+
 TEST_F(ClientTest, ProtectedDocumentStillLearnsItsUnreadCycle) {
   reading();
   c.queueMarkUnread("d");
