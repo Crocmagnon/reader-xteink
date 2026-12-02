@@ -95,9 +95,13 @@ ours, not upstream's `settings.json`, to keep upstream untouched; the keys are r
 
 - `"always"` ("Toujours allumé"): the radio is on while the device is awake. It is switched on at
   boot (every wake is a boot), off in sleep. The boot join runs in the sync worker, never in
-  `loop()`, so it never delays a book. A failed join leaves the radio on and not connected, with no
-  further scan on its own (battery); the next sync, manual or automatic, joins again. A lost
-  connection is left to the driver's auto-reconnect.
+  `loop()`, so it never delays a book; it is a radio action, not a sync, so the screen rule that
+  stops a sync does not stop it (it touches neither the card nor the client state), and it runs even
+  while automatic syncs are paused, since the position says the radio is on. A successful boot join
+  lifts the pause *(designer's call: the X4's equivalent of `wpa_supplicant` finding the home network
+  on reader-kobo)*. A failed join leaves the radio on and not connected, with no further scan on its
+  own (battery); the next sync, manual or automatic, joins again. A lost connection is left to the
+  driver's auto-reconnect.
 - `"on-demand"` ("Autorisé"): off at rest; explicit gestures and automatic actions may switch it on.
   Default, and the value when the file is missing or unreadable.
 - `"off"` ("Éteint"): off at rest; only explicit gestures may switch it on.
@@ -121,7 +125,9 @@ As reader-kobo:
   current screen is Home, the reader-hub screen or the reader. On any other screen (an upstream
   network screen, which may be using the manager's connection) the radio counts as in use, and in
   `"always"` the manager does not switch back on a radio that such a screen switched off. Both are
-  read from the current activity in the manager's tick: no hook in those screens.
+  read from the current activity in the manager's tick: no hook in those screens. One exception, as
+  reader-kobo during USB sharing: the USB drive screen switches the radio off in every position
+  *(designer's call)*.
 
 ### The Wi-Fi manager
 
@@ -158,11 +164,13 @@ Every sync but the sleep sync runs in **one worker task**:
 - The reader-hub screen stays usable: browse, search, mark read (queued while the sync runs, sent by
   the next pass). Back and Home no longer cancel the sync; going Home does not stop it
   (Gabriel's answer).
-- **Any other screen stops the running sync** *(designer's call, from Gabriel's "fluidity first";
-  raised in review)*: a book (it needs the SD card and internal RAM a sync holds), and every other
-  screen (upstream network screens drop or share the connection and reboot on exit; the USB drive
-  hands the SD card to the computer). The worker's stop check reads the current activity: allowed
-  are Home and the reader-hub screen; anything else stops it.
+- **Other screens stop the running sync** *(designer's call, from Gabriel's "fluidity first";
+  raised in review; broader than his answer, which named only opening a book: to confirm with him)*:
+  a book (it needs the SD card and internal RAM a sync holds), and screens that need the network or
+  the card (upstream network screens drop or share the connection and reboot on exit; the USB drive
+  hands the SD card to the computer). The worker's stop check reads the current activity against an
+  allow-list, safer than a list of upstream screens that grows with each merge: Home, the reader-hub
+  screen, the Library and the Settings list keep it running; anything else stops it.
 - **A stop never makes the user wait** *(designer's call, raised in review)*: the new screen opens
   at once. Once stopped, the worker starts no request, writes nothing more to the card (a partial
   download's `.part` is removed, as today) and frees its TLS session when the blocking call
@@ -187,8 +195,9 @@ Every sync but the sleep sync runs in **one worker task**:
   connected radio stays "server unreachable", as today.
 - **No network**: if the sync may switch the radio on (manual, or automatic in `"on-demand"`, or
   automatic in `"always"` with the radio on but not connected), it asks the manager to join and
-  retries; a failed join ends the sync as "no network". Otherwise (automatic in `"off"`) it ends at
-  once, without trying.
+  retries; a failed join ends the sync as "no network", shown `Hors ligne · N en attente`
+  *(designer's call: reader-kobo says "Serveur injoignable" there, but on the X4 a failed join means
+  no network was joined)*. Otherwise (automatic in `"off"`) it ends at once, without trying.
 - The radio a sync switched on follows the common rule (idle switch-off, sleep), instead of being
   switched off at the end of the sync.
 
@@ -196,8 +205,9 @@ Every sync but the sleep sync runs in **one worker task**:
 
 As reader-kobo, for `"on-demand"` and `"always"`:
 
-- After an automatic sync, or upstream's sleep-path join (plugin events, KOSync sync on sleep), ends
-  as "no network" (failed join), every automatic action is paused, upstream's sleep-path join
+- After an automatic sync (the sleep sync included), or upstream's sleep-path join (plugin events,
+  KOSync sync on sleep), ends as "no network" (no saved network in range, or every join timed out;
+  not a skip for low battery), every automatic action is paused, upstream's sleep-path join
   included: no attempt, so no radio switched on, until:
   - a manual sync (which lifts the pause first);
   - the radio connecting for another reason (an upstream network screen): the pause is lifted, no
@@ -207,11 +217,13 @@ As reader-kobo, for `"on-demand"` and `"always"`:
     reader-hub screen is shown; towards `"off"` nothing starts and the status line says
     `Wi-Fi éteint · N en attente`);
   - a power loss.
-- **The pause survives a wake** *(designer's call)*: kept in an `RTC_NOINIT` variable, as upstream's
-  silent-restart flags, so it lasts across deep sleep and upstream's reboots and ends with a power
+- **The pause survives a wake** *(designer's call)*: kept in an `RTC_NOINIT` variable with a magic
+  value checked at boot, as upstream's silent-restart flags (`src/main.cpp`), so it lasts across deep sleep and upstream's reboots and ends with a power
   loss, the X4's equivalent of restarting Plato. Without it, every wake would retry.
 - Other failures (unreachable, token refused) do not pause, nor does the boot join in `"always"`
   (the radio stays on; the first automatic sync's join decides).
+- reader-kobo's sleep never pauses (it only interrupts the wait); on the X4 the sleep sync is an
+  automatic sync like the others, so it pauses *(designer's call: this is the X4's battery defect)*.
 - No resume timer.
 
 ### Status line
@@ -232,8 +244,11 @@ The reader-hub screen's bottom line, as reader-kobo's (French; English through i
 - The counter is redrawn every 2 s, never during downloads (which keep their current redraw rule),
   never after the final status.
 - "En attente" counts queued updates (the X4 has no saved links).
-- The last attempt's outcome is kept with the state (not only successes), so the line is right
-  after a sleep sync or a reboot.
+- During the pause the Sync icon lifts it, with no label change *(designer's call: the X4 has an icon,
+  not reader-kobo's "Synchroniser et reprendre" menu entry)*.
+- The last attempt (time and outcome) is kept with the state in a field of its own, so the line is
+  right after a sleep sync or a reboot. `SyncStatus.outcome` keeps its meaning (last complete sync,
+  and the `SLEEP_DOWNLOADS_LEFT` marker `sleepSyncDue` reads); the state format's version is bumped.
 - "Wi-Fi" is written with an ASCII hyphen.
 
 ### Indicator
@@ -250,7 +265,8 @@ connected (a distinct "searching" glyph), off (crossed out).
   right label, at both orientations.
 - **Touch** *(designer's call)*: on the reader-hub screen, touching it (or selecting it in the button
   ring) opens the three positions as an `OptionPopup`. Elsewhere it is shown, not touchable: a touch
-  target in every passive header would need hooks in upstream's input code.
+  target in every passive header would need hooks in upstream's input code. It is the only control
+  of the setting: reader-kobo also has a menu entry, the X4's reader-hub screen has no menu.
 - Redrawn on state changes only.
 
 ### Log
@@ -271,13 +287,15 @@ Plus one line per radio switch from the manager, with its reason. Over 64 KB, th
 One draft PR per phase, each useful alone:
 
 1. **Sync log and status line**: `sync.log`, the last attempt kept with the state, the counter and
-   "Connexion au Wi-Fi…" phase, the `·` texts. The sync still runs in the foreground.
-2. **Background sync and triggers**: the worker, the shared client state, reader-kobo's triggers on
-   the reader-hub screen, stop on other screens and at sleep, auto-sleep held during a sync. Wi-Fi
-   still switched off after each sync.
-3. **Wi-Fi manager**: the setting, the manager, rights, idle switch-off, `"always"` at boot, the
-   pause, the sleep-path hook, the three-position popup on the reader-hub screen.
-4. **Indicator**: icons, header hook, touch on the reader-hub screen.
+   "Connexion au Wi-Fi…" phase, `Hors ligne · N en attente` and `Interrompue · N en attente` (the
+   pause and "Wi-Fi éteint" texts come with phase 3). The sync still runs in the foreground.
+2. **Background sync**: the worker, the shared client state, stop on other screens and at sleep,
+   auto-sleep held during a sync. Manual trigger only, Wi-Fi still switched off after each sync.
+3. **Wi-Fi manager and automatic triggers**: the setting, the manager, rights, idle switch-off,
+   `"always"` at boot, the pause and its texts, the sleep-path hook, reader-kobo's triggers on the
+   reader-hub screen (they come with the pause, so no phase retries at every screen entry), and the
+   indicator on the reader-hub screen, touchable, which opens the three positions.
+4. **Indicator elsewhere**: the header hooks (`BaseTheme::drawHeader`, the Library).
 
 ## Testing
 
