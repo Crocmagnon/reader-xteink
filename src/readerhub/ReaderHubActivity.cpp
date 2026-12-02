@@ -276,7 +276,8 @@ void ReaderHubActivity::updateStatusLine() {
       case SyncOutcome::Error:
         return tr(STR_RH_SYNC_FAILED);
       case SyncOutcome::Stopped:
-        return tr(STR_RH_STOPPED);
+        snprintf(line, sizeof(line), tr(STR_RH_STOPPED), unsigned(client->queue.size()));
+        return line;
       case SyncOutcome::Ok:
         break;
     }
