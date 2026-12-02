@@ -1,6 +1,7 @@
 #include "FirmwareUpdater.h"
 
 #include <HalMemory.h>
+#include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <SecureHttpClient.h>
@@ -27,6 +28,25 @@
 #define TAG "RHUB"
 
 namespace readerhub {
+
+const char* FirmwareUpdater::failureText(OtaUpdaterError error) {
+  switch (error) {
+    case NOT_CONFIGURED:
+      return tr(STR_RH_NOT_CONFIGURED);
+    case UNAUTHORIZED:
+      return tr(STR_RH_TOKEN_REFUSED);
+    case HTTP_ERROR:
+      return tr(STR_RH_UNREACHABLE);
+    case WRONG_DEVICE_ERROR:
+      return tr(STR_FIRMWARE_WRONG_DEVICE);
+    case DIGEST_MISMATCH:
+      return tr(STR_RH_FIRMWARE_CORRUPT);
+    case LOW_MEMORY:
+      return tr(STR_DICT_LOW_MEMORY);
+    default:
+      return nullptr;
+  }
+}
 namespace {
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
 constexpr size_t MAX_OFFER_BYTES = 1024;  // the offer is about 150 bytes

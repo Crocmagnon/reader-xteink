@@ -132,13 +132,13 @@ workflows (no workflow has ever run on the fork).
   <sha>` on a dispatch (a draft creates no tag); on tag push only, `gh release edit xteink-<version>
   --draft=false`. `permissions: contents: write`.
 - [ ] **Step 6:** Locally (no `platformio.local.ini` present; otherwise stop and ask): write
-  `platformio.local.ini` with `version = 2026.12.0`, `mise run pio --
-  run -e x4pro-gh_release`, `strings .pio/build/x4pro-gh_release/firmware.bin | grep -x 2026.12.0`
+  `platformio.local.ini` with `version = 2026.12.1`, `mise run pio --
+  run -e x4pro-gh_release`, `strings .pio/build/x4pro-gh_release/firmware.bin | grep -x 2026.12.1`
   → one line. Delete `platformio.local.ini`.
 - [ ] **Step 7:** Open the draft PR `ci: release workflow for x4pro`; after merge the coordinator runs
-  `gh workflow run reader-xteink-release.yml -R Crocmagnon/reader-xteink -f version=2026.12.0`.
-  Expected: a **draft** release `xteink-2026.12.0` with the two assets; `sha256sum -c` on the
-  downloaded pair passes. Delete the draft (`gh release delete xteink-2026.12.0 --yes`); no tag
+  `gh workflow run reader-xteink-release.yml -R Crocmagnon/reader-xteink -f version=2026.12.1`.
+  Expected: a **draft** release `xteink-2026.12.1` with the two assets; `sha256sum -c` on the
+  downloaded pair passes. Delete the draft (`gh release delete xteink-2026.12.1 --yes`); no tag
   remains (`git ls-remote --tags origin 'xteink-*'` empty). (Workflows run from the default branch,
   so this check happens right after merge; the PR description says so.)
 

@@ -37,6 +37,8 @@ class FirmwareUpdater {
   size_t getProcessedSize() const { return processedSize; }
   // The offer's size once a check succeeded.
   size_t getTotalSize() const { return offer.size; }
+  // The translated text for a failure, nullptr for the generic one.
+  static const char* failureText(OtaUpdaterError error);
 
  private:
   FirmwareOffer offer;

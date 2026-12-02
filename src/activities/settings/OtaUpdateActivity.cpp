@@ -40,12 +40,7 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
     LOG_DBG("OTA", "Update check failed: %d", res);
     {
       RenderLock lock(*this);
-      // reader-hub: the reader-hub screen's texts for its failures
-      failedDetail = res == OtaUpdater::NOT_CONFIGURED       ? tr(STR_RH_NOT_CONFIGURED)
-                     : res == OtaUpdater::UNAUTHORIZED       ? tr(STR_RH_TOKEN_REFUSED)
-                     : res == OtaUpdater::HTTP_ERROR         ? tr(STR_RH_UNREACHABLE)
-                     : res == OtaUpdater::WRONG_DEVICE_ERROR ? tr(STR_FIRMWARE_WRONG_DEVICE)
-                                                             : nullptr;
+      failedDetail = OtaUpdater::failureText(res);  // reader-hub: one text per error
       state = FAILED;
     }
     return;
@@ -202,11 +197,7 @@ void OtaUpdateActivity::runUpdateInstall() {
     LOG_DBG("OTA", "Update failed: %d", res);
     {
       RenderLock lock(*this);
-      failedDetail = res == OtaUpdater::WRONG_DEVICE_ERROR ? tr(STR_FIRMWARE_WRONG_DEVICE)
-                     : res == OtaUpdater::DIGEST_MISMATCH  ? tr(STR_RH_FIRMWARE_CORRUPT)  // reader-hub
-                     : res == OtaUpdater::LOW_MEMORY       ? tr(STR_DICT_LOW_MEMORY)      // reader-hub
-                     : res == OtaUpdater::UNAUTHORIZED     ? tr(STR_RH_TOKEN_REFUSED)     // reader-hub
-                                                           : nullptr;
+      failedDetail = OtaUpdater::failureText(res);  // reader-hub: one text per error
       state = FAILED;
     }
     requestUpdate();

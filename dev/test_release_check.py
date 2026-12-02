@@ -15,7 +15,9 @@ TAG = b"CROSSPOINT-BOARD-V1:x4pro;"
 class VersionTest(unittest.TestCase):
     def test_version_format(self):
         self.assertTrue(release_check.check_version("2026.12.1", ""))
-        for bad in ("2.1.0", "2026.12", "v2026.12.1", "2026.12.1\n", "\u0662\u0660\u0662\u0666.12.1"):
+        self.assertTrue(release_check.check_version("2026.1.1", ""))
+        for bad in ("2.1.0", "2026.12", "v2026.12.1", "2026.12.1\n", "\u0662\u0660\u0662\u0666.12.1",
+                    "2026.0.1", "2026.13.1", "2026.21.1", "2026.12.0", "2026.01.1"):
             self.assertFalse(release_check.check_version(bad, ""), bad)
 
     def test_version_must_increase(self):

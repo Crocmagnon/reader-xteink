@@ -91,7 +91,7 @@ depends = ["build", "sim-build"]  # the simulator makes the card
 run = "python3 dev/e2e_readerhub.py emu"
 
 [tasks.emu-ota]
-description = "OTA end to end in eink-qemu over HTTPS, reader-hub stack of READER_HUB_REPO (not running): ok, corrupt, cut, rollback"
+description = "OTA end to end in eink-qemu over HTTPS, reader-hub stack of READER_HUB_REPO (not running): ok, corrupt, cut, norange, rollback"
 run = "python3 dev/e2e_ota.py"
 
 [tasks.release-check]

@@ -11,7 +11,7 @@ import os
 import re
 import sys
 
-VERSION_RE = re.compile(r"[0-9]{4}\.[0-9]{1,2}\.[0-9]+")
+VERSION_RE = re.compile(r"[0-9]{4}\.(?:[1-9]|1[0-2])\.[1-9][0-9]*", re.ASCII)
 BOARD_TAG = b"CROSSPOINT-BOARD-V1:x4pro;"
 
 
