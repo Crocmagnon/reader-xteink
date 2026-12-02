@@ -105,6 +105,7 @@ bool syncOnSleep(const std::string& sleepBook) {
   std::string open, version;
   std::set<std::string> protectedDocs;
   if (parseBookPath(sleepBook, open, version)) protectedDocs.insert(open);
+  hub().reload();
   HubConfig config;
   int64_t lastSync;
   {
