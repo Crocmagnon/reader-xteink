@@ -3,6 +3,8 @@
 reader-xteink is a fork of CrossPoint Reader (ESP32 e-reader firmware) that becomes the Xteink X4 Pro
 client of reader-hub. Read this file first.
 
+Cross-repository tracking of the reader-hub ecosystem (deployments, permissions, open threads): [reader-hub `docs/plans/ecosystem.md`](https://github.com/Crocmagnon/reader-hub/blob/main/docs/plans/ecosystem.md).
+
 ## Fork rules
 
 - Gabriel's way of working replaces upstream's process rules ("Human ownership", "Mandatory firmware
