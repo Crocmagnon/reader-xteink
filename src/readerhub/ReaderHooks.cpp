@@ -56,22 +56,13 @@ std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
   SyncStatus status;
   const auto client = load(status);
   if (!client) return std::nullopt;
-  const auto position = client->positionToApply(doc);
-  // Written for another version: applied once that version is downloaded and opened.
-  if (!position || position->file != version) return std::nullopt;
-
-  std::optional<Jump> jump;
-  if (position->spine >= 0 && position->spine < epub->getSpineItemsCount()) {
-    if (const auto total = ChapterXPathResolver::countVisibleText(epub, position->spine)) {
-      jump = Jump{position->spine, offsetFromFraction(position->fraction, *total)};
-      LOG_INF(TAG, "position from another device: spine %d, fraction %.4f -> offset %u of %u", jump->spine,
-              position->fraction, unsigned(jump->offset), unsigned(*total));
-    }
-  }
-  if (!jump) LOG_ERR(TAG, "position from another device not mappable (spine %d), declined", position->spine);
-  // Applied or declined, it becomes the base of this device's next write.
-  client->positionApplied(doc);
-  if (!saveState(*client, status)) LOG_ERR(TAG, "state NOT saved after applying a position");
+  const auto count = [](void* ctx, const int spine) {
+    return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
+  };
+  auto book = epub;
+  const auto jump = client->takeJump(doc, version, epub->getSpineItemsCount(), count, &book);
+  // Only an applied position changes the state.
+  if (jump && !saveState(*client, status)) LOG_ERR(TAG, "state NOT saved after applying a position");
   return jump;
 }
 

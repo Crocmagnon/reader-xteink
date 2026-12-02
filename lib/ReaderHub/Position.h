@@ -3,6 +3,12 @@
 
 namespace readerhub {
 
+// Where a position written elsewhere lands in the open file.
+struct Jump {
+  int spine;
+  uint32_t offset;  // visible code points into the spine item
+};
+
 // Protocol position <-> CrossPoint's visibleTextOffset (see CrossPointPosition.h).
 // fraction = visibleTextOffset / totalVisible, clamped to [0,1].
 double fractionFromOffset(uint32_t visibleTextOffset, uint32_t totalVisible);

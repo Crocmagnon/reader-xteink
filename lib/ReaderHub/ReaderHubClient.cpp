@@ -1,7 +1,10 @@
 #include "ReaderHubClient.h"
 
+#include <Logging.h>
+
 #include <algorithm>
 
+#include "Position.h"
 #include "WireJson.h"
 
 namespace readerhub {
@@ -123,6 +126,30 @@ void ReaderHubClient::positionApplied(const std::string& doc) {
   d->second.positionRev = it->second.rev;
   d->second.localPosition = it->second.position;
   toApply.erase(it);
+}
+
+std::optional<Jump> ReaderHubClient::takeJump(const std::string& doc, const std::string& version, const int spineCount,
+                                              const CountVisible countVisible, void* const countCtx) {
+  const auto position = positionToApply(doc);
+  // Written for another version: applied once that version is downloaded and opened.
+  if (!position || position->file != version) return std::nullopt;
+
+  if (position->spine < 0 || position->spine >= spineCount) {
+    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d of %d, left pending", doc.c_str(),
+            position->spine, spineCount);
+    return std::nullopt;
+  }
+  const auto total = countVisible(countCtx, position->spine);
+  if (!total) {
+    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d not counted, left pending", doc.c_str(),
+            position->spine);
+    return std::nullopt;
+  }
+  const Jump jump{position->spine, offsetFromFraction(position->fraction, *total)};
+  LOG_INF("RHUB", "%s: position from another device: spine %d, fraction %.4f -> offset %u of %u", doc.c_str(),
+          jump.spine, position->fraction, unsigned(jump.offset), unsigned(*total));
+  positionApplied(doc);
+  return jump;
 }
 
 ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,

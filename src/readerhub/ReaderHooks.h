@@ -4,6 +4,8 @@
 #include <optional>
 #include <string>
 
+#include "Position.h"
+
 class Epub;
 class Section;
 struct CrossPointPosition;
@@ -22,12 +24,8 @@ namespace readerhub {
 bool parseBookPath(const std::string& path, std::string& doc, std::string& version);
 bool isHubBook(const std::string& path);
 
-struct Jump {
-  int spine;
-  uint32_t offset;  // visible codepoints into the spine item
-};
 // At opening: the position written on another device, in this very file version, that this
-// device has not applied yet. It is recorded as applied (or declined, when it cannot be mapped).
+// device has not applied yet (ReaderHubClient::takeJump).
 std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub);
 
 // On closing the reader, at sleep too: queues set_position, and mark_read at the end of the book.
