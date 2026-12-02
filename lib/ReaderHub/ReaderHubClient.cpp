@@ -1,7 +1,10 @@
 #include "ReaderHubClient.h"
 
+#include <Logging.h>
+
 #include <algorithm>
 
+#include "Position.h"
 #include "WireJson.h"
 
 namespace readerhub {
@@ -123,6 +126,28 @@ void ReaderHubClient::positionApplied(const std::string& doc) {
   d->second.positionRev = it->second.rev;
   d->second.localPosition = it->second.position;
   toApply.erase(it);
+}
+
+std::optional<Jump> ReaderHubClient::takeJump(const std::string& doc, const std::string& version, const int spineCount,
+                                              const CountVisible& countVisible) {
+  const auto position = positionToApply(doc);
+  // Written for another version: applied once that version is downloaded and opened.
+  if (!position || position->file != version) return std::nullopt;
+
+  std::optional<Jump> jump;
+  if (position->spine >= 0 && position->spine < spineCount) {
+    if (const auto total = countVisible(position->spine)) {
+      jump = Jump{position->spine, offsetFromFraction(position->fraction, *total)};
+      LOG_INF("RHUB", "position from another device: spine %d, fraction %.4f -> offset %u of %u", jump->spine,
+              position->fraction, unsigned(jump->offset), unsigned(*total));
+    }
+  }
+  if (!jump) {
+    LOG_ERR("RHUB", "position from another device not mappable (spine %d), left pending", position->spine);
+    return std::nullopt;
+  }
+  positionApplied(doc);
+  return jump;
 }
 
 ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,

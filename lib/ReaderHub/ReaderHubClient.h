@@ -1,4 +1,6 @@
 #pragma once
+#include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -31,6 +33,15 @@ struct PendingPosition {
   bool operator==(const PendingPosition&) const = default;
 };
 
+// Where a position written elsewhere lands in the open file.
+struct Jump {
+  int spine;
+  uint32_t offset;  // visible code points into the spine item
+};
+
+// The visible code points of a spine item, or nullopt when they cannot be counted.
+using CountVisible = std::function<std::optional<uint32_t>(int spine)>;
+
 struct ApplyResult {
   bool accepted = false;                                       // false: nothing changed
   std::vector<std::pair<std::string, std::string>> downloads;  // document id, file version
@@ -62,8 +73,13 @@ class ReaderHubClient {
 
   // A position written elsewhere to move to at next opening, in the file version it names.
   std::optional<Position> positionToApply(const std::string& doc) const;
-  // That position was applied, or the reader declined the jump: it becomes the write base.
+  // That position was applied: it becomes the write base.
   void positionApplied(const std::string& doc);
+  // At opening `version` of `doc` (spineCount spine items): the jump to the position written elsewhere, which
+  // then becomes the write base (positionApplied). One that cannot be mapped stays pending and the base stays:
+  // this device's next write then competes with it on the server (furthest wins) instead of overwriting it.
+  std::optional<Jump> takeJump(const std::string& doc, const std::string& version, int spineCount,
+                               const CountVisible& countVisible);
 
   // Manifest documents whose file is missing from `held` or held in another version, except `skip`.
   size_t pendingDownloads(const std::string& skip = "") const;

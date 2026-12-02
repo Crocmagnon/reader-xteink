@@ -279,6 +279,48 @@ TEST_F(ClientTest, ForeignPositionAdvancesBaseOnlyOnceApplied) {
   EXPECT_EQ(c.queue[0].baseRev, 4);
 }
 
+TEST_F(ClientTest, MappedForeignPositionJumpsAndAdvancesBase) {
+  reading();
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 4, "other")}}));
+  const auto jump = c.takeJump("d", "v1", 3, [](int) { return std::optional<uint32_t>(1000); });
+  ASSERT_TRUE(jump);
+  EXPECT_EQ(jump->spine, 0);
+  EXPECT_EQ(jump->offset, 500u);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().positionRev, 4);
+}
+
+TEST_F(ClientTest, ForeignPositionForAnotherVersionWaits) {
+  reading();
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 4, "other")}}));
+  EXPECT_FALSE(c.takeJump("d", "v0", 3, [](int) { return std::optional<uint32_t>(1000); }));
+  EXPECT_EQ(c.positionToApply("d"), pos(0.5));
+  EXPECT_EQ(d().positionRev, 3);
+}
+
+// A position this device cannot map must not become its base: closing the book where it opened
+// would then overwrite the other device's position as a current write.
+TEST_F(ClientTest, UnmappableForeignPositionStaysPending) {
+  reading();
+  applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
+  EXPECT_FALSE(c.takeJump("d", "v1", 3, [](int) { return std::optional<uint32_t>(); }));
+  EXPECT_EQ(c.positionToApply("d"), pos(0.7));
+  EXPECT_EQ(d().positionRev, 3);
+
+  c.queueSetPosition("d", pos(0.0));
+  EXPECT_EQ(c.queue[0].baseRev, 3) << "a concurrent write: the server keeps the furthest";
+}
+
+TEST_F(ClientTest, ForeignPositionOutOfSpineRangeStaysPending) {
+  reading();
+  AdoptedState foreign = state(1, "reading", 0.7, 4, "other");
+  foreign.position.spine = 9;
+  applyJson(c, reply({{"d", foreign}}));
+  EXPECT_FALSE(c.takeJump("d", "v1", 3, [](int) { return std::optional<uint32_t>(1000); }));
+  EXPECT_TRUE(c.positionToApply("d"));
+  EXPECT_EQ(d().positionRev, 3);
+}
+
 TEST_F(ClientTest, LocalWriteSupersedesUnappliedPosition) {
   reading();
   applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
