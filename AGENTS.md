@@ -1,5 +1,9 @@
 > This is reader-xteink, a fork. Read `docs/reader-xteink/AGENTS.md` first: its fork rules override the
 > process sections below (Human ownership, Mandatory firmware handoff, integration on `develop`).
+>
+> Gabriel's test device is an Xteink X4 Pro (`env:x4pro`): a GT911 touch screen, plus only Left, Right and Power
+> buttons (Home is a capacitive key). Design and test for touch; do not assume a button-only device (that is the
+> X4 Classic, `x4c`).
 
 # CrossPoint Reader agent guide
 
