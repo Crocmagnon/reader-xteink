@@ -3,6 +3,8 @@
 press Back during one. Prints the proxy's URL, then serves until killed.
   dev/slow_proxy.py <upstream-url> [delay-seconds, default 3]
   dev/slow_proxy.py <upstream-url> cut|norange
+  dev/slow_proxy.py <upstream-url> sync
+With `sync`, POST /api/v1/sync is held 15 s instead (files are not held), for the elapsed counter.
 With `cut`, nothing is held: a firmware download (/api/v1/firmware/<sha256>) without a Range header gets its
 headers and half its body, then the connection closes; requests with a Range pass whole. `norange` cuts the
 same way, then ignores the Range: 200 and the whole file, as a server without Range support. Both are logged on
@@ -14,7 +16,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 UPSTREAM = sys.argv[1].rstrip("/")
 NORANGE = sys.argv[2:3] == ["norange"]
 CUT = NORANGE or sys.argv[2:3] == ["cut"]
-DELAY = 0.0 if CUT else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
+SYNC = sys.argv[2:3] == ["sync"]
+DELAY = 0.0 if CUT or SYNC else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
+SYNC_DELAY = 15.0
 FIRMWARE = re.compile(r"/api/v1/firmware/[0-9a-f]{64}$")
 
 
@@ -31,6 +35,8 @@ class Proxy(BaseHTTPRequestHandler):
             status, data, rheaders = e.code, e.read(), e.headers
         if self.path.startswith("/api/v1/files/"):
             time.sleep(DELAY)
+        elif SYNC and self.path == "/api/v1/sync":
+            time.sleep(SYNC_DELAY)
         cut = CUT and FIRMWARE.match(self.path) and status == 200 and "Range" not in self.headers
         if CUT and "Range" in self.headers:
             print(f"range {self.headers['Range']}: {status}", file=sys.stderr, flush=True)

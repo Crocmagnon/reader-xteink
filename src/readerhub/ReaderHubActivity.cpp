@@ -26,6 +26,7 @@
 namespace fui = freeink::ui;
 using readerhub::LoadResult;
 using readerhub::SyncOutcome;
+using readerhub::SyncPhase;
 
 namespace {
 
@@ -232,6 +233,20 @@ int ReaderHubActivity::ringOf(const Slot slot) const {
   return 0;  // Sync, always there
 }
 
+namespace {
+std::optional<SyncOutcome> outcomeFromCode(const std::string& code) {
+  if (code == "offline") return SyncOutcome::Offline;
+  if (code == "unreachable") return SyncOutcome::Unreachable;
+  if (code == "token") return SyncOutcome::TokenRefused;
+  if (code == "error") return SyncOutcome::Error;
+  return std::nullopt;  // "ok", none
+}
+
+// After this long in the join or the request, the line counts the seconds.
+constexpr unsigned long ELAPSED_SHOWN_MS = 10000;
+constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
+}  // namespace
+
 void ReaderHubActivity::updateStatusLine() {
   char line[96];
   const auto failure = [&]() -> const char* {
@@ -241,9 +256,16 @@ void ReaderHubActivity::updateStatusLine() {
       snprintf(line, sizeof(line), tr(STR_RH_DOWNLOADING), downloadIndex, downloadCount);
       return line;
     }
-    if (syncing) return tr(STR_RH_SYNCING);
-    if (!lastOutcome) return nullptr;
-    switch (*lastOutcome) {
+    if (syncing) {
+      const char* text = phase == SyncPhase::Joining ? tr(STR_RH_JOINING) : tr(STR_RH_SYNCING);
+      if (elapsedSeconds == 0) return text;
+      snprintf(line, sizeof(line), tr(STR_RH_ELAPSED), text, elapsedSeconds);
+      return line;
+    }
+    // This screen's own sync, else the last attempt kept with the state (a sleep sync, a reboot).
+    const std::optional<SyncOutcome> outcome = lastOutcome ? lastOutcome : outcomeFromCode(status.lastAttemptOutcome);
+    if (!outcome) return nullptr;
+    switch (*outcome) {
       case SyncOutcome::Offline:
         snprintf(line, sizeof(line), tr(STR_RH_OFFLINE), unsigned(client->queue.size()));
         return line;
@@ -656,11 +678,14 @@ void ReaderHubActivity::runSync() {
     RenderLock lock(*this);
     syncing = true;
     downloadCount = 0;
+    phase = SyncPhase::Requesting;
+    elapsedSeconds = 0;
     updateStatusLine();
   }
   requestUpdateAndWait();
 
   unsigned long lastProgressDraw = 0;
+  unsigned long phaseStart = millis(), lastElapsedDraw = 0;
   // The main loop is blocked while the sync runs: pump the input here, as upstream's downloads do.
   bool back = false, home = false;
   const SyncOutcome outcome =
@@ -672,6 +697,20 @@ void ReaderHubActivity::runSync() {
                              back = back || mappedInput.isPressed(MappedInputManager::Button::Back) ||
                                     mappedInput.wasPressed(MappedInputManager::Button::Back);
                              home = home || mappedInput.wasHomeGesture();
+                             if (phase != SyncPhase::Downloading) {
+                               // Immediate for the same reason as the progress below.
+                               const unsigned long now = millis();
+                               if (now - phaseStart >= ELAPSED_SHOWN_MS && now - lastElapsedDraw >= ELAPSED_REDRAW_MS) {
+                                 lastElapsedDraw = now;
+                                 {
+                                   RenderLock lock(*this);
+                                   elapsedSeconds = unsigned((now - phaseStart) / 1000);
+                                   updateStatusLine();
+                                 }
+                                 LOG_INF("RHUB", "status line: %s", statusLine.c_str());
+                                 requestUpdate(true);
+                               }
+                             }
                              return back || home;
                            },
                        .progress =
@@ -691,11 +730,26 @@ void ReaderHubActivity::runSync() {
                                lastProgressDraw = now;
                                requestUpdate(true);
                              }
+                           },
+                       .phase =
+                           [&](const SyncPhase next) {
+                             const std::string before = statusLine;
+                             {
+                               RenderLock lock(*this);
+                               phase = next;
+                               elapsedSeconds = 0;
+                               updateStatusLine();
+                             }
+                             phaseStart = millis();
+                             if (statusLine == before) return;
+                             LOG_INF("RHUB", "status line: %s", statusLine.c_str());
+                             requestUpdate(true);
                            }});
 
   {
     RenderLock lock(*this);
     syncing = false;
+    elapsedSeconds = 0;
     rows.clear();  // they point into the manifest the sync replaced; show() rebuilds them
     lastOutcome = outcome;
     updateStatusLine();

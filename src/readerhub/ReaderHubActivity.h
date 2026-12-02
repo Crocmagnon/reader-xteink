@@ -91,6 +91,8 @@ class ReaderHubActivity final : public UiListActivity {
   readerhub::LoadResult loaded = readerhub::LoadResult::Missing;
   std::optional<readerhub::SyncOutcome> lastOutcome;  // of a sync run on this visit
   bool syncing = false;
+  readerhub::SyncPhase phase = readerhub::SyncPhase::Requesting;
+  unsigned elapsedSeconds = 0;                    // in this phase, once it shows (0: not yet)
   unsigned downloadIndex = 0, downloadCount = 0;  // during a sync's downloads
   std::string statusLine;
 

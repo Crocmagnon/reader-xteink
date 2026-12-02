@@ -27,11 +27,16 @@ enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped 
 using StopCheck = std::function<bool()>;
 // Called before each file download: done files so far, files to download.
 using Progress = std::function<void(size_t done, size_t total)>;
+// What the sync waits for: the Wi-Fi join, the sync request (and its reply), then the file downloads.
+enum class SyncPhase { Joining, Requesting, Downloading };
+// Called when the sync enters a phase; Requesting comes first when the Wi-Fi was already up.
+using PhaseChange = std::function<void(SyncPhase)>;
 
 struct SyncOptions {
   SyncTrigger trigger;
   StopCheck stop;
   Progress progress;
+  PhaseChange phase;
   // A millis() time (0: none) that also caps the waits stop cannot interrupt (clock sync, HTTP connect and
   // read timeouts), so it is a ceiling for the whole sync, Wi-Fi join included.
   unsigned long deadline = 0;

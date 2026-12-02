@@ -189,7 +189,7 @@ uint32_t capped(const uint32_t ms, const unsigned long deadline) {
 
 SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
                      const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress,
-                     const unsigned long deadline) {
+                     const PhaseChange& phase, const unsigned long deadline) {
   removeLeftovers();
   client.held = reconcileHeldFiles(client.manifest);
   auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
@@ -252,6 +252,7 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     removeDocumentFiles(doc);
     client.held.erase(doc);
   }
+  if (phase && !result.downloads.empty()) phase(SyncPhase::Downloading);
   bool failed = false;
   for (size_t i = 0; i < result.downloads.size(); i++) {
     const auto& [doc, version] = result.downloads[i];
@@ -318,12 +319,14 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
   appendSyncLog(syncLogStart(localNow(), options.trigger));
   const bool wifiWasUp = WiFi.status() == WL_CONNECTED;
   SyncOutcome outcome;
+  if (!wifiWasUp && options.phase) options.phase(SyncPhase::Joining);
   if (!wifiWasUp && !joinWifi(stopNow)) {
     outcome = stopNow() ? SyncOutcome::Stopped : SyncOutcome::Offline;
   } else {
+    if (options.phase) options.phase(SyncPhase::Requesting);
     WifiPowerSaveGuard powerSave;
     syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline));
-    outcome = exchange(config, client, status, protectedDocs, stopNow, options.progress, deadline);
+    outcome = exchange(config, client, status, protectedDocs, stopNow, options.progress, options.phase, deadline);
   }
   if (!wifiWasUp) {
     WiFi.disconnect(true);

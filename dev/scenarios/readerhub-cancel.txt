@@ -1,3 +1,4 @@
+# Run with SIM_LANGUAGE=FR.
 # Back during a download stops the sync and leaves the screen; the file being downloaded is not kept.
 # Run against dev/slow_proxy.py so the download lasts long enough to press Back during it.
 0:WAIT:Entering activity: Home
@@ -10,6 +11,7 @@
 0:WAIT:SCREEN: .*(Downloading|Téléchargement) 1/
 200:BACK:3000
 0:WAIT:sync outcome: stopped
+0:WAIT:status line: Interrompue · \d+ en attente
 0:WAIT:Entering activity: Home
 500:SHOT
 800:QUIT
