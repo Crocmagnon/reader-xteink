@@ -24,7 +24,10 @@ void appendSyncLog(const std::string& line) {
   if (shouldRotate(size, text.size())) {
     const std::string older = path + ".1";
     Storage.remove(older.c_str());
-    if (!Storage.rename(path.c_str(), older.c_str())) Storage.remove(path.c_str());
+    if (!Storage.rename(path.c_str(), older.c_str())) {
+      LOG_ERR(TAG, "sync log rotation failed, dropping the log");
+      Storage.remove(path.c_str());
+    }
   }
   HalFile file = Storage.open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
   if (!file) {
