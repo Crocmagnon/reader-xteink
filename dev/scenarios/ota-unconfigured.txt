@@ -19,6 +19,7 @@
 1700:DOWN
 2000:ENTER
 0:WAIT:SCREEN: .*Réseaux Wi-Fi .*Simulator WiFi
+# READER_HUB_URL unset: dev/sim.py saved no network, so Enter joins it.
 500:ENTER
 0:WAIT:SCREEN: .*Échec de la mise à jour \| Mettre url et token dans /\.reader-hub/config\.json
 500:SHOT

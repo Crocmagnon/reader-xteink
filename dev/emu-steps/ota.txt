@@ -1,0 +1,24 @@
+# Over-the-air update (mise run emu-ota, dev/e2e_ota.py): the base release image, French UI, reader-hub over
+# HTTPS (dev/tlstest.go) offering a newer release (2099.1.1, or OTA_RELEASE_DIR's). Settings, System, Check for
+# updates; the saved network joins by itself; Update; the download, the restart into the new slot, Home, and the
+# new image marks itself valid. Release builds log at info: the waits match [INF] lines only, and any version;
+# e2e_ota.py checks the boot versions.
+# Touch points are pixels of the 480x800 shots (Home: Settings 240,706; Settings: System 240,145; System:
+# Check for updates 240,448; the offer's popup: Update 240,456).
+timeout:300
+ready
+touch:240,706
+wait-screen
+touch:240,145
+wait-screen
+touch:240,448
+wait-log:firmware offer: \S+
+wait-quiet
+shot:offer
+touch:240,456
+wait-log:firmware \S+ installed
+wait-screen
+shot:installed
+wait-log:Boot slot \S+, state pending-verify, version \S+
+wait-log:firmware marked valid
+shot:new-home

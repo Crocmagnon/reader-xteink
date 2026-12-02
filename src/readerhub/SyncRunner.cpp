@@ -58,17 +58,6 @@ void logHeap(const char* when) {
           unsigned(h.largestBlockBytes), unsigned(HalMemory::getPsramHeap().freeBytes));
 }
 
-// The lowest heap seen while the manifest is parsed and adopted (Review Focus 5: a large manifest).
-struct HeapLow {
-  size_t internalFree = SIZE_MAX, internalBlock = SIZE_MAX, psramFree = SIZE_MAX;
-  void sample() {
-    const HalMemory::HeapStats h = HalMemory::getInternalHeap();
-    internalFree = std::min(internalFree, h.freeBytes);
-    internalBlock = std::min(internalBlock, h.largestBlockBytes);
-    psramFree = std::min(psramFree, HalMemory::getPsramHeap().freeBytes);
-  }
-};
-
 std::string toHex(const uint8_t* bytes, size_t n) {
   static constexpr char DIGITS[] = "0123456789abcdef";
   std::string s(n * 2, '0');
@@ -272,15 +261,23 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
 
 }  // namespace
 
-void beginRequest(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& path,
-                  const uint32_t timeoutMs) {
+void prepareRequest(freeink::SecureHttpClient& http, const uint32_t timeoutMs) {
   http.setCACert(ROOT_CERTS);  // used for https only
   http.setTimeout(timeoutMs);
   // Replaces SecureHttpClient's default (FreeInk-ESP32); reader-hub logs it with the device.
   http.setUserAgent("CrossPoint-ESP32-" CROSSPOINT_VERSION);
+}
+
+std::string hubUrl(const HubConfig& config, const std::string& path) {
   std::string base = config.url;
   while (!base.empty() && base.back() == '/') base.pop_back();
-  http.begin(base + path);
+  return base + path;
+}
+
+void beginRequest(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& path,
+                  const uint32_t timeoutMs) {
+  prepareRequest(http, timeoutMs);
+  http.begin(hubUrl(config, path));
   http.addHeader("Authorization", "Bearer " + config.token);
 }
 

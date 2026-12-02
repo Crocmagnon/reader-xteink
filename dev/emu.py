@@ -159,7 +159,8 @@ def smoke(steps: Path):
     # the CLI's own run directory is `out`: log.txt, shots/*.png, heaps/, run.jsonl, report.html
     img = sd_image(out)
     cmd = [str(UNPACKED / "bin/eink-qemu"), "run", str(BUILD), "--machine", "x4pro", "--sd", str(img),
-           "--out", str(out / "run"), "--script", str(steps), "--quiet", *reader_hub(img, out)]
+           "--out", str(out / "run"), "--script", str(steps), "--quiet", *reader_hub(img, out),
+           *os.environ.get("EMU_ARGS", "").split()]  # more CLI options, e.g. --no-crash-check
     rc = run_cli(cmd, out / "records.jsonl")
     (out / "sd.img").unlink(missing_ok=True)  # 2 GiB sparse, not worth keeping
     run = out / "run"

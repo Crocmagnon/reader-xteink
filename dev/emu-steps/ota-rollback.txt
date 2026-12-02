@@ -1,0 +1,16 @@
+# OTA to a build-crash-test image offered as 2099.1.2 (run with --no-crash-check): it boots pending-verify,
+# aborts before its first screen, and the bootloader goes back to the base slot at the next boot. Touch points:
+# dev/emu-steps/ota.txt.
+timeout:300
+ready
+touch:240,706
+wait-screen
+touch:240,145
+wait-screen
+touch:240,448
+wait-log:firmware offer: \S+
+wait-quiet
+touch:240,456
+wait-log:firmware \S+ installed
+wait-log:Boot slot app1, state pending-verify, version \S+
+wait-log:Boot slot app0, state valid
