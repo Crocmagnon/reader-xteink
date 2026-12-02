@@ -242,6 +242,8 @@ std::optional<SyncOutcome> outcomeFromCode(const std::string& code) {
   return std::nullopt;  // "ok", none
 }
 
+// A stamp before this (2025-01-01, TrustedTime's floor) comes from a clock never set: not shown as a time.
+constexpr int64_t MIN_PLAUSIBLE_EPOCH = 1735689600;
 // After this long in the join or the request, the line counts the seconds.
 constexpr unsigned long ELAPSED_SHOWN_MS = 10000;
 constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
@@ -285,6 +287,8 @@ void ReaderHubActivity::updateStatusLine() {
   }();
   if (failure) {
     statusLine = failure;
+  } else if (status.lastSyncTime > 0 && status.lastSyncTime < MIN_PLAUSIBLE_EPOCH) {
+    statusLine = tr(STR_RH_SYNCED);
   } else if (status.lastSyncTime > 0) {
     const time_t at = time_t(status.lastSyncTime);
     struct tm local;
