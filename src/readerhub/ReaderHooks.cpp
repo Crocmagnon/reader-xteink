@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <set>
 
+#include "HubSession.h"
 #include "Position.h"
 #include "Storage.h"
 #include "SyncRunner.h"
@@ -23,19 +24,6 @@ namespace readerhub {
 namespace {
 
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
-
-// The client state, loaded as the reader-hub screen does; null when it must not be used (an
-// unreadable state must not be saved over).
-std::unique_ptr<ReaderHubClient> load(SyncStatus& status) {
-  auto client = makeUniqueNoThrow<ReaderHubClient>(newId, nullptr);
-  if (!client) {
-    LOG_ERR(TAG, "OOM: client state");
-    return nullptr;
-  }
-  [[maybe_unused]] PsramFirst psram;
-  if (loadState(*client, status) == LoadResult::Unreadable) return nullptr;
-  return client;
-}
 
 }  // namespace
 
@@ -53,16 +41,15 @@ bool isHubBook(const std::string& path) {
 std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
   std::string doc, version;
   if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
-  SyncStatus status;
-  const auto client = load(status);
-  if (!client) return std::nullopt;
+  HubLock lock;
+  if (!lock.usable()) return std::nullopt;
   const auto count = [](void* ctx, const int spine) {
     return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
   };
   auto book = epub;
-  const auto jump = client->takeJump(doc, version, epub->getSpineItemsCount(), count, &book);
+  const auto jump = lock.client().takeJump(doc, version, epub->getSpineItemsCount(), count, &book);
   // Only an applied position changes the state.
-  if (jump && !saveState(*client, status)) LOG_ERR(TAG, "state NOT saved after applying a position");
+  if (jump && !lock.save()) LOG_ERR(TAG, "state NOT saved after applying a position");
   return jump;
 }
 
@@ -86,13 +73,13 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
   if (!here) LOG_DBG(TAG, "%s: no position to queue (spine %d)", doc.c_str(), position.spineIndex);
   const unsigned long countedAt = millis();
 
-  SyncStatus status;
-  const auto client = load(status);
-  if (!client) return;
-  const auto d = client->docs.find(doc);
-  if (d == client->docs.end()) return;  // not adopted from a sync (yet)
+  HubLock lock;
+  if (!lock.usable()) return;
+  ReaderHubClient& client = lock.client();
+  const auto d = client.docs.find(doc);
+  if (d == client.docs.end()) return;  // not adopted from a sync (yet)
   const std::optional<Position> before = d->second.localPosition;
-  const size_t queued = client->queue.size();
+  const size_t queued = client.queue.size();
 
   // Still on the page of the last known position: no write (a jump lands on a page start). Nor for
   // a document opened and closed at a chapter start with no position yet: it was not read.
@@ -103,51 +90,56 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
   // (where a first opening lands: the text reference's spine item, or one before it).
   const bool unread = !atEnd && here && !before && here->fraction == 0.0 &&
                       here->spine <= std::max(0, epub->getSpineIndexForTextReference());
-  if (here && !samePage && !unread) client->queueSetPosition(doc, *here);
-  if (atEnd) client->queueMarkRead(doc);
+  if (here && !samePage && !unread) client.queueSetPosition(doc, *here);
+  if (atEnd) client.queueMarkRead(doc);
 
   // cppcheck-suppress knownConditionTrueFalse ; false positive: queueSetPosition/queueMarkRead above grow the queue
-  if (client->docs[doc].localPosition == before && client->queue.size() == queued) return;
-  const bool saved = saveState(*client, status);
+  if (client.docs[doc].localPosition == before && client.queue.size() == queued) return;
+  const bool saved = lock.save();
   LOG_INF(TAG, "%s closed: spine %d fraction %.4f%s, %u queued, state %s (count %lu ms, total %lu ms)", doc.c_str(),
-          here ? here->spine : -1, here ? here->fraction : 0.0, atEnd ? ", read" : "", unsigned(client->queue.size()),
+          here ? here->spine : -1, here ? here->fraction : 0.0, atEnd ? ", read" : "", unsigned(client.queue.size()),
           saved ? "saved" : "NOT saved", countedAt - start, millis() - start);
 }
 
 bool syncOnSleep(const std::string& sleepBook) {
-  const auto config = loadConfig();
-  if (!config) return false;
-  SyncStatus status;
-  const auto client = load(status);
-  if (!client) {
-    LOG_ERR(TAG, "sleep sync skipped: state unreadable");
-    return false;
-  }
   std::string open, version;
   std::set<std::string> protectedDocs;
   if (parseBookPath(sleepBook, open, version)) protectedDocs.insert(open);
-  client->held = reconcileHeldFiles(client->manifest);
-  const int64_t now = trustedtime::trustedNow();
-  const size_t pending = client->pendingDownloads(open);
-  const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
-  if (!sleepSyncDue(status, now, pending)) {
-    LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
-            status.outcome.c_str());
-    return false;
+  HubConfig config;
+  int64_t lastSync;
+  {
+    HubLock lock;
+    if (!lock.config()) return false;
+    if (!lock.usable()) {
+      LOG_ERR(TAG, "sleep sync skipped: state unreadable");
+      return false;
+    }
+    config = *lock.config();
+    ReaderHubClient& client = lock.client();
+    const SyncStatus& status = lock.status();
+    client.held = reconcileHeldFiles(client.manifest);
+    const int64_t now = trustedtime::trustedNow();
+    const size_t pending = client.pendingDownloads(open);
+    const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
+    if (!sleepSyncDue(status, now, pending)) {
+      LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
+              status.outcome.c_str());
+      return false;
+    }
+    // As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips it.
+    uint16_t battery = 0;
+    if (powerManager.readBatteryPercentage(battery) && battery < 20) {
+      LOG_INF(TAG, "sleep sync skipped: battery %u%%", unsigned(battery));
+      return false;
+    }
+    LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s", age, unsigned(pending),
+            unsigned(client.queue.size()), open.empty() ? "none" : open.c_str());
+    lastSync = status.lastSyncTime;
   }
-  // As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips it.
-  uint16_t battery = 0;
-  if (powerManager.readBatteryPercentage(battery) && battery < 20) {
-    LOG_INF(TAG, "sleep sync skipped: battery %u%%", unsigned(battery));
-    return false;
-  }
-  LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s", age, unsigned(pending),
-          unsigned(client->queue.size()), open.empty() ? "none" : open.c_str());
   const unsigned long start = millis();
-  const int64_t lastSync = status.lastSyncTime;
   // Any key stops it: the user is waking the device.
   bool keyPressed = false;
-  sync(*config, *client, status, protectedDocs,
+  sync(config, hub(), protectedDocs,
        {.trigger = SyncTrigger::Sleep,
         .stop =
             [&] {
@@ -156,11 +148,14 @@ bool syncOnSleep(const std::string& sleepBook) {
             },
         .deadline = start + SLEEP_BUDGET_MS});
   LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");
+  HubLock lock;
+  ReaderHubClient& client = lock.client();
+  SyncStatus& status = lock.status();
   // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncDue).
-  if (status.lastSyncTime != lastSync && client->pendingDownloads(open) > 0) {
+  if (status.lastSyncTime != lastSync && client.pendingDownloads(open) > 0) {
     status.outcome = SLEEP_DOWNLOADS_LEFT;
-    if (!saveState(*client, status)) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");
-    LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client->pendingDownloads(open)),
+    if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");
+    LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client.pendingDownloads(open)),
             SLEEP_DOWNLOADS_LEFT);
   }
   return keyPressed;

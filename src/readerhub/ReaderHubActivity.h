@@ -25,7 +25,6 @@ class ReaderHubActivity final : public UiListActivity {
       : UiListActivity("ReaderHub", renderer, mappedInput, /*wantsTouchLongPress=*/true), resume(resume) {}
 
   void onEnter() override;
-  void onExit() override;
   bool preventAutoSleep() override { return syncing; }
 
  private:
@@ -68,10 +67,11 @@ class ReaderHubActivity final : public UiListActivity {
   // Shows that view, or that search's results, and selects that document, else a new search's first
   // result, else that slot.
   void show(View next, std::string search, Slot focus, int document = -1);
-  std::vector<Row> buildRows(View v, const std::string& search) const;
+  std::vector<Row> buildRows(View v, const std::string& search, uint32_t& generation) const;
   // Documents on the card per collection and per group (once, even if in several of its
   // collections); returns the documents on the card in any collection.
-  unsigned countHeld(std::vector<uint16_t>& perLibrary, std::vector<uint16_t>& perGroup) const;
+  static unsigned countHeld(const readerhub::ReaderHubClient& client, std::vector<uint16_t>& perLibrary,
+                            std::vector<uint16_t>& perGroup);
   int ringOf(Slot slot) const;
   void activateSlot(Slot slot);
   void pickLibrary();
@@ -80,15 +80,12 @@ class ReaderHubActivity final : public UiListActivity {
   void goBack();
   void openDocument(int row);
   void setRead(int row, bool read);
+  bool syncPossible() const;
   void runSync();
   // Under the render lock.
   void updateStatusLine();
 
   const bool resume;
-  std::optional<readerhub::HubConfig> config;
-  std::unique_ptr<readerhub::ReaderHubClient> client;  // the whole client state: heap, never the stack
-  readerhub::SyncStatus status;
-  readerhub::LoadResult loaded = readerhub::LoadResult::Missing;
   std::optional<readerhub::SyncOutcome> lastOutcome;  // of a sync run on this visit
   bool syncing = false;
   readerhub::SyncPhase phase = readerhub::SyncPhase::Requesting;
@@ -104,6 +101,8 @@ class ReaderHubActivity final : public UiListActivity {
   uint8_t slotCount = 0;
   std::string libraryLabel, collectionLabel;
   std::vector<Row> rows;
+  uint32_t rowsGeneration = 0;                             // of the manifest the rows index (HubLock::generation())
+  const readerhub::ReaderHubClient* listClient = nullptr;  // under the HubLock buildScreen holds, for provideRow
   char valueBuf[32]{};
   OptionPopup optionPopup;
 };

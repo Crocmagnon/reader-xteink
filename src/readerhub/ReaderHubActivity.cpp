@@ -11,6 +11,7 @@
 #include <tuple>
 #include <utility>
 
+#include "HubSession.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
@@ -24,7 +25,6 @@
 #include "util/BookProgress.h"
 
 namespace fui = freeink::ui;
-using readerhub::LoadResult;
 using readerhub::SyncOutcome;
 using readerhub::SyncPhase;
 
@@ -84,14 +84,19 @@ bool contains(const std::string& text, const std::string& needle) {
 }  // namespace
 
 void ReaderHubActivity::onEnter() {
-  config = readerhub::loadConfig();
-  client = makeUniqueNoThrow<readerhub::ReaderHubClient>(readerhub::newId, nullptr);
-  if (client) {
-    [[maybe_unused]] readerhub::PsramFirst psram;
-    loaded = readerhub::loadState(*client, status);
-    if (loaded != LoadResult::Unreadable) client->held = readerhub::reconcileHeldFiles(client->manifest);
-  } else {
-    LOG_ERR("RHUB", "OOM: client state");
+  readerhub::hub().reload();
+  int doc = -1;
+  {
+    readerhub::HubLock lock;
+    if (lock.usable()) {
+      [[maybe_unused]] readerhub::PsramFirst psram;
+      lock.client().held = readerhub::reconcileHeldFiles(lock.client().manifest);
+      if (resume) {
+        const auto& docs = lock.client().manifest.documents;
+        const auto it = std::find_if(docs.begin(), docs.end(), [](const auto& d) { return d.id == returnTo.document; });
+        if (it != docs.end()) doc = int(it - docs.begin());
+      }
+    }
   }
   updateStatusLine();
   UiListActivity::onEnter();
@@ -99,25 +104,15 @@ void ReaderHubActivity::onEnter() {
   app.on(ACTION_BACK, &ReaderHubActivity::backActionTrampoline, this);
 
   if (!resume) returnTo.query.clear();
-  int doc = -1;
-  if (client && resume) {
-    const auto& docs = client->manifest.documents;
-    const auto it = std::find_if(docs.begin(), docs.end(), [](const auto& d) { return d.id == returnTo.document; });
-    if (it != docs.end()) doc = int(it - docs.begin());
-  }
   show(remembered(), returnTo.query, Slot::Sync, doc);
-}
-
-void ReaderHubActivity::onExit() {
-  UiListActivity::onExit();
-  client.reset();
 }
 
 // The view shown last, else the first collection.
 ReaderHubActivity::View ReaderHubActivity::remembered() const {
   View v;
-  if (!client) return v;
-  const auto& m = client->manifest;
+  readerhub::HubLock lock;
+  if (!lock.usable()) return v;
+  const auto& m = lock.client().manifest;
   v.group = groupIndex(m, returnTo.group);
   v.library = returnTo.library == ALL_ID ? ALL : libraryIndex(m, returnTo.library);
   if (v.library >= 0) v.group = libraryGroup(m, v.library);
@@ -128,15 +123,16 @@ ReaderHubActivity::View ReaderHubActivity::remembered() const {
   return v;
 }
 
-unsigned ReaderHubActivity::countHeld(std::vector<uint16_t>& perLibrary, std::vector<uint16_t>& perGroup) const {
-  const auto& m = client->manifest;
+unsigned ReaderHubActivity::countHeld(const readerhub::ReaderHubClient& client, std::vector<uint16_t>& perLibrary,
+                                      std::vector<uint16_t>& perGroup) {
+  const auto& m = client.manifest;
   perLibrary.assign(m.libraries.size(), 0);
   perGroup.assign(m.groups.size(), 0);
   const std::vector<int> libGroup = libraryGroups(m);
   std::vector<bool> counted(m.groups.size());
   unsigned total = 0;
   for (const auto& d : m.documents) {
-    if (client->held.count(d.id) == 0) continue;
+    if (client.held.count(d.id) == 0) continue;
     std::fill(counted.begin(), counted.end(), false);
     bool listed = false;
     for (const auto& r : d.ranks) {
@@ -155,11 +151,16 @@ unsigned ReaderHubActivity::countHeld(std::vector<uint16_t>& perLibrary, std::ve
 }
 
 // Collections in manifest order, each by rank; a document is listed where it first appears.
-std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, const std::string& search) const {
+// The generation of the manifest the rows index goes to `generation`.
+std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, const std::string& search,
+                                                                 uint32_t& generation) const {
   [[maybe_unused]] readerhub::PsramFirst psram;  // per-document: the rows stay, the rest is transient
   std::vector<Row> out;
-  if (!client || (v.library == -1 && search.empty())) return out;
-  const auto& m = client->manifest;
+  readerhub::HubLock lock;
+  generation = lock.generation();
+  if (!lock.usable() || (v.library == -1 && search.empty())) return out;
+  readerhub::ReaderHubClient& client = lock.client();
+  const auto& m = client.manifest;
   const std::vector<int> libGroup = libraryGroups(m);
   const auto shown = [&](const uint16_t lib) {
     if (!search.empty() || (v.library == ALL && v.group < 0)) return true;
@@ -167,7 +168,7 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   };
   std::vector<std::tuple<uint16_t, int, uint16_t>> byPlace;  // collection, rank, document
   for (size_t i = 0; i < m.documents.size(); i++) {
-    if (client->held.count(m.documents[i].id) == 0) continue;
+    if (client.held.count(m.documents[i].id) == 0) continue;
     for (const auto& r : m.documents[i].ranks)
       if (r.library < m.libraries.size() && shown(r.library)) byPlace.emplace_back(r.library, r.rank, uint16_t(i));
   }
@@ -183,18 +184,19 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
       continue;
     Row row;
     row.index = i;
-    const std::string s = client->status(d.id);
+    const std::string s = client.status(d.id);
     row.status = s == "read" ? Row::Read : s == "reading" ? Row::Reading : Row::Unread;
     // A progress file exists only for a document opened on this device.
     if (row.status == Row::Reading)
-      row.percent = int8_t(loadBookProgress(readerhub::filePath(d.id, client->held.at(d.id))));
+      row.percent = int8_t(loadBookProgress(readerhub::filePath(d.id, client.held.at(d.id))));
     out.push_back(row);
   }
   return out;
 }
 
 void ReaderHubActivity::show(View next, std::string search, const Slot focus, const int document) {
-  std::vector<Row> nextRows = buildRows(next, search);  // reads progress files: outside the lock
+  uint32_t generation;
+  std::vector<Row> nextRows = buildRows(next, search, generation);  // reads progress files: outside the render lock
   int selected = -1;
   for (size_t i = 0; i < nextRows.size(); i++)
     if (document >= 0 && nextRows[i].index == document) selected = int(i);
@@ -202,14 +204,17 @@ void ReaderHubActivity::show(View next, std::string search, const Slot focus, co
   if (selected < 0 && focus == Slot::Search && !search.empty() && !nextRows.empty()) selected = 0;
   {
     RenderLock lock(*this);
+    readerhub::HubLock hubLock;
+    // A sync replaced the manifest meanwhile: the next loop pass rebuilds the rows (handleCustomInput).
+    if (hubLock.generation() != generation) return;
     view = next;
     query = std::move(search);
     slotCount = 0;
     slots[slotCount++] = Slot::Sync;
     slots[slotCount++] = Slot::Search;
     title = query.empty() ? tr(STR_READER_HUB) : "“" + query + "”";
-    if (client && query.empty() && view.library != -1) {
-      const auto& m = client->manifest;
+    if (hubLock.usable() && query.empty() && view.library != -1) {
+      const auto& m = hubLock.client().manifest;
       slots[slotCount++] = Slot::Library;
       libraryLabel = view.group >= 0     ? m.groups[view.group].name
                      : view.library >= 0 ? m.libraries[view.library].name
@@ -222,6 +227,7 @@ void ReaderHubActivity::show(View next, std::string search, const Slot focus, co
       returnTo.library = view.library >= 0 ? m.libraries[view.library].id : ALL_ID;
     }
     rows = std::move(nextRows);
+    rowsGeneration = generation;
     activeNav().reset();
   }
   moveSelectionTo(selected >= 0 ? selected + slotCount : ringOf(focus));
@@ -251,9 +257,11 @@ constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
 
 void ReaderHubActivity::updateStatusLine() {
   char line[96];
+  readerhub::HubLock lock;
+  const readerhub::SyncStatus& status = lock.status();
   const auto failure = [&]() -> const char* {
-    if (!config) return tr(STR_RH_NOT_CONFIGURED);
-    if (!client || loaded == LoadResult::Unreadable) return tr(STR_RH_STATE_UNREADABLE);
+    if (!lock.config()) return tr(STR_RH_NOT_CONFIGURED);
+    if (!lock.usable()) return tr(STR_RH_STATE_UNREADABLE);
     if (syncing && downloadCount > 0) {
       snprintf(line, sizeof(line), tr(STR_RH_DOWNLOADING), downloadIndex, downloadCount);
       return line;
@@ -269,7 +277,7 @@ void ReaderHubActivity::updateStatusLine() {
     if (!outcome) return nullptr;
     switch (*outcome) {
       case SyncOutcome::Offline:
-        snprintf(line, sizeof(line), tr(STR_RH_OFFLINE), unsigned(client->queue.size()));
+        snprintf(line, sizeof(line), tr(STR_RH_OFFLINE), unsigned(lock.client().queue.size()));
         return line;
       case SyncOutcome::Unreachable:
         return tr(STR_RH_UNREACHABLE);
@@ -278,7 +286,7 @@ void ReaderHubActivity::updateStatusLine() {
       case SyncOutcome::Error:
         return tr(STR_RH_SYNC_FAILED);
       case SyncOutcome::Stopped:
-        snprintf(line, sizeof(line), tr(STR_RH_STOPPED), unsigned(client->queue.size()));
+        snprintf(line, sizeof(line), tr(STR_RH_STOPPED), unsigned(lock.client().queue.size()));
         return line;
       case SyncOutcome::Ok:
         break;
@@ -293,7 +301,7 @@ void ReaderHubActivity::updateStatusLine() {
     const time_t at = time_t(status.lastSyncTime);
     struct tm local;
     localtime_r(&at, &local);
-    const auto missing = unsigned(client->pendingDownloads());
+    const auto missing = unsigned(lock.client().pendingDownloads());
     if (missing > 0) {
       snprintf(line, sizeof(line), tr(STR_RH_SYNCED_AT_MISSING), local.tm_hour, local.tm_min, missing);
     } else {
@@ -307,10 +315,10 @@ void ReaderHubActivity::updateStatusLine() {
 
 void ReaderHubActivity::provideRow(void* ctx, const uint16_t index, fui::ListItem& item) {
   auto* self = static_cast<ReaderHubActivity*>(ctx);
-  if (index >= self->rows.size()) return;
+  if (!self->listClient || index >= self->rows.size()) return;
   const Row& row = self->rows[index];
   item.actionValue = static_cast<int16_t>(index);
-  const auto& d = self->client->manifest.documents[row.index];
+  const auto& d = self->listClient->manifest.documents[row.index];
   item.label = d.title.c_str();
   // Articles have a site, books authors.
   const std::string& by = d.site.empty() ? d.authors : d.site;
@@ -431,6 +439,10 @@ void ReaderHubActivity::buildScreen(UiScreen& screen) {
     screen.centeredText(empty, theme.bodyText);
     return;
   }
+  // The rows' strings point into the manifest until list() is done. A sync replaced it since the rows were
+  // built: nothing is drawn, the next loop pass rebuilds them (handleCustomInput).
+  readerhub::HubLock lock;
+  if (!lock.usable() || lock.generation() != rowsGeneration) return;
   fui::ListProps props;
   props.rowProvider = &ReaderHubActivity::provideRow;
   props.rowProviderCtx = this;
@@ -443,7 +455,9 @@ void ReaderHubActivity::buildScreen(UiScreen& screen) {
   props.subtitleText = theme.smallText;
   props.subtitleText.maxLines = 2;
   syncListViewport(screen, props, slotCount);
+  listClient = &lock.client();
   screen.list(props);
+  listClient = nullptr;
 }
 
 void ReaderHubActivity::drawFooter() {
@@ -469,6 +483,13 @@ void ReaderHubActivity::render(RenderLock&& lock) {
 }
 
 bool ReaderHubActivity::handleCustomInput() {
+  // A sync replaced the manifest the rows index.
+  bool stale;
+  {
+    readerhub::HubLock lock;
+    stale = !syncing && lock.generation() != rowsGeneration;
+  }
+  if (stale) show(remembered(), query, Slot::Sync);
   return optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
 }
 
@@ -540,7 +561,7 @@ void ReaderHubActivity::goBack() {
 void ReaderHubActivity::activateSlot(const Slot slot) {
   switch (slot) {
     case Slot::Sync:
-      if (config && client && loaded != LoadResult::Unreadable) runSync();
+      if (syncPossible()) runSync();
       break;
     case Slot::Search:
       openSearch();
@@ -554,8 +575,16 @@ void ReaderHubActivity::activateSlot(const Slot slot) {
   }
 }
 
+bool ReaderHubActivity::syncPossible() const {
+  readerhub::HubLock lock;
+  return lock.config() && lock.usable();
+}
+
 void ReaderHubActivity::openSearch() {
-  if (!client) return;
+  {
+    readerhub::HubLock lock;
+    if (!lock.usable()) return;
+  }
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_SEARCH), query, QUERY_MAX,
                                                            InputType::Text);
   if (!keyboard) {
@@ -572,31 +601,35 @@ void ReaderHubActivity::openSearch() {
 // "All", then groups and ungrouped collections in the manifest's order: a group takes its first
 // collection's place, and opens on its first collection with documents on the card.
 void ReaderHubActivity::pickLibrary() {
-  if (!client) return;
-  const auto& m = client->manifest;
-  std::vector<uint16_t> perLibrary, perGroup;
-  const unsigned total = countHeld(perLibrary, perGroup);
-  const std::vector<int> libGroup = libraryGroups(m);
-  std::vector<int> opens(m.groups.size(), -1);  // per group
-  for (size_t i = 0; i < m.libraries.size(); i++) {
-    const int g = libGroup[i];
-    if (g >= 0 && (opens[g] < 0 || (perLibrary[opens[g]] == 0 && perLibrary[i] > 0))) opens[g] = int(i);
-  }
   std::vector<View> targets{View{-1, ALL}};
-  std::vector<std::string> options{withCount(tr(STR_RH_ALL), total)};
-  std::vector<bool> shown(m.groups.size(), false);
+  std::vector<std::string> options;
   int current = 0;
-  for (size_t i = 0; i < m.libraries.size(); i++) {
-    const int g = libGroup[i];
-    if (g >= 0 && shown[g]) continue;
-    if (g >= 0 ? g == view.group : int(i) == view.library) current = int(targets.size());
-    if (g >= 0) {
-      shown[g] = true;
-      targets.push_back(View{g, opens[g]});
-      options.push_back(withCount(m.groups[g].name, perGroup[g]));
-    } else {
-      targets.push_back(View{-1, int(i)});
-      options.push_back(withCount(m.libraries[i].name, perLibrary[i]));
+  {
+    readerhub::HubLock lock;
+    if (!lock.usable()) return;
+    const auto& m = lock.client().manifest;
+    std::vector<uint16_t> perLibrary, perGroup;
+    const unsigned total = countHeld(lock.client(), perLibrary, perGroup);
+    const std::vector<int> libGroup = libraryGroups(m);
+    std::vector<int> opens(m.groups.size(), -1);  // per group
+    for (size_t i = 0; i < m.libraries.size(); i++) {
+      const int g = libGroup[i];
+      if (g >= 0 && (opens[g] < 0 || (perLibrary[opens[g]] == 0 && perLibrary[i] > 0))) opens[g] = int(i);
+    }
+    options.push_back(withCount(tr(STR_RH_ALL), total));
+    std::vector<bool> shown(m.groups.size(), false);
+    for (size_t i = 0; i < m.libraries.size(); i++) {
+      const int g = libGroup[i];
+      if (g >= 0 && shown[g]) continue;
+      if (g >= 0 ? g == view.group : int(i) == view.library) current = int(targets.size());
+      if (g >= 0) {
+        shown[g] = true;
+        targets.push_back(View{g, opens[g]});
+        options.push_back(withCount(m.groups[g].name, perGroup[g]));
+      } else {
+        targets.push_back(View{-1, int(i)});
+        options.push_back(withCount(m.libraries[i].name, perLibrary[i]));
+      }
     }
   }
   {
@@ -609,19 +642,24 @@ void ReaderHubActivity::pickLibrary() {
 
 // "All" of the group, then its collections.
 void ReaderHubActivity::pickCollection() {
-  if (!client || view.group < 0) return;
-  const auto& m = client->manifest;
-  std::vector<uint16_t> perLibrary, perGroup;
-  countHeld(perLibrary, perGroup);
-  const std::vector<int> libGroup = libraryGroups(m);
+  if (view.group < 0) return;
   std::vector<int> targets{ALL};
-  std::vector<std::string> options{withCount(tr(STR_RH_ALL_COLLECTIONS), perGroup[view.group])};
+  std::vector<std::string> options;
   int current = 0;
-  for (size_t i = 0; i < m.libraries.size(); i++) {
-    if (libGroup[i] != view.group) continue;
-    if (int(i) == view.library) current = int(targets.size());
-    targets.push_back(int(i));
-    options.push_back(withCount(m.libraries[i].name, perLibrary[i]));
+  {
+    readerhub::HubLock lock;
+    if (!lock.usable()) return;
+    const auto& m = lock.client().manifest;
+    std::vector<uint16_t> perLibrary, perGroup;
+    countHeld(lock.client(), perLibrary, perGroup);
+    const std::vector<int> libGroup = libraryGroups(m);
+    options.push_back(withCount(tr(STR_RH_ALL_COLLECTIONS), perGroup[view.group]));
+    for (size_t i = 0; i < m.libraries.size(); i++) {
+      if (libGroup[i] != view.group) continue;
+      if (int(i) == view.library) current = int(targets.size());
+      targets.push_back(int(i));
+      options.push_back(withCount(m.libraries[i].name, perLibrary[i]));
+    }
   }
   {
     RenderLock lock(*this);
@@ -641,44 +679,64 @@ void ReaderHubActivity::onRowLongPress(const int index) {
   app.clearTapFlash();
   if (index < 0 || index >= listCount()) return;
   const bool read = rows[index].status == Row::Read;
+  std::string title;
+  {
+    readerhub::HubLock lock;
+    if (!lock.usable() || lock.generation() != rowsGeneration) return;
+    title = lock.client().manifest.documents[rows[index].index].title;
+  }
   {
     const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
     RenderLock lock(*this);
-    optionPopup.show("", client->manifest.documents[rows[index].index].title.c_str(), options, 2, 0,
-                     [this, index, read](const int choice) {
-                       if (choice == 0) openDocument(index);
-                       if (choice == 1) setRead(index, !read);
-                     });
+    optionPopup.show("", title.c_str(), options, 2, 0, [this, index, read](const int choice) {
+      if (choice == 0) openDocument(index);
+      if (choice == 1) setRead(index, !read);
+    });
   }
   requestUpdate();
 }
 
 void ReaderHubActivity::openDocument(const int index) {
-  const auto& doc = client->manifest.documents[rows[index].index];
-  returnTo.document = doc.id;
+  std::string path;
+  {
+    readerhub::HubLock lock;
+    if (!lock.usable() || lock.generation() != rowsGeneration) return;
+    const auto& doc = lock.client().manifest.documents[rows[index].index];
+    returnTo.document = doc.id;
+    path = readerhub::filePath(doc.id, lock.client().held.at(doc.id));
+  }
   returnTo.query = query;
-  const std::string path = readerhub::filePath(doc.id, client->held.at(doc.id));
   returnTo.path = path;
   LOG_INF("RHUB", "opening %s", path.c_str());
   onSelectBook(path);
 }
 
 void ReaderHubActivity::setRead(const int index, const bool read) {
-  if (index < 0 || index >= listCount() || loaded == LoadResult::Unreadable) return;
-  const std::string& doc = client->manifest.documents[rows[index].index].id;
+  if (index < 0 || index >= listCount()) return;
+  std::string doc;
   {
-    RenderLock lock(*this);
-    read ? client->queueMarkRead(doc) : client->queueMarkUnread(doc);
+    RenderLock renderLock(*this);
+    readerhub::HubLock lock;
+    if (!lock.usable() || lock.generation() != rowsGeneration) return;
+    doc = lock.client().manifest.documents[rows[index].index].id;
+    read ? lock.client().queueMarkRead(doc) : lock.client().queueMarkUnread(doc);
     rows[index].status = read ? Row::Read : Row::Unread;
     rows[index].percent = -1;
   }
-  const bool saved = readerhub::saveState(*client, status);
-  LOG_INF("RHUB", "marked %s %s, %u queued, state %s", doc.c_str(), read ? "read" : "unread",
-          unsigned(client->queue.size()), saved ? "saved" : "NOT saved");
+  {
+    readerhub::HubLock lock;
+    const bool saved = lock.save();
+    LOG_INF("RHUB", "marked %s %s, %u queued, state %s", doc.c_str(), read ? "read" : "unread",
+            unsigned(lock.client().queue.size()), saved ? "saved" : "NOT saved");
+  }
   requestUpdate();
 }
 
 void ReaderHubActivity::runSync() {
+  const readerhub::HubConfig config = [] {
+    readerhub::HubLock lock;
+    return *lock.config();  // runSync() runs only when syncPossible()
+  }();
   {
     RenderLock lock(*this);
     syncing = true;
@@ -694,7 +752,7 @@ void ReaderHubActivity::runSync() {
   // The main loop is blocked while the sync runs: pump the input here, as upstream's downloads do.
   bool back = false, home = false;
   const SyncOutcome outcome =
-      readerhub::sync(*config, *client, status, {},
+      readerhub::sync(config, readerhub::hub(), {},
                       {.trigger = readerhub::SyncTrigger::Manual,
                        .stop =
                            [&] {
