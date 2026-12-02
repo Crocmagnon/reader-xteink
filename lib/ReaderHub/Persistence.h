@@ -18,7 +18,7 @@ struct SyncStatus {
   std::string outcome;       // a short machine-readable code of how it ended ("" = none yet)
   // The last attempt, successful or not; a sync the user stopped records nothing.
   int64_t lastAttemptTime = 0;     // unix seconds, 0 = none
-  std::string lastAttemptOutcome;  // same codes as `outcome`, "" = none
+  std::string lastAttemptOutcome;  // an outcomeCode() value, never SLEEP_DOWNLOADS_LEFT; "" = none
   bool operator==(const SyncStatus&) const = default;
 };
 

@@ -663,32 +663,35 @@ void ReaderHubActivity::runSync() {
   unsigned long lastProgressDraw = 0;
   // The main loop is blocked while the sync runs: pump the input here, as upstream's downloads do.
   bool back = false, home = false;
-  const SyncOutcome outcome = readerhub::sync(
-      *config, *client, status, {},
-      [&] {
-        mappedInput.update(true);
-        back = back || mappedInput.isPressed(MappedInputManager::Button::Back) ||
-               mappedInput.wasPressed(MappedInputManager::Button::Back);
-        home = home || mappedInput.wasHomeGesture();
-        return back || home;
-      },
-      [&](const size_t done, const size_t total) {
-        {
-          RenderLock lock(*this);
-          downloadIndex = unsigned(done) + 1;
-          downloadCount = unsigned(total);
-          updateStatusLine();
-        }
-        LOG_INF("RHUB", "status line: %s", statusLine.c_str());
-        // Immediate: a deferred update waits for the end of the loop pass, which the sync blocks. A
-        // refresh holds the sync about 0.5 s (emulator): the first and last steps, else one per
-        // PROGRESS_REDRAW_MS.
-        const unsigned long now = millis();
-        if (done == 0 || done + 1 == total || now - lastProgressDraw >= PROGRESS_REDRAW_MS) {
-          lastProgressDraw = now;
-          requestUpdate(true);
-        }
-      });
+  const SyncOutcome outcome =
+      readerhub::sync(*config, *client, status, {},
+                      {.trigger = readerhub::SyncTrigger::Manual,
+                       .stop =
+                           [&] {
+                             mappedInput.update(true);
+                             back = back || mappedInput.isPressed(MappedInputManager::Button::Back) ||
+                                    mappedInput.wasPressed(MappedInputManager::Button::Back);
+                             home = home || mappedInput.wasHomeGesture();
+                             return back || home;
+                           },
+                       .progress =
+                           [&](const size_t done, const size_t total) {
+                             {
+                               RenderLock lock(*this);
+                               downloadIndex = unsigned(done) + 1;
+                               downloadCount = unsigned(total);
+                               updateStatusLine();
+                             }
+                             LOG_INF("RHUB", "status line: %s", statusLine.c_str());
+                             // Immediate: a deferred update waits for the end of the loop pass, which the sync blocks.
+                             // A refresh holds the sync about 0.5 s (emulator): the first and last steps, else one per
+                             // PROGRESS_REDRAW_MS.
+                             const unsigned long now = millis();
+                             if (done == 0 || done + 1 == total || now - lastProgressDraw >= PROGRESS_REDRAW_MS) {
+                               lastProgressDraw = now;
+                               requestUpdate(true);
+                             }
+                           }});
 
   {
     RenderLock lock(*this);

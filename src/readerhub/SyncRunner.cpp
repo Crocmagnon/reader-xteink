@@ -52,6 +52,19 @@ const char* outcomeCode(const SyncOutcome outcome) {
   return "stopped";
 }
 
+int64_t nowSeconds() {
+  const int64_t trusted = trustedtime::trustedNow();
+  return trusted ? trusted : int64_t(time(nullptr));
+}
+
+// The timezone setting applies through TZ.
+tm localNow() {
+  const time_t now = time_t(nowSeconds());
+  tm local{};
+  localtime_r(&now, &local);
+  return local;
+}
+
 void logHeap(const char* when) {
   const HalMemory::HeapStats h = HalMemory::getInternalHeap();
   LOG_INF(TAG, "internal heap %s sync: free %u, largest block %u; psram free %u", when, unsigned(h.freeBytes),
@@ -228,6 +241,8 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
   const int64_t now = trustedtime::trustedNow();
   status.lastSyncTime = now ? now : int64_t(time(nullptr));
   status.outcome = "ok";
+  status.lastAttemptTime = status.lastSyncTime;
+  status.lastAttemptOutcome = "ok";
   if (!saveState(client, status)) return SyncOutcome::Error;
   LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
           unsigned(client.manifest.documents.size()), unsigned(result.downloads.size()),
@@ -291,14 +306,16 @@ void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs) {
 }
 
 SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress,
-                 const unsigned long deadline) {
+                 const std::set<std::string>& protectedDocs, const SyncOptions& options) {
+  const unsigned long deadline = options.deadline;
   // Once stopped, stays stopped (the check may consume an input edge).
   bool stopped = false;
   const StopCheck stopNow = [&] {
-    return stopped || (stopped = stop() || (deadline != 0 && long(millis() - deadline) >= 0));
+    return stopped || (stopped = options.stop() || (deadline != 0 && long(millis() - deadline) >= 0));
   };
   logHeap("before");
+  const unsigned long start = millis();
+  appendSyncLog(syncLogStart(localNow(), options.trigger));
   const bool wifiWasUp = WiFi.status() == WL_CONNECTED;
   SyncOutcome outcome;
   if (!wifiWasUp && !joinWifi(stopNow)) {
@@ -306,13 +323,21 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
   } else {
     WifiPowerSaveGuard powerSave;
     syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline));
-    outcome = exchange(config, client, status, protectedDocs, stopNow, progress, deadline);
+    outcome = exchange(config, client, status, protectedDocs, stopNow, options.progress, deadline);
   }
   if (!wifiWasUp) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
   LOG_INF(TAG, "sync outcome: %s", outcomeCode(outcome));
+  // Ok was already saved with its attempt where the reply was adopted.
+  if (outcome != SyncOutcome::Stopped && outcome != SyncOutcome::Ok) {
+    status.lastAttemptTime = nowSeconds();
+    status.lastAttemptOutcome = outcomeCode(outcome);
+    if (!saveState(client, status)) LOG_ERR(TAG, "state NOT saved after a failed sync");
+  }
+  appendSyncLog(
+      syncLogEnd(localNow(), options.trigger, outcomeCode(outcome), (millis() - start + 500) / 1000, !wifiWasUp));
   logHeap("after");
   return outcome;
 }

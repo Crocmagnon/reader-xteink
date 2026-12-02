@@ -8,6 +8,7 @@
 #include <string>
 
 #include "Persistence.h"
+#include "SyncLog.h"
 
 namespace freeink {
 class SecureHttpClient;
@@ -27,15 +28,21 @@ using StopCheck = std::function<bool()>;
 // Called before each file download: done files so far, files to download.
 using Progress = std::function<void(size_t done, size_t total)>;
 
+struct SyncOptions {
+  SyncTrigger trigger;
+  StopCheck stop;
+  Progress progress;
+  // A millis() time (0: none) that also caps the waits stop cannot interrupt (clock sync, HTTP connect and
+  // read timeouts), so it is a ceiling for the whole sync, Wi-Fi join included.
+  unsigned long deadline = 0;
+};
+
 // `client` and `status` as loadState() filled them (never after LoadResult::Unreadable). Once the
-// reply is adopted, `status` records the time and outcome "ok" and the state is saved; a failure
-// saves nothing.
+// reply is adopted, `status` records the time and outcome "ok" and the state is saved. Every outcome
+// but Stopped records the attempt (lastAttempt*) and saves the state; every outcome is logged to sync.log.
 // protectedDocs: open documents, never deleted, re-versioned or repositioned.
-// deadline: a millis() time (0: none) that also caps the waits stop cannot interrupt (clock sync,
-// HTTP connect and read timeouts), so it is a ceiling for the whole sync, Wi-Fi join included.
 SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress = {},
-                 unsigned long deadline = 0);
+                 const std::set<std::string>& protectedDocs, const SyncOptions& options);
 
 // The request setup of every reader-hub call (sync, files, firmware): the TLS roots, the timeout, our
 // User-Agent, begin() on <config.url><path> and the device token.
