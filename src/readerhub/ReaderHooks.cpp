@@ -55,13 +55,14 @@ std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
   if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
   SyncStatus status;
   const auto client = load(status);
-  if (!client || !client->positionToApply(doc)) return std::nullopt;
-  const auto jump = client->takeJump(doc, version, epub->getSpineItemsCount(), [&](const int spine) {
-    return ChapterXPathResolver::countVisibleText(epub, spine);
-  });
-  if (!client->positionToApply(doc) && !saveState(*client, status)) {
-    LOG_ERR(TAG, "state NOT saved after applying a position");
-  }
+  if (!client) return std::nullopt;
+  const auto count = [](void* ctx, const int spine) {
+    return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
+  };
+  auto book = epub;
+  const auto jump = client->takeJump(doc, version, epub->getSpineItemsCount(), count, &book);
+  // Only an applied position changes the state.
+  if (jump && !saveState(*client, status)) LOG_ERR(TAG, "state NOT saved after applying a position");
   return jump;
 }
 

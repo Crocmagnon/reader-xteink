@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-#include "ReaderHubClient.h"
+#include "Position.h"
 
 class Epub;
 class Section;
