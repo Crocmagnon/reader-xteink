@@ -17,9 +17,9 @@ HubSession& hub() {
 }
 
 void HubSession::ensureLoaded() {
-  if (!config) config = loadConfig();
   if (stateLoaded) return;
   stateLoaded = true;
+  config = loadConfig();
   // One client for the life of the device, in PSRAM first: it holds every document of the manifest.
   [[maybe_unused]] PsramFirst psram;
   client = makeUniqueNoThrow<ReaderHubClient>(newId, nullptr);
@@ -32,6 +32,7 @@ void HubSession::ensureLoaded() {
 
 void HubSession::reload() {
   HubLock lock(*this);
+  config = loadConfig();
   if (!client || loaded == LoadResult::Unreadable) stateLoaded = false;
   ensureLoaded();
 }

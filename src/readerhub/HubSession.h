@@ -18,7 +18,7 @@ class HubLock;
 // by the screen, the reader's hooks and the sync, which reach it through a HubLock.
 class HubSession {
  public:
-  // Retries what failed to load (no config, no client, an unreadable state); keeps what loaded.
+  // Re-reads the config (the user may have fixed it) and retries a state that failed to load (no client, unreadable).
   void reload();
 
  private:
