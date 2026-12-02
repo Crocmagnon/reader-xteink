@@ -16,6 +16,9 @@ namespace readerhub {
 struct SyncStatus {
   int64_t lastSyncTime = 0;  // unix seconds of the last complete sync, 0 = never
   std::string outcome;       // a short machine-readable code of how it ended ("" = none yet)
+  // The last attempt, successful or not; a sync the user stopped records nothing.
+  int64_t lastAttemptTime = 0;     // unix seconds, 0 = none
+  std::string lastAttemptOutcome;  // same codes as `outcome`, "" = none
   bool operator==(const SyncStatus&) const = default;
 };
 
@@ -31,7 +34,7 @@ bool sleepSyncDue(const SyncStatus& status, int64_t now, size_t pendingDownloads
 
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than
 // misreading, and the storage layer sets the file aside.
-constexpr uint32_t STATE_FORMAT_VERSION = 1;
+constexpr uint32_t STATE_FORMAT_VERSION = 2;
 
 enum class StateLoad { Ok, Corrupt, WrongVersion };
 

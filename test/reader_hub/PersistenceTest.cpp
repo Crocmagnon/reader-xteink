@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 
 #include "Persistence.h"
 
@@ -81,6 +83,32 @@ TEST(Persistence, RoundTripKeepsEverythingButHeld) {
   EXPECT_EQ(b.manifest, a.manifest);
   EXPECT_EQ(st2, st);
   EXPECT_TRUE(b.held.empty());
+}
+
+TEST(Persistence, StateRoundTripsLastAttempt) {
+  const SyncStatus st{1700000000, "offline", 1700003600, "token"};
+  ReaderHubClient a = filled(), b(seqId, nullptr);
+  SyncStatus st2;
+  ASSERT_EQ(load(save(a, st), b, st2), StateLoad::Ok);
+  EXPECT_EQ(st2, st);
+}
+
+// Written by the version 1 writer, before the last attempt was added.
+TEST(Persistence, ReadsVersionOneState) {
+  std::ifstream f(std::string(READER_HUB_FIXTURES) + "/state-v1.bin", std::ios::binary);
+  std::stringstream bytes;
+  bytes << f.rdbuf();
+  ASSERT_FALSE(bytes.str().empty());
+
+  const ReaderHubClient a = filled();
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus st;
+  ASSERT_EQ(load(bytes.str(), b, st), StateLoad::Ok);
+  EXPECT_EQ(st, (SyncStatus{1700000000, "offline", 0, ""}));
+  EXPECT_EQ(b.queue, a.queue);
+  EXPECT_EQ(b.docs, a.docs);
+  EXPECT_EQ(b.toApply, a.toApply);
+  EXPECT_EQ(b.manifest, a.manifest);
 }
 
 TEST(Persistence, EmptyClientRoundTrips) {
