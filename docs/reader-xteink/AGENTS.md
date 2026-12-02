@@ -369,4 +369,7 @@ internal heap before, at its lowest during (sampled at each chunk) and after the
 ## Merging upstream
 
 On a branch from `main`: `git fetch upstream && git merge upstream/develop`, resolve conflicts, run
-`mise run build`, open a PR against `main`.
+`mise run build`, open a PR against `main`. Land it by pushing the merge commit to `main` as a
+fast-forward (`git push origin <merge>:main` while `main` is still its first parent), not with the PR's
+squash button (the only one the repository allows): a squash drops upstream's history, and the next merge
+would replay those commits as conflicts. GitHub then marks the PR merged.
