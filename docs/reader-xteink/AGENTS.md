@@ -305,9 +305,9 @@ now use the simulator and the emulator for those.
   again, re-runs included (the release job cannot create a release that already exists); if the tag must move too,
   delete it (`git push origin :xteink-<version>`) and tag again.
 - Superseding: a bad published release is never fixed in place. Tag the next version, `N+1`.
-- Dry run: `gh workflow run reader-xteink-release.yml -R Crocmagnon/reader-xteink -f version=<version>` builds
+- Dry run: `gh workflow run reader-xteink-release.yml -R Crocmagnon/reader-xteink -f version=<version>` (a valid one, e.g. `2026.12.1`) builds
   `main` into a **draft** only (no tag is created, nothing is published). Delete the draft afterwards, and always
-  before tagging the same version.
+  before tagging the same version (the tag run cannot create a release that already exists).
 
 ## Rollback
 
