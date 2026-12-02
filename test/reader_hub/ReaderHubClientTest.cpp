@@ -217,6 +217,18 @@ TEST_F(ClientTest, AckDropsOnlySentUpdates) {
   EXPECT_EQ(queueIds(), std::vector<std::string>{later});
 }
 
+TEST_F(ClientTest, MarkDuringSyncSurvivesAdoption) {
+  reading();
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueMarkRead("d");  // queued while the request was in flight
+  const std::string later = c.queue.back().id;
+  const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.1, 3, "w0")}}), sent);
+  ASSERT_TRUE(r.accepted);
+  EXPECT_EQ(queueIds(), std::vector<std::string>{later});
+  EXPECT_EQ(c.status("d"), "read");
+}
+
 TEST_F(ClientTest, TokensRewriteQueuedUpdates) {
   reading();
   d().pendingCycleToken = "tok";
