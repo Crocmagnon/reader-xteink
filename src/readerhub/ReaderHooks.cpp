@@ -147,13 +147,14 @@ bool syncOnSleep(const std::string& sleepBook) {
   const int64_t lastSync = status.lastSyncTime;
   // Any key stops it: the user is waking the device.
   bool keyPressed = false;
-  sync(
-      *config, *client, status, protectedDocs,
-      [&] {
-        gpio.update();
-        return keyPressed = keyPressed || gpio.wasAnyPressed();
-      },
-      {}, start + SLEEP_BUDGET_MS);
+  sync(*config, *client, status, protectedDocs,
+       {.trigger = SyncTrigger::Sleep,
+        .stop =
+            [&] {
+              gpio.update();
+              return keyPressed = keyPressed || gpio.wasAnyPressed();
+            },
+        .deadline = start + SLEEP_BUDGET_MS});
   LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");
   // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncDue).
   if (status.lastSyncTime != lastSync && client->pendingDownloads(open) > 0) {

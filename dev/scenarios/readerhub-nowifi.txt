@@ -1,0 +1,13 @@
+# No network: the Wi-Fi join fails. Run with CROSSPOINT_SIM_WIFI_CONNECT=fail, READER_HUB_URL and
+# READER_HUB_TOKEN set (any values: the join fails first) and SIM_LANGUAGE=FR. The status line goes
+# through the join phase to "offline"; dev/e2e_readerhub.py checks sync.log afterwards.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: Connexion au Wi-Fi…
+0:WAIT:status line: Hors ligne · \d+ en attente
+500:SHOT
+800:QUIT

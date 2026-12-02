@@ -100,6 +100,11 @@ def e2e(env):
         closed = f"http://127.0.0.1:{s.getsockname()[1]}"  # bound, never listening: refused
         sim("dev/scenarios/readerhub-offline.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
 
+    sim("dev/scenarios/readerhub-nowifi.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail")
+    sync_log = (ROOT / "dev/out/sim/readerhub-nowifi/sd/.reader-hub/sync.log").read_text()
+    assert re.search(r"sync manual: offline after \d+ s", sync_log), sync_log
+    print("sync.log: manual sync offline")
+
     stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
     sim("dev/scenarios/readerhub-browse.txt", env, SIM_LANGUAGE="FR")
     reset()

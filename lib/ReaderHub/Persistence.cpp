@@ -214,6 +214,8 @@ bool writeState(const ReaderHubClient& c, const SyncStatus& status, const StateS
   w.u32(STATE_FORMAT_VERSION);
   w.i64(status.lastSyncTime);
   w.str(status.outcome);
+  w.i64(status.lastAttemptTime);
+  w.str(status.lastAttemptOutcome);
 
   w.u32(c.queue.size());
   for (const auto& u : c.queue) writeUpdate(w, u);
@@ -276,10 +278,17 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
     return why;
   };
   if (r.u32() != MAGIC || !r.ok) return fail(StateLoad::Corrupt);
-  if (r.u32() != STATE_FORMAT_VERSION) return fail(r.ok ? StateLoad::WrongVersion : StateLoad::Corrupt);
+  const uint32_t version = r.u32();
+  if (version < 1 || version > STATE_FORMAT_VERSION) return fail(r.ok ? StateLoad::WrongVersion : StateLoad::Corrupt);
 
   status.lastSyncTime = r.i64();
   status.outcome = r.str();
+  status.lastAttemptTime = 0;
+  status.lastAttemptOutcome.clear();
+  if (version >= 2) {
+    status.lastAttemptTime = r.i64();
+    status.lastAttemptOutcome = r.str();
+  }
 
   c.queue.clear();
   for (uint32_t i = 0, n = r.count(); i < n && r.ok; i++) c.queue.push_back(readUpdate(r));
