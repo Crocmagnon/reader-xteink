@@ -33,6 +33,7 @@ class Activity {
   // Last chance to queue activity-owned state before sleep events are drained.
   virtual void prepareForSleep() {}
   virtual void loop() {}
+  const std::string& getName() const { return name; }  // reader-hub: the sync worker's screen check
 
   virtual void render(RenderLock&&) {}
 

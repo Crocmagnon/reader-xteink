@@ -19,6 +19,8 @@ class SecureHttpClient;
 // again if the sync turned it on.
 namespace readerhub {
 
+class HubSession;
+
 enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped };
 
 // Polled while the sync waits or transfers; true stops it (the user left the screen, a time
@@ -42,12 +44,12 @@ struct SyncOptions {
   unsigned long deadline = 0;
 };
 
-// `client` and `status` as loadState() filled them (never after LoadResult::Unreadable). Once the
-// reply is adopted, `status` records the time and outcome "ok" and the state is saved. Every outcome
-// but Stopped records the attempt (lastAttempt*) and saves the state; every outcome is logged to sync.log.
+// `session` must be usable (HubLock::usable()). Every access to it is a short HubLock, never held across a
+// network wait. Once the reply is adopted, the status records the time and outcome "ok" and the state is saved. Every
+// outcome but Stopped records the attempt (lastAttempt*) and saves the state; every outcome is logged to sync.log.
 // protectedDocs: open documents, never deleted, re-versioned or repositioned.
-SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const SyncOptions& options);
+SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
+                 const SyncOptions& options);
 
 // The request setup of every reader-hub call (sync, files, firmware): the TLS roots, the timeout, our
 // User-Agent, begin() on <config.url><path> and the device token.
@@ -68,9 +70,10 @@ struct HeapLow {
     psramFree = std::min(psramFree, HalMemory::getPsramHeap().freeBytes);
   }
 };
-// Before the first https request of a session: waits up to timeoutMs for SNTP (certificate dates).
+// Before the first https request of a session: waits up to timeoutMs for SNTP (certificate dates), or until
+// stop returns true (checked every 200 ms).
 constexpr uint32_t CLOCK_WAIT_MS = 5000;
-void syncClockForTls(const HubConfig& config, uint32_t timeoutMs);
+void syncClockForTls(const HubConfig& config, uint32_t timeoutMs, const StopCheck& stop = nullptr);
 
 // A UUID v4 from the hardware RNG, for ReaderHubClient's update IDs.
 std::string newId(void* ctx);

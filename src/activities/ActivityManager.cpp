@@ -420,6 +420,11 @@ void ActivityManager::popActivity() {
 
 bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
 
+const std::string& ActivityManager::currentName() const {  // reader-hub
+  static const std::string none;
+  return currentActivity ? currentActivity->getName() : none;
+}
+
 bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();
 }

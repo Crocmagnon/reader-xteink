@@ -8,6 +8,7 @@
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <esp_random.h>
+#include <esp_sntp.h>
 #include <mbedtls/sha256.h>
 
 #include <algorithm>
@@ -17,7 +18,9 @@
 #include <memory>
 #include <vector>
 
+#include "HubSession.h"
 #include "Storage.h"
+#include "SyncWorker.h"
 #include "WifiCredentialStore.h"
 #include "certs.h"
 #include "network/WifiPowerSaveGuard.h"
@@ -33,6 +36,7 @@ namespace {
 
 constexpr unsigned long JOIN_TIMEOUT_MS = 10000;  // per network, as the sleep path
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
+constexpr uint32_t CLOCK_SLICE_MS = 200;  // the SNTP wait checks the stop this often
 
 const char* outcomeCode(const SyncOutcome outcome) {
   switch (outcome) {
@@ -187,13 +191,19 @@ uint32_t capped(const uint32_t ms, const unsigned long deadline) {
   return left <= 1 ? 1 : std::min<uint32_t>(ms, uint32_t(left));
 }
 
-SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                     const std::set<std::string>& protectedDocs, const StopCheck& stop, const Progress& progress,
-                     const PhaseChange& phase, const unsigned long deadline) {
+// The session is locked in short scopes, never across a network wait.
+SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
+                     const StopCheck& stop, const Progress& progress, const PhaseChange& phase,
+                     const unsigned long deadline) {
   removeLeftovers();
-  client.held = reconcileHeldFiles(client.manifest);
+  size_t knownDocuments;
+  {
+    HubLock lock(session);
+    lock.client().held = reconcileHeldFiles(lock.client().manifest);
+    knownDocuments = lock.client().manifest.documents.size();
+  }
   auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
-  auto reader = makeUniqueNoThrow<ManifestReader>(client.manifest.documents.size());
+  auto reader = makeUniqueNoThrow<ManifestReader>(knownDocuments);
   if (!http || !reader) {
     LOG_ERR(TAG, "OOM: sync client");
     return SyncOutcome::Error;
@@ -203,10 +213,10 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
   std::vector<std::string> sentIds;
   std::string body;
   {
+    HubLock lock(session);
     [[maybe_unused]] PsramFirst psram;
-    body = client.buildRequest(sentIds);
+    body = lock.client().buildRequest(sentIds);
   }
-  HeapLow low;
   beginRequest(*http, config, "/api/v1/sync", capped(HTTP_TIMEOUT_MS, deadline));
   http->addHeader("Content-Type", "application/json");
   const int code = http->sendRequest(
@@ -226,31 +236,38 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     LOG_ERR(TAG, "reply rejected (incomplete manifest or count mismatch)");
     return SyncOutcome::Error;
   }
+  if (stop()) return SyncOutcome::Stopped;  // not adopted: the updates stay queued
 
   ApplyResult result;
   {
-    [[maybe_unused]] PsramFirst psram;
-    // The parse only grows: its end holds the parsed reply next to the previous manifest.
-    low.sample();
-    result = client.applyReply(*reader, sentIds, protectedDocs);
-    low.sample();
-    reader.reset();
-  }
-  LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
-          unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
-  const int64_t now = trustedtime::trustedNow();
-  status.lastSyncTime = now ? now : int64_t(time(nullptr));
-  status.outcome = "ok";
-  status.lastAttemptTime = status.lastSyncTime;
-  status.lastAttemptOutcome = "ok";
-  if (!saveState(client, status)) return SyncOutcome::Error;
-  LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
-          unsigned(client.manifest.documents.size()), unsigned(result.downloads.size()),
-          unsigned(result.deletes.size()), unsigned(client.queue.size()));
+    HubLock lock(session);
+    HeapLow low;
+    {
+      [[maybe_unused]] PsramFirst psram;
+      // The parse only grows: its end holds the parsed reply next to the previous manifest.
+      low.sample();
+      result = lock.client().applyReply(*reader, sentIds, protectedDocs);
+      low.sample();
+      reader.reset();
+    }
+    lock.noteAdoption();
+    LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
+            unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
+    const int64_t now = trustedtime::trustedNow();
+    SyncStatus& status = lock.status();
+    status.lastSyncTime = now ? now : int64_t(time(nullptr));
+    status.outcome = "ok";
+    status.lastAttemptTime = status.lastSyncTime;
+    status.lastAttemptOutcome = "ok";
+    if (!lock.save()) return SyncOutcome::Error;
+    LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
+            unsigned(lock.client().manifest.documents.size()), unsigned(result.downloads.size()),
+            unsigned(result.deletes.size()), unsigned(lock.client().queue.size()));
 
-  for (const std::string& doc : result.deletes) {
-    removeDocumentFiles(doc);
-    client.held.erase(doc);
+    for (const std::string& doc : result.deletes) {
+      removeDocumentFiles(doc);
+      lock.client().held.erase(doc);
+    }
   }
   if (phase && !result.downloads.empty()) phase(SyncPhase::Downloading);
   bool failed = false;
@@ -258,19 +275,26 @@ SyncOutcome exchange(const HubConfig& config, ReaderHubClient& client, SyncStatu
     const auto& [doc, version] = result.downloads[i];
     if (stop()) return SyncOutcome::Stopped;
     if (progress) progress(i, result.downloads.size());
-    const auto& docs = client.manifest.documents;
-    const auto d = std::find_if(docs.begin(), docs.end(), [&](const Document& x) { return x.id == doc; });
-    if (d == docs.end()) continue;
-    LOG_INF(TAG, "downloading %s (%lld bytes)", doc.c_str(), (long long)d->fileSize);
-    if (!download(*http, config, doc, version, d->fileSize, capped(HTTP_TIMEOUT_MS, deadline), stop)) {
+    int64_t fileSize;
+    {
+      HubLock lock(session);
+      const auto& docs = lock.client().manifest.documents;
+      const auto d = std::find_if(docs.begin(), docs.end(), [&](const Document& x) { return x.id == doc; });
+      if (d == docs.end()) continue;
+      fileSize = d->fileSize;
+    }
+    LOG_INF(TAG, "downloading %s (%lld bytes)", doc.c_str(), (long long)fileSize);
+    if (!download(*http, config, doc, version, fileSize, capped(HTTP_TIMEOUT_MS, deadline), stop)) {
       if (stop()) return SyncOutcome::Stopped;
       failed = true;
       continue;
     }
-    const auto held = client.held.find(doc);
-    if (held != client.held.end() && held->second != version) removeBookFile(filePath(doc, held->second));
+    HubLock lock(session);
+    auto& held = lock.client().held;
+    const auto previous = held.find(doc);
+    if (previous != held.end() && previous->second != version) removeBookFile(filePath(doc, previous->second));
     [[maybe_unused]] PsramFirst psram;
-    client.held[doc] = version;
+    held[doc] = version;
   }
   return failed ? SyncOutcome::Error : SyncOutcome::Ok;
 }
@@ -297,17 +321,27 @@ void beginRequest(freeink::SecureHttpClient& http, const HubConfig& config, cons
   http.addHeader("Authorization", "Bearer " + config.token);
 }
 
-void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs) {
+void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs, const StopCheck& stop) {
   // wolfSSL checks certificate dates: after a power loss the clock may restart at the NVS floor, before the
   // server certificate's notBefore. Nothing tells whether the RTC was adopted at boot, so always wait (bounded)
   // for SNTP before the first TLS request; a failure is not fatal, the clock may already be right.
-  if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(timeoutMs)) {
-    LOG_INF(TAG, "clock not synced");
+  if (config.url.rfind("https://", 0) != 0) return;
+  // syncNow() restarts SNTP at each call, so it only starts it here (no wait); the sync callback persists the
+  // floor. Reading COMPLETED resets the status: read it once per slice.
+  trustedtime::syncNow(0);
+  const unsigned long start = millis();
+  while (sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED) {
+    const unsigned long waited = millis() - start;
+    if (waited >= timeoutMs || (stop && stop())) {
+      LOG_INF(TAG, "clock not synced after %lu ms", waited);
+      return;
+    }
+    delay(std::min<unsigned long>(CLOCK_SLICE_MS, timeoutMs - waited));
   }
 }
 
-SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& status,
-                 const std::set<std::string>& protectedDocs, const SyncOptions& options) {
+SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
+                 const SyncOptions& options) {
   const unsigned long deadline = options.deadline;
   // Once stopped, stays stopped (the check may consume an input edge).
   bool stopped = false;
@@ -325,19 +359,26 @@ SyncOutcome sync(const HubConfig& config, ReaderHubClient& client, SyncStatus& s
   } else {
     if (options.phase) options.phase(SyncPhase::Requesting);
     WifiPowerSaveGuard powerSave;
-    syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline));
-    outcome = exchange(config, client, status, protectedDocs, stopNow, options.progress, options.phase, deadline);
+    syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline), stopNow);
+    outcome = stopNow() ? SyncOutcome::Stopped
+                        : exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline);
   }
-  if (!wifiWasUp) {
+  // Once stopped, nothing more is saved: only an adopted reply (saved then) keeps its outcome.
+  if (outcome != SyncOutcome::Ok && stopNow()) outcome = SyncOutcome::Stopped;
+  if (!wifiWasUp && currentScreen() == Screen::Busy) {
+    // An upstream network screen may have brought the radio up since; it handles it and reboots on exit.
+    LOG_INF(TAG, "radio left on: a busy screen is in front");
+  } else if (!wifiWasUp) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
   LOG_INF(TAG, "sync outcome: %s", outcomeCode(outcome));
   // Ok was already saved with its attempt where the reply was adopted.
   if (outcome != SyncOutcome::Stopped && outcome != SyncOutcome::Ok) {
-    status.lastAttemptTime = nowSeconds();
-    status.lastAttemptOutcome = outcomeCode(outcome);
-    if (!saveState(client, status)) LOG_ERR(TAG, "state NOT saved after a failed sync");
+    HubLock lock(session);
+    lock.status().lastAttemptTime = nowSeconds();
+    lock.status().lastAttemptOutcome = outcomeCode(outcome);
+    if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a failed sync");
   }
   appendSyncLog(
       syncLogEnd(localNow(), options.trigger, outcomeCode(outcome), (millis() - start + 500) / 1000, !wifiWasUp));

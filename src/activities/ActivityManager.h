@@ -130,6 +130,7 @@ class ActivityManager {
   uint32_t visit() const { return screenVisit; }
   // reader-hub: the render task has painted a screen other than the boot splash (the OTA mark-valid test).
   bool firstFrameDone() const { return framePainted.load(std::memory_order_acquire); }
+  const std::string& currentName() const;  // reader-hub: the screen in front, "" before the first one
   bool remoteTurn(bool forward, bool chapter);
   // A remote button mapped to the reader menu (true) or to a new clipping (false).
   bool remoteShortcut(bool readerMenu);

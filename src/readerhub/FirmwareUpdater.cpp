@@ -23,6 +23,7 @@
 
 #include "Storage.h"
 #include "SyncRunner.h"
+#include "SyncWorker.h"
 #include "network/FirmwareBoardTag.h"
 
 #define TAG "RHUB"
@@ -106,13 +107,14 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
 #else
 // Upstream's OtaUpdater::installUpdate, with reader-hub as the source (OTA design, "The install"). It runs on
 // the main task, inside OtaUpdateActivity::loop(), and blocks it: main.cpp's loop() cannot reach
-// enterDeepSleep() (the only caller of both sleep syncs) until it returns, and the manual sync runs only on the
-// reader-hub screen, so no sync overlaps an install.
+// enterDeepSleep() (the only caller of both sleep syncs) until it returns, no request() can start a worker pass,
+// and the running one is joined first, so no sync overlaps an install.
 FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback onProgress, void* ctx) {
   processedSize = 0;
   if (!isUpdateNewer()) return UPDATE_OLDER_ERROR;
   const std::optional<HubConfig> config = loadConfig();
   if (!config) return NOT_CONFIGURED;
+  if (!worker::stopAndJoin()) return INTERNAL_UPDATE_ERROR;  // a sync still runs: it would share the radio
 
   const HalMemory::HeapStats before = HalMemory::getInternalHeap();
   LOG_INF(TAG, "internal heap before install: free %u, largest block %u", unsigned(before.freeBytes),

@@ -1,0 +1,19 @@
+# A book opened during a background sync, on the real binary: the internal heap's low point while the reader
+# opens next to the sync worker. Not run yet: a stopped sync switches the radio off, and eink-qemu's Wi-Fi model
+# breaks the heap after that (docs/reader-xteink/AGENTS.md), until the Wi-Fi manager keeps the radio on.
+# Card: documents held with others still to download (e.g. a card a stopped simulator sync left), READER_HUB_URL on
+# dev/slow_proxy.py <stack url> (each file held 3 s) as the guest sees it. Touch points as readerhub.txt's; the
+# first document of the list at 240,215.
+ready
+touch:240,490
+wait-log:Entering activity: ReaderHub
+wait-quiet
+heap:before-sync
+touch:388,62
+wait-log:downloading \S+ \(\d+ bytes\)
+mark:open-during-sync
+touch:240,215
+wait-log:Entering activity: EpubReader
+wait-log:Page render
+heap:book-open-during-sync
+shot:book

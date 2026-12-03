@@ -7,6 +7,7 @@
 
 #include "Storage.h"
 #include "SyncRunner.h"
+#include "SyncWorker.h"
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
 
@@ -16,8 +17,8 @@
 // button hints. Only documents whose file is on the card are listed. Buttons walk one ring: the header's
 // and the bar's controls, then the documents. A dropdown opens a picker; a held Confirm or a long-press
 // on a document offers to mark it read or unread. Search lists every document whose title, authors or
-// site contain the query; Back leaves the results. The sync runs in the foreground; Back or Home during
-// it stops it and leaves the screen.
+// site contain the query; Back leaves the results. Sync asks the background sync worker for a pass; the screen stays
+// usable meanwhile and follows the pass from the worker's snapshot.
 class ReaderHubActivity final : public UiListActivity {
  public:
   // resume: back from a reader-hub document, show where it was opened from and select it.
@@ -25,8 +26,6 @@ class ReaderHubActivity final : public UiListActivity {
       : UiListActivity("ReaderHub", renderer, mappedInput, /*wantsTouchLongPress=*/true), resume(resume) {}
 
   void onEnter() override;
-  void onExit() override;
-  bool preventAutoSleep() override { return syncing; }
 
  private:
   static constexpr freeink::ui::ActionId ACTION_BAR = ACTION_USER;  // value: the Slot
@@ -48,7 +47,7 @@ class ReaderHubActivity final : public UiListActivity {
   };
 
   // Documents only; the ring puts the slots before them.
-  int listCount() const override { return syncing ? 0 : static_cast<int>(rows.size()); }
+  int listCount() const override { return static_cast<int>(rows.size()); }
   void buildScreen(UiScreen& screen) override;
   void activateIndex(int index) override;
   void onRowLongPress(int index) override;
@@ -64,36 +63,50 @@ class ReaderHubActivity final : public UiListActivity {
   static void backActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   void buildHeader(UiScreen& screen, int ring);
-  View remembered() const;
-  // Shows that view, or that search's results, and selects that document, else a new search's first
-  // result, else that slot.
-  void show(View next, std::string search, Slot focus, int document = -1);
-  std::vector<Row> buildRows(View v, const std::string& search) const;
+  // The view of these ids (a group's or empty; a collection's, ALL_ID or empty), else the first collection.
+  static View resolve(const readerhub::Manifest& m, const std::string& group, const std::string& library);
+  // Shows the view of those ids, or that search's results, and selects that document, else a new search's
+  // first result, else that slot. Ids: a sync may replace the manifest meanwhile. keepPlace: the same view with
+  // new rows; the scroll and the selection are left alone, and the ring position of that document is returned
+  // (-1: not listed) for the caller to select. The ids may be returnTo's or selectedDocument: show() writes those
+  // only after its last read of the ids.
+  int show(const std::string& group, const std::string& library, std::string search, Slot focus,
+           const std::string& document = {}, bool keepPlace = false);
+  std::vector<Row> buildRows(View v, const std::string& search, uint32_t& generation) const;
+  // The remembered view and the query again, the scroll and the selected document kept: after an adoption or new
+  // files on the card.
+  void refreshRows();
+  // Moves the selection (follow: pulls the viewport to it) and notes its document.
+  void select(int ring, bool follow = true);
+  void noteSelection();
+  // The current row of the document drawn at that row of the frame on the panel, -1 if it cannot be known.
+  int currentRow(int drawnRow);
   // Documents on the card per collection and per group (once, even if in several of its
   // collections); returns the documents on the card in any collection.
-  unsigned countHeld(std::vector<uint16_t>& perLibrary, std::vector<uint16_t>& perGroup) const;
+  static unsigned countHeld(const readerhub::ReaderHubClient& client, std::vector<uint16_t>& perLibrary,
+                            std::vector<uint16_t>& perGroup);
   int ringOf(Slot slot) const;
   void activateSlot(Slot slot);
   void pickLibrary();
   void pickCollection();
   void openSearch();
   void goBack();
-  void openDocument(int row);
-  void setRead(int row, bool read);
-  void runSync();
+  // The manifest id of that row, empty if a sync replaced the manifest since the rows were built.
+  std::string rowDocument(int row) const;
+  void openDocument(const std::string& id);
+  void setRead(const std::string& id, bool read);
+  void startSync();
+  // Polls the worker each loop pass: redraws the status line when a pass starts or ends, at a phase change,
+  // every ELAPSED_REDRAW_MS for the counter, and as PROGRESS_REDRAW_MS allows for downloads, with the files
+  // landed since. force: redraws it now.
+  void followSync(bool force = false);
   // Under the render lock.
   void updateStatusLine();
 
   const bool resume;
-  std::optional<readerhub::HubConfig> config;
-  std::unique_ptr<readerhub::ReaderHubClient> client;  // the whole client state: heap, never the stack
-  readerhub::SyncStatus status;
-  readerhub::LoadResult loaded = readerhub::LoadResult::Missing;
-  std::optional<readerhub::SyncOutcome> lastOutcome;  // of a sync run on this visit
-  bool syncing = false;
-  readerhub::SyncPhase phase = readerhub::SyncPhase::Requesting;
-  unsigned elapsedSeconds = 0;                    // in this phase, once it shows (0: not yet)
-  unsigned downloadIndex = 0, downloadCount = 0;  // during a sync's downloads
+  bool syncing = false;                 // a pass ran at the last followSync()
+  readerhub::worker::Snapshot shown{};  // the one the status line shows
+  unsigned long lastCounterDraw = 0, lastProgressDraw = 0;
   std::string statusLine;
 
   // The view, the query and the slots, with labels copied out of the manifest: a sync replaces it
@@ -104,6 +117,15 @@ class ReaderHubActivity final : public UiListActivity {
   uint8_t slotCount = 0;
   std::string libraryLabel, collectionLabel;
   std::vector<Row> rows;
+  uint32_t rowsGeneration = 0;  // of the manifest the rows index (HubLock::generation())
+  // A tap aims at the frame on the panel, which rows rebuilt since may not match: the rows that frame drew
+  // (kept from a rebuild to the next draw only) and its manifest's generation. Epochs count the rows built.
+  uint32_t rowsEpoch = 0, drawnEpoch = 0;
+  std::vector<Row> drawnRows;
+  uint32_t drawnGeneration = 0;
+  // The selected document's id, to find it again once a sync replaced the manifest the rows index.
+  std::string selectedDocument;
+  const readerhub::ReaderHubClient* listClient = nullptr;  // under the HubLock buildScreen holds, for provideRow
   char valueBuf[32]{};
   OptionPopup optionPopup;
 };
