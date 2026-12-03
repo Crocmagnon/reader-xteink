@@ -36,9 +36,7 @@ const char* outcomeCode(const SyncOutcome outcome) {
 }
 
 std::optional<SyncOutcome> outcomeFromCode(const std::string_view code) {
-  for (const SyncOutcome outcome : {SyncOutcome::Ok, SyncOutcome::Offline, SyncOutcome::Unreachable,
-                                    SyncOutcome::TokenRefused, SyncOutcome::Error, SyncOutcome::Stopped,
-                                    SyncOutcome::NotAllowed}) {
+  for (const SyncOutcome outcome : SYNC_OUTCOMES) {
     if (code == outcomeCode(outcome)) return outcome;
   }
   return std::nullopt;

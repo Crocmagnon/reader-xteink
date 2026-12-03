@@ -222,9 +222,7 @@ TEST(FileName, RoundTripAndRejects) {
 }
 
 TEST(PersistenceTest, OutcomeCodesRoundTrip) {
-  for (const SyncOutcome outcome : {SyncOutcome::Ok, SyncOutcome::Offline, SyncOutcome::Unreachable,
-                                    SyncOutcome::TokenRefused, SyncOutcome::Error, SyncOutcome::Stopped,
-                                    SyncOutcome::NotAllowed}) {
+  for (const SyncOutcome outcome : SYNC_OUTCOMES) {
     EXPECT_EQ(outcomeFromCode(outcomeCode(outcome)), outcome) << outcomeCode(outcome);
   }
   EXPECT_EQ(outcomeFromCode(""), std::nullopt);

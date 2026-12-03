@@ -37,6 +37,9 @@ bool sleepSyncDue(const SyncStatus& status, int64_t now, size_t pendingDownloads
 
 // How a sync ended. NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
 enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped, NotAllowed };
+constexpr SyncOutcome SYNC_OUTCOMES[] = {SyncOutcome::Ok,           SyncOutcome::Offline, SyncOutcome::Unreachable,
+                                         SyncOutcome::TokenRefused, SyncOutcome::Error,   SyncOutcome::Stopped,
+                                         SyncOutcome::NotAllowed};
 // Its code, kept in lastAttemptOutcome and written to sync.log; Stopped's is ATTEMPT_STOPPED.
 const char* outcomeCode(SyncOutcome outcome);
 // None for "" and any other code.
