@@ -1,5 +1,6 @@
 #pragma once
 #include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
 
 #include <map>
 #include <optional>
@@ -18,21 +19,27 @@ constexpr char DIR[] = "/.reader-hub";
 // large card leaves internal RAM to Wi-Fi and TLS. Global: while open, other tasks' plain mallocs
 // (lwIP, the Wi-Fi driver, the render task) go to PSRAM too; IDF supports that (it is what
 // CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP does), only slower: keep windows short and off the
-// transfers. Nests; main task only.
+// transfers. Nests, also across tasks (the UI and the sync worker): the count and the switch change together
+// under a spinlock, so the last window to close restores the default.
 #if defined(BOARD_HAS_PSRAM) && !defined(SIMULATOR) && !defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
 #error "PsramFirst restores CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (sdkconfig)"
 #endif
 struct PsramFirst {
 #if defined(BOARD_HAS_PSRAM) && defined(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL)
   PsramFirst() {
+    portENTER_CRITICAL(&lock);
     if (depth++ == 0) heap_caps_malloc_extmem_enable(0);
+    portEXIT_CRITICAL(&lock);
   }
   ~PsramFirst() {
+    portENTER_CRITICAL(&lock);
     if (--depth == 0) heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+    portEXIT_CRITICAL(&lock);
   }
 
  private:
   static inline int depth = 0;
+  static inline portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 #endif
 };
 
