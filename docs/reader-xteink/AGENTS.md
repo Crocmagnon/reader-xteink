@@ -116,6 +116,9 @@ Scenarios (`dev/scenarios/`):
   (`CROSSPOINT_SIM_WIFI_CONNECT=fail`: one automatic attempt, then `En pause`; entering again tries no join; Sync
   joins again), `readerhub-wifi-off.txt` (seeded `{"wifi": "off", "wifi-idle-off": 0.05}`: entering joins nothing,
   `Wi-Fi éteint`; Sync joins; once the radio is off, the sleep sync is skipped before any hub work),
+  `readerhub-wifi-popup.txt` (fresh SD: the indicator, the three positions from its popup, `settings.json` written
+  once per change), `readerhub-always-off.txt` (seeded `{"wifi": "always"}`, `CROSSPOINT_SIM_WIFI_CONNECT=fail`:
+  Éteint during the boot join stops it within 1 s, then the radio goes off),
   `readerhub-idle-off.txt` (seeded `{"wifi": "on-demand", "wifi-idle-off": 0.05}`: the radio the entry's sync
   switched on goes off about 3 s after it, checked from the log's timestamps).
 - `readerhub-e2e.txt`, `readerhub-e2e-read.txt`, `readerhub-offline.txt`: the end-to-end journey, run by
@@ -219,6 +222,20 @@ Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. T
 already saved on the device (Settings, Wi-Fi). Files live next to it: `<document-id>-<version>.epub` and
 `state.bin`.
 
+Wi-Fi and syncs (design: `docs/superpowers/specs/2026-12-02-sync-wifi-design.md`). Outside upstream's network
+screens, the radio belongs to the Wi-Fi manager (`src/readerhub/WifiManager.cpp`, its rules host-tested in
+`lib/ReaderHub/WifiPolicy.h`). It has three positions, chosen from the Wi-Fi indicator on the reader-hub screen and
+kept in `/.reader-hub/settings.json` (`{"wifi": "on-demand", "wifi-idle-off": 3.0}`, the delay in minutes):
+`always` (joins at boot and whenever the radio is found off), `on-demand` (the default: a sync switches it on) and
+`off` (only Sync switches it on). A radio the manager switched on goes off after the idle delay without a sync
+(not in `always`), at sleep and when the USB drive is shown. An automatic sync that finds no network pauses the
+automatic syncs (`En pause` on the status line) until a manual sync, a join, a connection made by another screen, a
+change of position or a power loss; the pause survives deep sleep. Syncs run on a worker task
+(`src/readerhub/SyncWorker.cpp`), started by Sync and by the reader-hub screen's triggers (entering it, back from a
+document, mark read or unread); the sleep sync runs in the sleep path. Each sync, each switch on or off and each
+pause change is a line of `/.reader-hub/sync.log` (local time); past 64 KB it is renamed `sync.log.1`, replacing the
+older one.
+
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):
 
@@ -228,8 +245,8 @@ to use another clone or worktree):
   book `reading` at the device's spine and fraction), `readerhub-e2e-read` (on that SD: mark it read from the list,
   the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
   on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-browse`,
-  `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-idle-off`,
-  their `sync.log` checked). It puts
+  `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-wifi-popup`,
+  `-always-off`, `-idle-off`, their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
 - `mise run emu-readerhub`: the same journey on the real binary in eink-qemu, from the card `readerhub-e2e` made
   (`dev/emu-steps/readerhub.txt`: open, read, close, resume, the same EPUB outside reader-hub for comparison, mark
