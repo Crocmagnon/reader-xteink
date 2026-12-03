@@ -8,6 +8,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -41,8 +42,10 @@ bool offForSetting = false;  // "off" was chosen while a sync used the radio: it
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;
 
+// Set by any task when the radio changed: the main task's next tick() reads it.
+std::atomic<bool> checkNow{true};
+
 // Main task only.
-bool checkNow = true;
 // The reason of tick()'s next switch-on in "always": the boot join until a join pass starts.
 const char* switchOnReason = "boot";
 
@@ -146,8 +149,6 @@ void begin() {
 void tick() {
   static unsigned long lastCheck = 0;
   static Screen lastScreen = Screen::SyncFriendly;
-  static WifiMode seenMode = WifiMode::OnDemand;
-  static bool seenPaused = false;
   const Screen screen = currentScreen();
   const unsigned long now = millis();
   if (!checkNow && screen == lastScreen && now - lastCheck < CHECK_MS) return;
@@ -184,11 +185,9 @@ void tick() {
     if (radio == Radio::Off) offForSetting = false;
     keepPause();
     const int level = radio == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
-    changed = radio != seenRadio || level != seenLevel || policy.mode() != seenMode || policy.paused() != seenPaused;
+    changed = radio != seenRadio || level != seenLevel;  // what the indicator shows
     seenRadio = radio;
     seenLevel = level;
-    seenMode = policy.mode();
-    seenPaused = policy.paused();
   }
   if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
@@ -217,11 +216,15 @@ bool paused() {
   return policy.paused();
 }
 
-void setMode(const WifiMode mode) {
+bool setMode(const WifiMode mode) {
   RadioAction action;
   WifiSettings settings;
   {
     Guard guard;
+    if (mode == policy.mode()) {
+      LOG_INF(TAG, "wifi position %s, unchanged", wifiModeName(mode));
+      return false;
+    }
     const Radio radio = readRadio();
     action = policy.setMode(mode, radio);
     offForSetting = mode == WifiMode::Off && action == RadioAction::None && radio != Radio::Off;
@@ -237,6 +240,7 @@ void setMode(const WifiMode mode) {
   LOG_INF(TAG, "wifi position %s%s", wifiModeName(mode), written ? "" : ", settings.json NOT written");
   if (action == RadioAction::SwitchOff) logEvent("wifi off: setting");
   if (action == RadioAction::SwitchOn) requestJoin("setting");
+  return true;
 }
 
 Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<void()>& joining) {
@@ -255,8 +259,11 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
     if (switchingOn) switchedOnByManager = true;
   }
   if (switchingOn) logEvent(actor == Actor::Gesture ? "wifi on: gesture" : "wifi on: auto");
+  checkNow = true;
   if (joining) joining();
-  if (joinSaved(stop)) return Acquire::Connected;
+  const bool joined = joinSaved(stop);
+  checkNow = true;
+  if (joined) return Acquire::Connected;
   return stop() ? Acquire::Stopped : Acquire::NoNetwork;
 }
 
@@ -300,7 +307,9 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
     if (switchingOn) switchedOnByManager = true;
   }
   if (switchingOn) logEvent(std::string("wifi on: ") + reason);
+  checkNow = true;
   const bool joined = joinSaved(stop);
+  checkNow = true;
   if (!joined && stop()) LOG_INF(TAG, "join (%s) stopped", reason);
   bool resumed;
   {

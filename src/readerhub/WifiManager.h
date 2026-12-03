@@ -13,16 +13,16 @@ namespace readerhub::wifi {
 // "always", the first tick() on a screen that does not own the radio hands the boot join to the sync worker
 // (the boot screen counts as one that does).
 void begin();
-// Main task, every loop(): reads the radio every few seconds and when the screen changes, applies the
-// policy (idle, USB drive, "always"), and asks for a redraw when the radio, the level, the position or
-// the pause changed.
+// Main task, every loop(): reads the radio every few seconds, when the screen changes and after a join, applies the
+// policy (idle, USB drive, "always"), and asks for a redraw when the indicator changed (the radio, the level).
 void tick();
 
 Radio radio();
 int level();  // 0 = unknown, 1 to 3
 WifiMode mode();
-// Main task. Saves settings.json; switches the radio as the new position says.
-void setMode(WifiMode mode);
+// Main task. Saves settings.json, lifts the pause and switches the radio as the new position says. False, doing
+// nothing, for the position already in place.
+bool setMode(WifiMode mode);
 bool paused();
 
 enum class Acquire { Connected, NotAllowed, NoNetwork, Stopped };

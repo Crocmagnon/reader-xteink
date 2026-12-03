@@ -1,0 +1,16 @@
+# readerhub-layout-radio.txt in "always": a card with {"wifi": "always"} in /.reader-hub/settings.json joins at boot,
+# in the sync worker; then the test EPUB's first chapter is laid out with the radio connected, no sync run.
+# The boot join is done before `ready` returns (Home and the first [MEM] line).
+ready
+expect-log:wifi on: boot
+expect-log:sync worker stack
+heap:joined
+touch:240,346
+wait-log:Entering activity: FileBrowser
+mark:open
+touch:240,138
+wait-log:Page render
+mark:opened
+heap:page1
+shot:page1
+wait-log:Min Free

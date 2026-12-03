@@ -8,12 +8,14 @@
 
 #include <algorithm>
 #include <ctime>
+#include <iterator>
 #include <tuple>
 #include <utility>
 
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "SyncWorker.h"
+#include "WifiIndicator.h"
 #include "WifiManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
@@ -238,6 +240,7 @@ int ReaderHubActivity::show(const std::string& group, const std::string& library
       view = next;
       query = std::move(search);
       slotCount = 0;
+      slots[slotCount++] = Slot::Wifi;
       slots[slotCount++] = Slot::Sync;
       slots[slotCount++] = Slot::Search;
       title = query.empty() ? tr(STR_READER_HUB) : "“" + query + "”";
@@ -322,7 +325,7 @@ int ReaderHubActivity::currentRow(const int drawnRow) {
 int ReaderHubActivity::ringOf(const Slot slot) const {
   for (int i = 0; i < slotCount; i++)
     if (slots[i] == slot) return i;
-  return 0;  // Sync, always there
+  return slot == Slot::Sync ? 0 : ringOf(Slot::Sync);  // Sync is always there
 }
 
 namespace {
@@ -486,6 +489,22 @@ void ReaderHubActivity::buildHeader(UiScreen& screen, const int ring) {
              fui::State((syncing ? fui::StateActive : 0) | (syncFocus ? fui::StateFocused : 0)));
   if (searchFocus)
     overdraw(fui::bitmapFromIcon(icon_search_32), static_cast<int16_t>(anchor - size), fui::StateFocused);
+
+  // The Wi-Fi indicator, in the status strip above Sync: its tap area stays in the strip, off Sync's.
+  fui::ButtonProps wifi;
+  wifi.icon = fui::bitmapFromIcon(readerhub::wifiIcon(readerhub::wifi::radio(), readerhub::wifi::level()));
+  wifi.action = ACTION_BAR;
+  wifi.value = int16_t(Slot::Wifi);
+  wifi.state = ring >= 0 && ring < slotCount && slots[ring] == Slot::Wifi ? fui::StateFocused : fui::StateNormal;
+  wifi.radius = theme.listRowRadius;
+  constexpr int16_t FOCUS_MARGIN = 3;
+  wifi.padding = fui::Insets{FOCUS_MARGIN, FOCUS_MARGIN, FOCUS_MARGIN, FOCUS_MARGIN};
+  wifi.minTouchSize = 0;
+  wifi.hitPadding = fui::Insets{0, 9, 0, 9};
+  fui::button(screen.frame(),
+              readerhub::wifiIndicatorRect(screen.target(), band, header)
+                  .inset(fui::Insets{-FOCUS_MARGIN, -FOCUS_MARGIN, -FOCUS_MARGIN, -FOCUS_MARGIN}),
+              wifi);
 }
 
 void ReaderHubActivity::buildScreen(UiScreen& screen) {
@@ -686,6 +705,9 @@ void ReaderHubActivity::activateSlot(const Slot slot) {
     case Slot::Collection:
       pickCollection();
       break;
+    case Slot::Wifi:
+      pickWifiPosition();
+      break;
   }
 }
 
@@ -788,6 +810,35 @@ void ReaderHubActivity::pickCollection() {
     RenderLock lock(*this);
     optionPopup.show(StrId::STR_RH_COLLECTION, std::move(options), current, [this, targets](const int choice) {
       show(returnTo.group, targets[choice], {}, Slot::Collection);
+    });
+  }
+  requestUpdate();
+}
+
+void ReaderHubActivity::pickWifiPosition() {
+  static constexpr StrId OPTIONS[] = {StrId::STR_RH_WIFI_ALWAYS, StrId::STR_RH_WIFI_ON_DEMAND,
+                                      StrId::STR_RH_WIFI_POSITION_OFF};
+  static constexpr readerhub::WifiMode MODES[] = {readerhub::WifiMode::Always, readerhub::WifiMode::OnDemand,
+                                                  readerhub::WifiMode::Off};
+  const readerhub::WifiMode current = readerhub::wifi::mode();
+  const int index = int(std::find(std::begin(MODES), std::end(MODES), current) - std::begin(MODES));
+  {
+    RenderLock lock(*this);
+    optionPopup.show(StrId::STR_RH_WIFI, OPTIONS, 3, index, [this](const int choice) {
+      if (!readerhub::wifi::setMode(MODES[choice])) return;
+      if (MODES[choice] != readerhub::WifiMode::Off) {
+        requestAutoSync("Wi-Fi position");
+        return;
+      }
+      // reader-kobo: towards "off" nothing starts and the line says so, until the next pass.
+      if (readerhub::worker::running()) return;
+      {
+        RenderLock renderLock(*this);
+        shown.outcome = SyncOutcome::NotAllowed;
+        updateStatusLine();
+      }
+      LOG_INF("RHUB", "status line: %s", statusLine.c_str());
+      requestUpdate();
     });
   }
   requestUpdate();

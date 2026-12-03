@@ -137,6 +137,15 @@ def automatic(env):
     check_log(log, r"sync auto: not-allowed", 1, '"off": entering joins nothing')
     check_log(log, r"sync sleep", 0, '"off": no sleep sync')
 
+    log = sim("dev/scenarios/readerhub-wifi-popup.txt", env, SIM_LANGUAGE="FR")
+    settings = json.loads((ROOT / "dev/out/sim/readerhub-wifi-popup/sd/.reader-hub/settings.json").read_text())
+    assert settings["wifi"] == "off", settings
+    print('settings.json: "off"')
+    check_log(log, r"^\[\d+\] .*wifi position off$", 2, "the same position chosen again writes nothing")
+    log = sync_log("readerhub-wifi-popup")
+    check_log(log, r"wifi off: setting$", 2, "Éteint switches the radio off")
+    check_log(log, r"sync auto: ok", 2, "entering, then Autorisé, sync")
+
     log = sim("dev/scenarios/readerhub-idle-off.txt", env,
               SIM_SD_SEED=seeded("idle-off", {"wifi": "on-demand", "wifi-idle-off": 0.05}))
     gap = log_ms(log, r"wifi off: idle") - log_ms(log, r"sync outcome: ok")

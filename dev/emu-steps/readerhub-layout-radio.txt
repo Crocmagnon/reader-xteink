@@ -1,0 +1,21 @@
+# A large chapter laid out with the radio on, right after a sync ("on-demand", the default): the internal heap's low
+# point while the test EPUB's first chapter is laid out. Card: dev/sd/ (the test EPUB alone at the root, the
+# first entry of Browse Files at 240,138); entering the reader-hub screen syncs the stack's documents.
+# Compare with readerhub-layout-always.txt and smoke.txt (radio never on).
+ready
+touch:240,490
+wait-log:Entering activity: ReaderHub
+wait-log:sync outcome: ok
+wait-log:Min Free
+press:home
+wait-log:Entering activity: Home
+touch:240,346
+wait-log:Entering activity: FileBrowser
+heap:before-open
+mark:open
+touch:240,138
+wait-log:Page render
+mark:opened
+heap:page1
+shot:page1
+wait-log:Min Free
