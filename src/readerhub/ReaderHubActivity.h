@@ -66,11 +66,20 @@ class ReaderHubActivity final : public UiListActivity {
   // The view of these ids (a group's or empty; a collection's, ALL_ID or empty), else the first collection.
   static View resolve(const readerhub::Manifest& m, const std::string& group, const std::string& library);
   // Shows the view of those ids, or that search's results, and selects that document, else a new search's
-  // first result, else that slot. Ids: a sync may replace the manifest meanwhile.
-  void show(std::string group, std::string library, std::string search, Slot focus, std::string document = {});
+  // first result, else that slot. Ids: a sync may replace the manifest meanwhile. keepPlace: the same view with
+  // new rows; the scroll and the selection are left alone, and the ring position of that document is returned
+  // (-1: not listed) for the caller to select.
+  int show(std::string group, std::string library, std::string search, Slot focus, std::string document = {},
+           bool keepPlace = false);
   std::vector<Row> buildRows(View v, const std::string& search, uint32_t& generation) const;
-  // The remembered view and the query again, the selection kept: after an adoption or new files on the card.
+  // The remembered view and the query again, the scroll and the selected document kept: after an adoption or new
+  // files on the card.
   void refreshRows();
+  // Moves the selection (follow: pulls the viewport to it) and notes its document.
+  void select(int ring, bool follow = true);
+  void noteSelection();
+  // The current row of the document drawn at that row of the frame on the panel, -1 if it cannot be known.
+  int currentRow(int drawnRow);
   // Documents on the card per collection and per group (once, even if in several of its
   // collections); returns the documents on the card in any collection.
   static unsigned countHeld(const readerhub::ReaderHubClient& client, std::vector<uint16_t>& perLibrary,
@@ -107,7 +116,14 @@ class ReaderHubActivity final : public UiListActivity {
   uint8_t slotCount = 0;
   std::string libraryLabel, collectionLabel;
   std::vector<Row> rows;
-  uint32_t rowsGeneration = 0;                             // of the manifest the rows index (HubLock::generation())
+  uint32_t rowsGeneration = 0;  // of the manifest the rows index (HubLock::generation())
+  // A tap aims at the frame on the panel, which rows rebuilt since may not match: the rows that frame drew
+  // (kept from a rebuild to the next draw only) and its manifest's generation. Epochs count the rows built.
+  uint32_t rowsEpoch = 0, drawnEpoch = 0;
+  std::vector<Row> drawnRows;
+  uint32_t drawnGeneration = 0;
+  // The selected document's id, to find it again once a sync replaced the manifest the rows index.
+  std::string selectedDocument;
   const readerhub::ReaderHubClient* listClient = nullptr;  // under the HubLock buildScreen holds, for provideRow
   char valueBuf[32]{};
   OptionPopup optionPopup;

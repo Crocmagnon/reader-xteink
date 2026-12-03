@@ -189,8 +189,8 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   return out;
 }
 
-void ReaderHubActivity::show(const std::string group, const std::string library, std::string search, const Slot focus,
-                             const std::string document) {
+int ReaderHubActivity::show(const std::string group, const std::string library, std::string search, const Slot focus,
+                            const std::string document, const bool keepPlace) {
   // Ids, resolved under the lock: a sync may replace the manifest at any time. If it does while the rows are
   // built (outside the render lock: they read progress files), they are built again, so nothing asked is dropped.
   for (;;) {
@@ -241,22 +241,69 @@ void ReaderHubActivity::show(const std::string group, const std::string library,
         returnTo.group = view.group >= 0 ? m.groups[view.group].id : "";
         returnTo.library = view.library >= 0 ? m.libraries[view.library].id : ALL_ID;
       }
+      if (drawnEpoch == rowsEpoch) {  // the rows on the panel: kept for a tap aimed at them
+        drawnRows = std::move(rows);
+        drawnGeneration = rowsGeneration;
+      }
       rows = std::move(nextRows);
       rowsGeneration = generation;
-      activeNav().reset();
+      rowsEpoch++;
+      if (!keepPlace) activeNav().reset();
     }
-    moveSelectionTo(selected >= 0 ? selected + slotCount : ringOf(focus));
-    return;
+    const int ring = selected >= 0 ? selected + slotCount : -1;
+    if (!keepPlace) select(ring >= 0 ? ring : ringOf(focus));
+    return ring;
   }
 }
 
 void ReaderHubActivity::refreshRows() {
   const int ring = activeNav().selected;
   const bool onDocument = ring >= slotCount && ring - slotCount < listCount();
-  const std::string document = onDocument ? rowDocument(ring - slotCount) : std::string();
-  show(returnTo.group, returnTo.library, query, ring >= 0 && ring < slotCount ? slots[ring] : Slot::Sync, document);
-  // Its manifest replaced, the document is not known any more: the selection stays at its place in the list.
-  if (onDocument && document.empty() && listCount() > 0) moveSelectionTo(std::min(ring, slotCount + listCount() - 1));
+  const Slot focus = ring >= 0 && ring < slotCount ? slots[ring] : Slot::Sync;
+  const int found = show(returnTo.group, returnTo.library, query, focus, onDocument ? selectedDocument : std::string(),
+                         /*keepPlace=*/true);
+  // A document no longer listed: the selection stays at its place in the list.
+  const int listed = slotCount + listCount();
+  select(!onDocument       ? ringOf(focus)
+         : found >= 0      ? found
+         : listCount() > 0 ? std::min(ring, listed - 1)
+                           : 0,
+         /*follow=*/false);
+}
+
+void ReaderHubActivity::select(const int ring, const bool follow) {
+  if (follow) {
+    moveSelectionTo(ring);
+  } else {
+    activeNav().selected = ring;
+    requestUpdate();
+  }
+  noteSelection();
+}
+
+void ReaderHubActivity::noteSelection() {
+  const int row = activeNav().selected - slotCount;
+  if (row < 0 || row >= listCount()) {
+    selectedDocument.clear();
+    return;
+  }
+  readerhub::HubLock lock;
+  // Rows of a replaced manifest: the id noted before stays.
+  if (lock.usable() && lock.generation() == rowsGeneration)
+    selectedDocument = lock.client().manifest.documents[rows[row].index].id;
+}
+
+int ReaderHubActivity::currentRow(const int drawnRow) {
+  RenderLock lock(*this);
+  if (drawnEpoch == rowsEpoch) return drawnRow < listCount() ? drawnRow : -1;
+  readerhub::HubLock hubLock;
+  // The indexes of a replaced manifest name no document any more.
+  if (drawnRow < 0 || drawnRow >= int(drawnRows.size()) || drawnGeneration != hubLock.generation() ||
+      rowsGeneration != hubLock.generation())
+    return -1;
+  for (size_t i = 0; i < rows.size(); i++)
+    if (rows[i].index == drawnRows[drawnRow].index) return int(i);
+  return -1;
 }
 
 int ReaderHubActivity::ringOf(const Slot slot) const {
@@ -468,6 +515,8 @@ void ReaderHubActivity::buildScreen(UiScreen& screen) {
                         : view.library >= 0 ? tr(STR_RH_EMPTY_COLLECTION)
                                             : tr(STR_RH_EMPTY);
     screen.centeredText(empty, theme.bodyText);
+    drawnEpoch = rowsEpoch;
+    std::vector<Row>().swap(drawnRows);
     return;
   }
   // The rows' strings point into the manifest until list() is done. A sync replaced it since the rows were
@@ -489,6 +538,8 @@ void ReaderHubActivity::buildScreen(UiScreen& screen) {
   listClient = &lock.client();
   screen.list(props);
   listClient = nullptr;
+  drawnEpoch = rowsEpoch;
+  std::vector<Row>().swap(drawnRows);
 }
 
 void ReaderHubActivity::drawFooter() {
@@ -550,21 +601,28 @@ void ReaderHubActivity::navigateButtons() {
   // One ring: the slots, then the documents.
   const int size = slotCount + listCount();
   const auto& n = activeNav();
-  buttonNavigator.onNextPress([&] { moveSelectionTo(ButtonNavigator::nextIndex(n.selected, size)); });
-  buttonNavigator.onPreviousPress([&] { moveSelectionTo(ButtonNavigator::previousIndex(n.selected, size)); });
+  buttonNavigator.onNextPress([&] { select(ButtonNavigator::nextIndex(n.selected, size)); });
+  buttonNavigator.onPreviousPress([&] { select(ButtonNavigator::previousIndex(n.selected, size)); });
   buttonNavigator.onNextContinuous(
-      [&] { moveSelectionTo(ButtonNavigator::nextPageIndex(n.selected, size, n.inputPageRows())); });
+      [&] { select(ButtonNavigator::nextPageIndex(n.selected, size, n.inputPageRows())); });
   buttonNavigator.onPreviousContinuous(
-      [&] { moveSelectionTo(ButtonNavigator::previousPageIndex(n.selected, size, n.inputPageRows())); });
+      [&] { select(ButtonNavigator::previousPageIndex(n.selected, size, n.inputPageRows())); });
 }
 
 void ReaderHubActivity::onRowAction(const fui::ActionEvent& event) {
-  activeNav().selected = event.value + slotCount;  // ring position, not row
-  if (event.longPress) {
-    onRowLongPress(event.value);
+  const int row = currentRow(event.value);
+  if (row < 0) {
+    app.clearTapFlash();
+    LOG_INF("RHUB", "tap on row %d of a frame whose manifest a sync replaced, ignored", event.value);
     return;
   }
-  activateIndex(event.value);
+  activeNav().selected = row + slotCount;  // ring position, not row
+  noteSelection();
+  if (event.longPress) {
+    onRowLongPress(row);
+    return;
+  }
+  activateIndex(row);
 }
 
 void ReaderHubActivity::barActionTrampoline(const fui::ActionEvent& event, void* user) {
@@ -572,6 +630,7 @@ void ReaderHubActivity::barActionTrampoline(const fui::ActionEvent& event, void*
   self->app.clearTapFlash();
   const auto slot = static_cast<Slot>(event.value);
   self->activeNav().selected = self->ringOf(slot);
+  self->noteSelection();
   self->activateSlot(slot);
 }
 
