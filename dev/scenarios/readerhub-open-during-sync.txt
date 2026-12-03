@@ -1,0 +1,23 @@
+# Run with SIM_LANGUAGE=FR, READER_HUB_URL pointing at dev/slow_proxy.py <stack url> (each file download held
+# 3 s), on a fresh SD. Opening a document while the sync downloads another opens it at once (dev/e2e_readerhub.py
+# checks the reader's first page render comes within 1 s of the tap, from the log's timestamps) and stops the sync;
+# back on the list, the status line says it was stopped.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+# A document on the card (rows are redrawn with the download progress) while another one downloads.
+0:WAIT:SCREEN: .*Non lu.*Téléchargement \d+/\d+
+# The first row.
+300:TAP:240,215
+0:WAIT:Entering activity: EpubReader
+0:WAIT:Page render
+0:WAIT:sync outcome: stopped
+500:SHOT
+2000:BACK
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:status line: Interrompue · \d+ en attente
+500:SHOT
+800:QUIT

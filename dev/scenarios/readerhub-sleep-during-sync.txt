@@ -1,0 +1,15 @@
+# Run with SIM_LANGUAGE=FR, READER_HUB_URL pointing at dev/slow_proxy.py <stack url> (each file download held
+# 3 s), on a fresh SD. Sleep during the sync's downloads: the sync worker is stopped and joined, then the sleep
+# sync runs (or is not due) and the device sleeps.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:downloading \S+ \(\d+ bytes\)
+500:SLEEP
+0:WAIT:sync worker stopped in \d+ ms
+0:WAIT:sleep sync( not due|:)
+0:WAIT:Entering deep sleep
+2000:QUIT

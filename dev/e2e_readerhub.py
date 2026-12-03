@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """reader-hub end to end against reader-hub's local stack (READER_HUB_REPO, default
 ~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
-  mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline; checks the server
+  mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline, open a book during a sync;
+                           checks the server
   mise run emu-readerhub   eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap)
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
 """
-import os, re, shutil, socket, subprocess, sys, time
+import contextlib, os, re, shutil, socket, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -58,6 +59,40 @@ def sim(scenario, env, **extra):
     return (ROOT / f"dev/out/sim/{name}/log.txt").read_text()
 
 
+@contextlib.contextmanager
+def slow_proxy(url, *mode):
+    """dev/slow_proxy.py in front of the stack; yields its URL."""
+    proxy = subprocess.Popen([sys.executable, "dev/slow_proxy.py", url, *mode], cwd=ROOT, stdout=subprocess.PIPE,
+                             text=True)
+    try:
+        yield proxy.stdout.readline().strip()
+    finally:
+        proxy.terminate()
+        proxy.wait()
+
+
+def log_ms(log, pattern, after=0):
+    """The firmware timestamp ([ms]) of the first log line matching pattern at or after `after` ms."""
+    for m in re.finditer(r"^\[(\d+)\] .*$", log, re.M):
+        if int(m.group(1)) >= after and re.search(pattern, m.group(0)):
+            return int(m.group(1))
+    raise AssertionError(f"no log line matches {pattern!r} after {after} ms")
+
+
+def open_during_sync(env):
+    """A document opened while the sync downloads opens at once; the sync stops."""
+    with slow_proxy(env["READER_HUB_URL"]) as url:
+        log = sim("dev/scenarios/readerhub-open-during-sync.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
+    # The tap comes 300 ms after its WAIT matched a screen line, which has no timestamp: the last firmware line
+    # before it is a lower bound of its time, so the delays below are upper bounds.
+    matched = re.search(r"^\[SIM\] WAIT matched: \[SIM\] SCREEN: .*Non lu.*Téléchargement", log, re.M).start()
+    tap = int(re.findall(r"^\[(\d+)\] ", log[:matched], re.M)[-1]) + 300
+    entered = log_ms(log, r"Entering activity: EpubReader", tap)
+    rendered = log_ms(log, r"\[ERS\] Page render", entered)
+    print(f"tap at {tap} ms: reader entered after {entered - tap} ms, first page after {rendered - tap} ms")
+    assert rendered - tap <= 1000, f"first page {rendered - tap} ms after the tap"
+
+
 def bookorbit_book(title):
     return next(b for b in stack.bookorbit_from_env().books() if b["title"] == title)
 
@@ -106,8 +141,11 @@ def e2e(env):
     print("sync.log: manual sync offline")
 
     stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
-    sim("dev/scenarios/readerhub-browse.txt", env, SIM_LANGUAGE="FR")
+    with slow_proxy(env["READER_HUB_URL"], "sync") as url:
+        sim("dev/scenarios/readerhub-browse.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
     reset()
+
+    open_during_sync(env)
     print("server reset: the book unread, bookmarks unarchived, no group")
 
 

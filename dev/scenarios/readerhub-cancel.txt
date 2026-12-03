@@ -1,5 +1,5 @@
 # Run with SIM_LANGUAGE=FR.
-# Back during a download stops the sync and leaves the screen; the file being downloaded is not kept.
+# Back during a download goes Home and the sync goes on: Home keeps the background sync running.
 # Run against dev/slow_proxy.py so the download lasts long enough to press Back during it.
 0:WAIT:Entering activity: Home
 500:DOWN
@@ -7,11 +7,10 @@
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER
-# The download progress is drawn (an immediate render: the sync blocks the main loop).
+# The download progress is drawn.
 0:WAIT:SCREEN: .*(Downloading|Téléchargement) 1/
-200:BACK:3000
-0:WAIT:sync outcome: stopped
-0:WAIT:status line: Interrompue · \d+ en attente
+200:BACK
 0:WAIT:Entering activity: Home
+0:WAIT:sync outcome: ok
 500:SHOT
 800:QUIT

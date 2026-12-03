@@ -2,7 +2,9 @@
 # environment), with a group: dev/stack's libraries readeck and flux in a group "Articles", and two
 # documents not read in readeck. dev/e2e_readerhub.py (mise run e2e-readerhub) makes the group with
 # reader-hub's `dev/stack/stack.py hub group`, runs this with SIM_LANGUAGE=FR, then puts the server back
-# (the read bookmark unarchived, the group removed). Buttons and touch both.
+# (the read bookmark unarchived, the group removed). Buttons and touch both. READER_HUB_URL points at
+# dev/slow_proxy.py <stack url> sync, which holds each sync request 15 s, so the second sync runs while the
+# scenario browses.
 # Header: Sync at 388,62, Search at 444,62. Bar, y 110-155: the Library dropdown from x 20 (alone: to
 # 460), the Collection dropdown from x 244. Ring: Sync, Search, Library, Collection, documents.
 0:WAIT:Entering activity: Home
@@ -106,11 +108,21 @@
 800:TAP:240,300,1200
 0:WAIT:SCREEN: .*Marquer comme lu
 2700:BACK
-# Tap Sync: the read goes out.
+# Tap Sync: the read goes out. The proxy holds the request: browse while the sync runs, to the Library
+# dropdown's All.
 3200:TAP:388,62
+0:WAIT:status line: Synchronisation…
+500:TAP:110,133
+0:WAIT:SCREEN: .*Bibliothèque \|.*Tous \(\d+\)
+500:UP
+800:UP
+1100:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Tous \|.*Synchronisation…
+# 11: every document, the sync still running.
+500:SHOT
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synchronisé à \d+
-# 11: after the second sync.
+# 12: after the second sync.
 800:SHOT
 # The book opened from the list, now opened from Home's continue reading: Back goes Home.
 1100:HOME
@@ -119,6 +131,6 @@
 0:WAIT:Entering activity: EpubReader
 2000:BACK
 0:WAIT:Entering activity: Home
-# 12: Home, not the list.
+# 13: Home, not the list.
 800:SHOT
 1100:QUIT

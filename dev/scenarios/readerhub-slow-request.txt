@@ -1,12 +1,13 @@
 # The sync request held 15 s by dev/slow_proxy.py <stack url> sync (READER_HUB_URL set to the proxy's
-# URL, SIM_LANGUAGE=FR): after 10 s the status line counts the seconds, then the sync completes.
+# URL, SIM_LANGUAGE=FR): after 10 s the status line counts the seconds (redrawn every 2 s), then the sync
+# completes.
 0:WAIT:Entering activity: Home
 500:DOWN
 800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER
-0:WAIT:status line: Synchronisation… 1\d s
+0:WAIT:status line: Synchronisation… 1[0-4] s
 500:SHOT
 0:WAIT:status line: Synchronisé à \d+
 800:QUIT
