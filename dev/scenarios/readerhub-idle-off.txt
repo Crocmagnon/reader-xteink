@@ -1,0 +1,14 @@
+# The idle switch-off: SIM_SD_SEED = a copy of dev/sd/ with /.reader-hub/settings.json
+# {"wifi": "on-demand", "wifi-idle-off": 0.05} (3 s), environment as readerhub-sync.txt. The sync started by
+# entering the screen switches the radio on; it is switched off about 3 s after the sync (the runner checks
+# the gap from the log's timestamps: the manager checks every 3 s).
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: screen entered
+0:WAIT:wifi on: auto
+0:WAIT:sync outcome: ok
+0:WAIT:wifi off: idle
+500:QUIT

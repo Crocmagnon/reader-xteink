@@ -14,6 +14,7 @@
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "SyncWorker.h"
+#include "WifiManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -83,6 +84,16 @@ bool contains(const std::string& text, const std::string& needle) {
   return !text.empty() && library::fold(text).find(needle) != std::string::npos;
 }
 
+// reader-kobo's automatic triggers: entering the screen, coming back from a document, a read state changed.
+void requestAutoSync(const char* why) {
+  {
+    readerhub::HubLock lock;
+    if (!lock.config() || !lock.usable()) return;
+  }
+  LOG_INF("RHUB", "automatic sync: %s", why);
+  readerhub::worker::request(readerhub::SyncTrigger::Auto);
+}
+
 }  // namespace
 
 void ReaderHubActivity::onEnter() {
@@ -96,6 +107,7 @@ void ReaderHubActivity::onEnter() {
       lock.client().held = readerhub::reconcileHeldFiles(lock.client().manifest);
     }
   }
+  requestAutoSync(resume ? "back from a document" : "screen entered");
   followSync(/*force=*/true);
   UiListActivity::onEnter();
   app.on(ACTION_BAR, &ReaderHubActivity::barActionTrampoline, this);
@@ -333,6 +345,7 @@ constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
 
 void ReaderHubActivity::updateStatusLine() {
   char line[96];
+  const bool paused = readerhub::wifi::paused();  // before the HubLock: the manager's lock is never taken under it
   readerhub::HubLock lock;
   const readerhub::SyncStatus& status = lock.status();
   const auto failure = [&]() -> const char* {
@@ -353,6 +366,10 @@ void ReaderHubActivity::updateStatusLine() {
     const std::optional<SyncOutcome> outcome =
         shown.outcome ? shown.outcome : outcomeFromCode(status.lastAttemptOutcome);
     if (!outcome) return nullptr;
+    if (paused && (*outcome == SyncOutcome::Offline || *outcome == SyncOutcome::NotAllowed)) {
+      snprintf(line, sizeof(line), tr(STR_RH_PAUSED), unsigned(lock.client().queue.size()));
+      return line;
+    }
     switch (*outcome) {
       case SyncOutcome::Offline:
         snprintf(line, sizeof(line), tr(STR_RH_OFFLINE), unsigned(lock.client().queue.size()));
@@ -856,6 +873,7 @@ void ReaderHubActivity::setRead(const std::string& id, const bool read) {
     LOG_INF("RHUB", "marked %s %s, %u queued, state %s", id.c_str(), read ? "read" : "unread",
             unsigned(lock.client().queue.size()), saved ? "saved" : "NOT saved");
   }
+  requestAutoSync(read ? "marked read" : "marked unread");
   requestUpdate();
 }
 

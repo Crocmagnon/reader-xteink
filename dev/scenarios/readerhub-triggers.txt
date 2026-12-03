@@ -1,0 +1,34 @@
+# Automatic syncs on the reader-hub screen, reader-kobo's triggers: entering it, coming back from a document,
+# marking a document read or unread. Run with SIM_LANGUAGE=FR, a fresh SD, READER_HUB_URL on
+# dev/slow_proxy.py <stack url> sync (each sync request held 15 s, so the mark lands during a sync). Marking
+# changes the server: put it back as dev/e2e_readerhub.py's reset() does.
+0:WAIT:Entering activity: Home
+# Browse Files, Library, reader-hub.
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: screen entered
+0:WAIT:status line: Synchronisé à \d+
+# Sync, Search, Library, then the first document.
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:Entering activity: EpubReader
+2000:BACK
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: back from a document
+0:WAIT:status line: Synchronisation…
+# The opened document keeps the focus: hold Confirm, mark it, while that sync waits for its reply.
+500:ENTER:1500
+0:WAIT:SCREEN: .*Marquer comme
+500:DOWN
+800:ENTER
+0:WAIT:automatic sync: marked
+0:WAIT:sync worker: running, one more pass after it
+0:WAIT:sync worker: one more pass
+0:WAIT:sync request: HTTP 200, 1 updates sent
+0:WAIT:status line: Synchronisé à \d+
+500:SHOT
+800:QUIT

@@ -39,8 +39,8 @@ void automaticNoNetwork();
 // upstream network screen or the USB drive is in front, leaving the radio to it.
 void joinPass(const char* reason, const StopCheck& stop);
 
-// Upstream's sleep-path join (main.cpp joinWifiForSleep): asked before it switches the radio on, told how
-// its join ended (a skip for low battery is not a join: not told).
+// Upstream's sleep-path join (main.cpp joinWifiForSleep) and the sleep sync: asked before they use the network.
+// Upstream's join is told how it ended (a skip for low battery is not a join: not told).
 bool allowAutomaticJoin();
 void automaticJoinResult(bool joined);
 

@@ -3,8 +3,8 @@
 # documents not read in readeck. dev/e2e_readerhub.py (mise run e2e-readerhub) makes the group with
 # reader-hub's `dev/stack/stack.py hub group`, runs this with SIM_LANGUAGE=FR, then puts the server back
 # (the read bookmark unarchived, the group removed). Buttons and touch both. READER_HUB_URL points at
-# dev/slow_proxy.py <stack url> sync, which holds each sync request 15 s, so the second sync runs while the
-# scenario browses.
+# dev/slow_proxy.py <stack url> sync, which holds each sync request 15 s, so the sync after marking a document
+# read runs while the scenario browses.
 # Header: Sync at 388,62, Search at 444,62. Bar, y 110-155: the Library dropdown from x 20 (alone: to
 # 460), the Collection dropdown from x 244. Ring: Sync, Search, Library, Collection, documents.
 0:WAIT:Entering activity: Home
@@ -13,8 +13,7 @@
 800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
-# Sync has the focus.
-500:ENTER
+# Entering the screen syncs.
 0:WAIT:status line: Synchronisé à \d+
 # 1: Livres, an ungrouped collection first in order (the group comes last): no Collection dropdown.
 800:SHOT
@@ -60,26 +59,22 @@
 1400:DOWN
 1700:ENTER
 0:WAIT:SCREEN: .*Articles \| Readeck \|.*(Non lu|En cours)
-# Hold Confirm on the first document.
+# Hold Confirm on the first document: the options; Back closes them.
 500:DOWN
 800:DOWN
 1100:ENTER:1500
 0:WAIT:SCREEN: .*Marquer comme lu
 # 7: the options.
 500:SHOT
-800:DOWN
-1100:ENTER
-0:WAIT:marked \S+ read, 1 queued, state saved
-# 8: the first document read.
-800:SHOT
-# Open the second document.
+800:BACK
+# Open the second document; coming back starts a sync (no update to send).
 1100:DOWN
 1600:ENTER
 0:WAIT:Entering activity: EpubReader
 2000:BACK
 0:WAIT:Entering activity: ReaderHub
-0:WAIT:SCREEN: .*Readeck \|.*Lu
-# 9: back in the collection, the opened document selected.
+0:WAIT:SCREEN: .*Readeck \|.*(Non lu|En cours)
+# 8: back in the collection, the opened document selected.
 800:SHOT
 # Search "orchard" (touch: the header's icon, the keyboard's keys, OK): case and accents ignored.
 1100:TAP:444,62
@@ -94,7 +89,7 @@
 3000:TAP:422,757
 0:WAIT:search "orchard": \d+ documents
 0:WAIT:SCREEN: .*“orchard” \|.*Orchard
-# 10: the results, the first one selected.
+# 9: the results, the first one selected.
 800:SHOT
 # Open it; Back returns to the results; Back again leaves them.
 1100:ENTER
@@ -104,25 +99,27 @@
 0:WAIT:SCREEN: .*“orchard” \|
 800:BACK
 0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
-# Touch long-press on the second document: the options; Back closes them.
+# Touch long-press on the second document: mark it read. The sync that follows sends it; the proxy holds its
+# request: browse while it runs, to the Library dropdown's All. Tapping Sync meanwhile adds no pass of its own.
 800:TAP:240,300,1200
 0:WAIT:SCREEN: .*Marquer comme lu
-2700:BACK
-# Tap Sync: the read goes out. The proxy holds the request: browse while the sync runs, to the Library
-# dropdown's All.
-3200:TAP:388,62
-0:WAIT:status line: Synchronisation…
+2700:DOWN
+3000:ENTER
+0:WAIT:marked \S+ read, 1 queued, state saved
+0:WAIT:automatic sync: marked read
+500:TAP:388,62
+0:WAIT:sync asked during a pass
 500:TAP:110,133
 0:WAIT:SCREEN: .*Bibliothèque \|.*Tous \(\d+\)
 500:UP
 800:UP
 1100:ENTER
 0:WAIT:SCREEN: .*reader-hub \| Tous \|.*Synchronisation…
-# 11: every document, the sync still running.
+# 10: every document, the sync still running.
 500:SHOT
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synchronisé à \d+
-# 12: after the second sync.
+# 11: after the sync.
 800:SHOT
 # The book opened from the list, now opened from Home's continue reading: Back goes Home.
 1100:HOME
@@ -131,6 +128,6 @@
 0:WAIT:Entering activity: EpubReader
 2000:BACK
 0:WAIT:Entering activity: Home
-# 13: Home, not the list.
+# 12: Home, not the list.
 800:SHOT
 1100:QUIT

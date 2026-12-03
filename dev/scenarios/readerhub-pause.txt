@@ -1,0 +1,27 @@
+# The pause: CROSSPOINT_SIM_WIFI_CONNECT=fail (every join fails), SIM_LANGUAGE=FR, READER_HUB_URL and
+# READER_HUB_TOKEN set (any values). Entering the screen makes one automatic attempt, which pauses automatic
+# syncs; entering again tries no join; Sync lifts the pause and joins again.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: screen entered
+0:WAIT:joining
+0:WAIT:automatic syncs paused: no network
+0:WAIT:status line: En pause · \d+ en attente
+500:SHOT
+800:BACK
+0:WAIT:Entering activity: Home
+# Home keeps reader-hub selected.
+500:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: screen entered
+0:WAIT:network not allowed: position on-demand, automatic syncs paused
+0:WAIT:status line: En pause · \d+ en attente
+# Sync has the focus.
+500:ENTER
+0:WAIT:joining
+0:WAIT:status line: Hors ligne · \d+ en attente
+500:SHOT
+800:QUIT
