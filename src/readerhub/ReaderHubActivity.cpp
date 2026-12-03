@@ -86,12 +86,14 @@ bool contains(const std::string& text, const std::string& needle) {
   return !text.empty() && library::fold(text).find(needle) != std::string::npos;
 }
 
+bool hubSyncable() {
+  readerhub::HubLock lock;
+  return lock.config() && lock.usable();
+}
+
 // reader-kobo's automatic triggers: entering the screen, coming back from a document, a read state changed.
 void requestAutoSync(const char* why) {
-  {
-    readerhub::HubLock lock;
-    if (!lock.config() || !lock.usable()) return;
-  }
+  if (!hubSyncable()) return;
   LOG_INF("RHUB", "automatic sync: %s", why);
   readerhub::worker::request(readerhub::SyncTrigger::Auto);
 }
@@ -702,10 +704,7 @@ void ReaderHubActivity::activateSlot(const Slot slot) {
 }
 
 void ReaderHubActivity::startSync() {
-  {
-    readerhub::HubLock lock;
-    if (!lock.config() || !lock.usable()) return;
-  }
+  if (!hubSyncable()) return;
   LOG_INF("RHUB", "sync asked%s", readerhub::worker::running() ? " during a pass" : "");
   readerhub::worker::request(readerhub::SyncTrigger::Manual);
   followSync(/*force=*/true);  // a task that could not start ends the pass at once
