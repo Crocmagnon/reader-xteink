@@ -35,6 +35,13 @@ constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
 constexpr char ATTEMPT_STOPPED[] = "stopped";
 bool sleepSyncDue(const SyncStatus& status, int64_t now, size_t pendingDownloads);
 
+// How a sync ended. NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
+enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped, NotAllowed };
+// Its code, kept in lastAttemptOutcome and written to sync.log; Stopped's is ATTEMPT_STOPPED.
+const char* outcomeCode(SyncOutcome outcome);
+// None for "" and any other code.
+std::optional<SyncOutcome> outcomeFromCode(std::string_view code);
+
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than
 // misreading, and the storage layer sets the file aside.
 constexpr uint32_t STATE_FORMAT_VERSION = 2;

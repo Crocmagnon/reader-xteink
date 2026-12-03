@@ -21,9 +21,6 @@ namespace readerhub {
 
 class HubSession;
 
-// NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
-enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped, NotAllowed };
-
 // Polled while the sync waits or transfers; true stops it (the user left the screen, a time
 // budget ran out). A stop before the reply is fully adopted changes nothing; after it, the files
 // not downloaded yet wait for the next sync.

@@ -220,3 +220,24 @@ TEST(FileName, RoundTripAndRejects) {
   EXPECT_FALSE(parseDocumentFileName("state.bin", d, v));
   EXPECT_FALSE(parseDocumentFileName("a-b.epub.tmp", d, v));
 }
+
+TEST(PersistenceTest, OutcomeCodesRoundTrip) {
+  for (const SyncOutcome outcome : {SyncOutcome::Ok, SyncOutcome::Offline, SyncOutcome::Unreachable,
+                                    SyncOutcome::TokenRefused, SyncOutcome::Error, SyncOutcome::Stopped,
+                                    SyncOutcome::NotAllowed}) {
+    EXPECT_EQ(outcomeFromCode(outcomeCode(outcome)), outcome) << outcomeCode(outcome);
+  }
+  EXPECT_EQ(outcomeFromCode(""), std::nullopt);
+  EXPECT_EQ(outcomeFromCode(SLEEP_DOWNLOADS_LEFT), std::nullopt);
+}
+
+// Kept in state.bin: a rename reads an older file's attempt as none.
+TEST(PersistenceTest, OutcomeCodesAreTheStoredOnes) {
+  EXPECT_STREQ(outcomeCode(SyncOutcome::Ok), "ok");
+  EXPECT_STREQ(outcomeCode(SyncOutcome::Offline), "offline");
+  EXPECT_STREQ(outcomeCode(SyncOutcome::Unreachable), "unreachable");
+  EXPECT_STREQ(outcomeCode(SyncOutcome::TokenRefused), "token");
+  EXPECT_STREQ(outcomeCode(SyncOutcome::Error), "error");
+  EXPECT_STREQ(outcomeCode(SyncOutcome::Stopped), "stopped");
+  EXPECT_STREQ(outcomeCode(SyncOutcome::NotAllowed), "not-allowed");
+}

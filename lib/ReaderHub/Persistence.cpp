@@ -15,6 +15,35 @@ bool sleepSyncDue(const SyncStatus& status, const int64_t now, const size_t pend
   return age >= SLEEP_RETRY_S || status.lastAttemptOutcome == ATTEMPT_STOPPED;
 }
 
+const char* outcomeCode(const SyncOutcome outcome) {
+  switch (outcome) {
+    case SyncOutcome::Ok:
+      return "ok";
+    case SyncOutcome::Offline:
+      return "offline";
+    case SyncOutcome::Unreachable:
+      return "unreachable";
+    case SyncOutcome::TokenRefused:
+      return "token";
+    case SyncOutcome::Error:
+      return "error";
+    case SyncOutcome::NotAllowed:
+      return "not-allowed";
+    case SyncOutcome::Stopped:
+      break;
+  }
+  return ATTEMPT_STOPPED;
+}
+
+std::optional<SyncOutcome> outcomeFromCode(const std::string_view code) {
+  for (const SyncOutcome outcome : {SyncOutcome::Ok, SyncOutcome::Offline, SyncOutcome::Unreachable,
+                                    SyncOutcome::TokenRefused, SyncOutcome::Error, SyncOutcome::Stopped,
+                                    SyncOutcome::NotAllowed}) {
+    if (code == outcomeCode(outcome)) return outcome;
+  }
+  return std::nullopt;
+}
+
 namespace {
 
 constexpr uint32_t MAGIC = 0x52485354;  // "RHST"

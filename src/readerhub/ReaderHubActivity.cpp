@@ -329,16 +329,6 @@ int ReaderHubActivity::ringOf(const Slot slot) const {
 }
 
 namespace {
-std::optional<SyncOutcome> outcomeFromCode(const std::string& code) {
-  if (code == "offline") return SyncOutcome::Offline;
-  if (code == "unreachable") return SyncOutcome::Unreachable;
-  if (code == "token") return SyncOutcome::TokenRefused;
-  if (code == "error") return SyncOutcome::Error;
-  if (code == "not-allowed") return SyncOutcome::NotAllowed;
-  if (code == readerhub::ATTEMPT_STOPPED) return SyncOutcome::Stopped;
-  return std::nullopt;  // "ok", none
-}
-
 // A stamp before this (2025-01-01, TrustedTime's floor) comes from a clock never set: not shown as a time.
 constexpr int64_t MIN_PLAUSIBLE_EPOCH = 1735689600;
 // After this long in the join or the request, the line counts the seconds.
@@ -367,7 +357,7 @@ void ReaderHubActivity::updateStatusLine() {
     }
     // The worker's last pass since boot, else the last attempt kept with the state (a sleep sync, a reboot).
     const std::optional<SyncOutcome> outcome =
-        shown.outcome ? shown.outcome : outcomeFromCode(status.lastAttemptOutcome);
+        shown.outcome ? shown.outcome : readerhub::outcomeFromCode(status.lastAttemptOutcome);
     if (!outcome) return nullptr;
     if (paused && (*outcome == SyncOutcome::Offline || *outcome == SyncOutcome::NotAllowed)) {
       snprintf(line, sizeof(line), tr(STR_RH_PAUSED), unsigned(lock.client().queue.size()));

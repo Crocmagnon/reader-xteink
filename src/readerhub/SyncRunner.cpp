@@ -32,26 +32,6 @@ namespace {
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
 constexpr uint32_t CLOCK_SLICE_MS = 200;  // the SNTP wait checks the stop this often
 
-const char* outcomeCode(const SyncOutcome outcome) {
-  switch (outcome) {
-    case SyncOutcome::Ok:
-      return "ok";
-    case SyncOutcome::Offline:
-      return "offline";
-    case SyncOutcome::Unreachable:
-      return "unreachable";
-    case SyncOutcome::TokenRefused:
-      return "token";
-    case SyncOutcome::Error:
-      return "error";
-    case SyncOutcome::NotAllowed:
-      return "not-allowed";
-    case SyncOutcome::Stopped:
-      break;
-  }
-  return ATTEMPT_STOPPED;
-}
-
 int64_t nowSeconds() {
   const int64_t trusted = trustedtime::trustedNow();
   return trusted ? trusted : int64_t(time(nullptr));
