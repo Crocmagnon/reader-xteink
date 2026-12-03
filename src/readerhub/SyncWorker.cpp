@@ -151,6 +151,20 @@ void taskMain(void*) {
   vTaskDelete(nullptr);
 }
 
+// After request() or requestJoin() claimed taskRunning. False, the claim undone, when the task could not start.
+bool startTask() {
+  stopRequested.store(false);
+  TaskHandle_t created = nullptr;  // only to tell a failure: the task deletes itself
+  xTaskCreate(taskMain, "readerhub-sync", STACK_BYTES, nullptr, PRIORITY, &created);
+  if (created) return true;
+  portENTER_CRITICAL(&passLock);
+  taskRunning.store(false);
+  joinReason = nullptr;
+  portEXIT_CRITICAL(&passLock);
+  LOG_ERR(TAG, "OOM: sync worker task (%u bytes of stack)", unsigned(STACK_BYTES));
+  return false;
+}
+
 }  // namespace
 
 void request(const SyncTrigger trigger) {
@@ -169,12 +183,7 @@ void request(const SyncTrigger trigger) {
     LOG_INF(TAG, "sync worker: running, one more pass after it");
     return;
   }
-  stopRequested.store(false);
-  TaskHandle_t created = nullptr;  // only to tell a failure: the task deletes itself
-  xTaskCreate(taskMain, "readerhub-sync", STACK_BYTES, nullptr, PRIORITY, &created);
-  if (!created) {
-    taskRunning.store(false);
-    LOG_ERR(TAG, "OOM: sync worker task (%u bytes of stack)", unsigned(STACK_BYTES));
+  if (!startTask()) {
     HubLock lock;
     shown.outcome = SyncOutcome::Error;
   }
@@ -188,19 +197,7 @@ bool requestJoin(const char* reason) {
     joinReason = reason;
   }
   portEXIT_CRITICAL(&passLock);
-  if (!start) return false;
-  stopRequested.store(false);
-  TaskHandle_t created = nullptr;
-  xTaskCreate(taskMain, "readerhub-sync", STACK_BYTES, nullptr, PRIORITY, &created);
-  if (!created) {
-    portENTER_CRITICAL(&passLock);
-    taskRunning.store(false);
-    joinReason = nullptr;
-    portEXIT_CRITICAL(&passLock);
-    LOG_ERR(TAG, "OOM: sync worker task (%u bytes of stack), no join", unsigned(STACK_BYTES));
-    return false;
-  }
-  return true;
+  return start && startTask();
 }
 
 bool running() { return taskRunning.load(); }
