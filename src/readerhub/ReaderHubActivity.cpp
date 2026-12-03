@@ -946,8 +946,8 @@ void ReaderHubActivity::followSync(const bool force) {
   // Files on the card since the rows were built: the list shows them. Not from onEnter(), which shows the rows.
   if (landed && !force) {
     refreshRows();
-  } else {
-    requestUpdate();
+  } else if (force || startedOrEnded || statusLine != before) {
+    requestUpdate();  // an e-ink refresh: only for a change
   }
 }
 
