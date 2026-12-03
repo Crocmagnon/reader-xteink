@@ -25,6 +25,7 @@
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
 #include "fontIds.h"
+#include "readerhub/WifiIndicator.h"  // reader-hub
 #include "util/BookCacheUtils.h"
 
 namespace fui = freeink::ui;
@@ -998,6 +999,7 @@ void LibraryListActivity::buildHeader(UiScreen& screen) {
                                                          frameRect.width, static_cast<int16_t>(metrics.headerHeight)},
                                                header);
   fui::header(screen.frame(), band, header);
+  readerhub::drawWifiIndicator(screen.target(), band, header);  // reader-hub: Wi-Fi state left of the battery
 }
 
 void LibraryListActivity::buildScreen(UiScreen& screen) {

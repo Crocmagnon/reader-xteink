@@ -218,8 +218,8 @@ void tick() {
   if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
   if (switchOn) requestJoin(switchOnReason);
-  // The indicator is drawn in the headers of these screens only; a redraw elsewhere would cost a refresh. Until phase 4
-  // (Task 11) only the reader-hub screen draws it: on Home, the Library and Settings this redraw changes nothing yet.
+  // Headers show the indicator, but only the screens where a sync may run redraw for it (a refresh costs); the others
+  // keep the state of their last redraw.
   if (changed && screen == Screen::SyncFriendly) activityManager.requestUpdate();
 }
 

@@ -1,5 +1,24 @@
-# Boot to the home screen and take a screenshot.
+# Boot to the home screen and take a screenshot, then the Library's and Settings' headers (the Wi-Fi indicator left of
+# the battery).
 # Times are in ms since the last matched WAIT (or process start), not since the previous step.
 0:WAIT:Entering activity: Home
 300:SHOT
+# Browse Files, Library.
+500:DOWN
+800:ENTER
+0:WAIT:Entering activity: Library
+800:SHOT
+1100:BACK
+0:WAIT:Entering activity: Home
+# Back on Library: reader-hub, OPDS, File Transfer, Settings.
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:ENTER
+0:WAIT:Entering activity: SettingsList
+500:SHOT
+800:ENTER
+0:WAIT:Entering activity: Settings$
+500:SHOT
 800:QUIT

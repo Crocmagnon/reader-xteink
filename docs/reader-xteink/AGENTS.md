@@ -82,7 +82,7 @@ pixels; look at the PNG to see the screen.
 
 Scenarios (`dev/scenarios/`):
 
-- `boot.txt`: reach Home, screenshot.
+- `boot.txt`: reach Home, then the Library, Settings and its System page, a screenshot of each (their headers).
 - `fail.txt`: waits for a line that never comes, to see the failure report.
 - `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
 - `opds.txt`: OPDS browser on the local catalogue.
