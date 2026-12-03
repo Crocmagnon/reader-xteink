@@ -1,0 +1,150 @@
+#include "WifiPolicy.h"
+
+#include <StreamingJsonParser.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+namespace readerhub {
+
+namespace {
+
+constexpr double MS_PER_MINUTE = 60000.0;
+
+struct ParseState {
+  WifiSettings settings;
+  int depth = 0;
+  std::string key;
+};
+
+void onKey(void* ctx, const char* key, size_t len) {
+  auto* s = static_cast<ParseState*>(ctx);
+  s->key.assign(key, len);
+}
+
+void onString(void* ctx, const char* value, size_t len) {
+  auto* s = static_cast<ParseState*>(ctx);
+  if (s->depth != 1 || s->key != "wifi") return;
+  const std::string_view v(value, len);
+  if (v == "always") {
+    s->settings.mode = WifiMode::Always;
+  } else if (v == "off") {
+    s->settings.mode = WifiMode::Off;
+  } else if (v == "on-demand") {
+    s->settings.mode = WifiMode::OnDemand;
+  }
+}
+
+void onNumber(void* ctx, const char* value, size_t len) {
+  auto* s = static_cast<ParseState*>(ctx);
+  if (s->depth != 1 || s->key != "wifi-idle-off") return;
+  const std::string text(value, len);
+  const double minutes = std::strtod(text.c_str(), nullptr);
+  const double ms = minutes * MS_PER_MINUTE;
+  if (std::isfinite(ms) && ms >= 0 && ms <= UINT32_MAX) s->settings.idleOffMs = static_cast<uint32_t>(std::lround(ms));
+}
+
+void onBool(void*, bool) {}
+void onNull(void*) {}
+void onObjectStart(void* ctx) { ++static_cast<ParseState*>(ctx)->depth; }
+void onObjectEnd(void* ctx) { --static_cast<ParseState*>(ctx)->depth; }
+void onArrayStart(void* ctx) { ++static_cast<ParseState*>(ctx)->depth; }
+void onArrayEnd(void* ctx) { --static_cast<ParseState*>(ctx)->depth; }
+
+const char* modeName(WifiMode mode) {
+  switch (mode) {
+    case WifiMode::Always:
+      return "always";
+    case WifiMode::Off:
+      return "off";
+    case WifiMode::OnDemand:
+      break;
+  }
+  return "on-demand";
+}
+
+}  // namespace
+
+WifiSettings parseWifiSettings(std::string_view json) {
+  ParseState state;
+  const JsonCallbacks callbacks{&state, onKey,         onString,    onNumber,     onBool,
+                                onNull, onObjectStart, onObjectEnd, onArrayStart, onArrayEnd};
+  StreamingJsonParser parser(callbacks);
+  parser.feed(json.data(), json.size());
+  if (parser.hasError() || state.depth != 0) return WifiSettings{};
+  return state.settings;
+}
+
+std::string formatWifiSettings(const WifiSettings& settings) {
+  char minutes[32];
+  snprintf(minutes, sizeof(minutes), "%.2f", settings.idleOffMs / MS_PER_MINUTE);
+  return std::string("{\"wifi\": \"") + modeName(settings.mode) + "\", \"wifi-idle-off\": " + minutes + "}";
+}
+
+bool WifiPolicy::mayUseNetwork(const Actor actor, const Radio radio) const {
+  if (actor == Actor::Gesture) return true;
+  if (pausedNow) return false;
+  if (radio == Radio::Connected) return true;
+  switch (settings.mode) {
+    case WifiMode::OnDemand:
+      return true;
+    case WifiMode::Always:
+      return radio == Radio::On;  // the join is ours; a radio switched off is not ours to switch on
+    case WifiMode::Off:
+      break;
+  }
+  return false;
+}
+
+bool WifiPolicy::maySwitchOn(const Actor actor) const {
+  return actor == Actor::Gesture || (settings.mode == WifiMode::OnDemand && !pausedNow);
+}
+
+void WifiPolicy::useStarted(const uint32_t nowMs) {
+  inUse = true;
+  lastUseMs = nowMs;
+}
+
+void WifiPolicy::useEnded(const uint32_t nowMs) {
+  inUse = false;
+  lastUseMs = nowMs;
+}
+
+void WifiPolicy::automaticNoNetwork() {
+  if (settings.mode != WifiMode::Off) pausedNow = true;
+}
+
+RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
+  settings.mode = mode;
+  pausedNow = false;
+  if (mode == WifiMode::Always && radio == Radio::Off) return RadioAction::SwitchOn;
+  // tick() switches it off when the running sync ends
+  if (mode == WifiMode::Off && radio != Radio::Off && !inUse) return RadioAction::SwitchOff;
+  return RadioAction::None;
+}
+
+RadioAction WifiPolicy::atBoot() const {
+  return settings.mode == WifiMode::Always ? RadioAction::SwitchOn : RadioAction::None;
+}
+
+RadioAction WifiPolicy::tick(const uint32_t nowMs, const Radio radio, const Screen screen,
+                             const bool switchedOnByManager) const {
+  if (screen == Screen::UsbDrive) return radio == Radio::Off ? RadioAction::None : RadioAction::SwitchOff;
+  if (screen == Screen::Busy || inUse) return RadioAction::None;
+  switch (settings.mode) {
+    case WifiMode::Always:
+      return radio == Radio::Off ? RadioAction::SwitchOn : RadioAction::None;
+    case WifiMode::Off:
+      return radio == Radio::Off ? RadioAction::None : RadioAction::SwitchOff;
+    case WifiMode::OnDemand:
+      break;
+  }
+  if (radio != Radio::Off && switchedOnByManager && nowMs - lastUseMs >= settings.idleOffMs) {
+    return RadioAction::SwitchOff;
+  }
+  return RadioAction::None;
+}
+
+}  // namespace readerhub

@@ -6,6 +6,7 @@ add_executable(ReaderHubTest
   FirmwareOfferTest.cpp
   SyncLogTest.cpp
   ScreensTest.cpp
+  WifiPolicyTest.cpp
   ${REPO_ROOT}/lib/ReaderHub/ReaderHubClient.cpp
   ${REPO_ROOT}/lib/ReaderHub/FirmwareOffer.cpp
   ${REPO_ROOT}/lib/ReaderHub/ManifestReader.cpp
@@ -13,6 +14,7 @@ add_executable(ReaderHubTest
   ${REPO_ROOT}/lib/ReaderHub/Position.cpp
   ${REPO_ROOT}/lib/ReaderHub/Screens.cpp
   ${REPO_ROOT}/lib/ReaderHub/SyncLog.cpp
+  ${REPO_ROOT}/lib/ReaderHub/WifiPolicy.cpp
   ${REPO_ROOT}/lib/ReaderHub/WireJson.cpp
   ${REPO_ROOT}/freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp
 )
