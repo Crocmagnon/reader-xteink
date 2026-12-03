@@ -1,6 +1,7 @@
 # reader-xteink: reader-hub client, first slice
 
 > PR #18 replaced the first drill-down reader-hub screen with the Library-style screen described below.
+> Sync triggers and Wi-Fi: `docs/superpowers/specs/2026-12-02-sync-wifi-design.md` replaces what this document says.
 
 ## Intent
 

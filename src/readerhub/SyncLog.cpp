@@ -16,9 +16,13 @@ namespace {
 std::mutex appending;  // the worker and the Wi-Fi manager append from two tasks
 }  // namespace
 
-tm localNow() {
+int64_t nowSeconds() {
   const int64_t trusted = trustedtime::trustedNow();
-  const time_t now = trusted ? time_t(trusted) : time(nullptr);
+  return trusted ? trusted : int64_t(time(nullptr));
+}
+
+tm localNow() {
+  const time_t now = time_t(nowSeconds());
   tm local{};
   localtime_r(&now, &local);
   return local;

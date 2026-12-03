@@ -86,12 +86,14 @@ bool contains(const std::string& text, const std::string& needle) {
   return !text.empty() && library::fold(text).find(needle) != std::string::npos;
 }
 
+bool hubSyncable() {
+  readerhub::HubLock lock;
+  return lock.config() && lock.usable();
+}
+
 // reader-kobo's automatic triggers: entering the screen, coming back from a document, a read state changed.
 void requestAutoSync(const char* why) {
-  {
-    readerhub::HubLock lock;
-    if (!lock.config() || !lock.usable()) return;
-  }
+  if (!hubSyncable()) return;
   LOG_INF("RHUB", "automatic sync: %s", why);
   readerhub::worker::request(readerhub::SyncTrigger::Auto);
 }
@@ -329,16 +331,6 @@ int ReaderHubActivity::ringOf(const Slot slot) const {
 }
 
 namespace {
-std::optional<SyncOutcome> outcomeFromCode(const std::string& code) {
-  if (code == "offline") return SyncOutcome::Offline;
-  if (code == "unreachable") return SyncOutcome::Unreachable;
-  if (code == "token") return SyncOutcome::TokenRefused;
-  if (code == "error") return SyncOutcome::Error;
-  if (code == "not-allowed") return SyncOutcome::NotAllowed;
-  if (code == readerhub::ATTEMPT_STOPPED) return SyncOutcome::Stopped;
-  return std::nullopt;  // "ok", none
-}
-
 // A stamp before this (2025-01-01, TrustedTime's floor) comes from a clock never set: not shown as a time.
 constexpr int64_t MIN_PLAUSIBLE_EPOCH = 1735689600;
 // After this long in the join or the request, the line counts the seconds.
@@ -367,7 +359,7 @@ void ReaderHubActivity::updateStatusLine() {
     }
     // The worker's last pass since boot, else the last attempt kept with the state (a sleep sync, a reboot).
     const std::optional<SyncOutcome> outcome =
-        shown.outcome ? shown.outcome : outcomeFromCode(status.lastAttemptOutcome);
+        shown.outcome ? shown.outcome : readerhub::outcomeFromCode(status.lastAttemptOutcome);
     if (!outcome) return nullptr;
     if (paused && (*outcome == SyncOutcome::Offline || *outcome == SyncOutcome::NotAllowed)) {
       snprintf(line, sizeof(line), tr(STR_RH_PAUSED), unsigned(lock.client().queue.size()));
@@ -712,10 +704,7 @@ void ReaderHubActivity::activateSlot(const Slot slot) {
 }
 
 void ReaderHubActivity::startSync() {
-  {
-    readerhub::HubLock lock;
-    if (!lock.config() || !lock.usable()) return;
-  }
+  if (!hubSyncable()) return;
   LOG_INF("RHUB", "sync asked%s", readerhub::worker::running() ? " during a pass" : "");
   readerhub::worker::request(readerhub::SyncTrigger::Manual);
   followSync(/*force=*/true);  // a task that could not start ends the pass at once
@@ -957,8 +946,8 @@ void ReaderHubActivity::followSync(const bool force) {
   // Files on the card since the rows were built: the list shows them. Not from onEnter(), which shows the rows.
   if (landed && !force) {
     refreshRows();
-  } else {
-    requestUpdate();
+  } else if (force || startedOrEnded || statusLine != before) {
+    requestUpdate();  // an e-ink refresh: only for a change
   }
 }
 

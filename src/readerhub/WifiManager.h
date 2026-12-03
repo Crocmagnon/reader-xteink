@@ -31,7 +31,8 @@ enum class Acquire { Connected, NotAllowed, NoNetwork, Stopped };
 // no longer used.
 Acquire acquire(Actor actor, const StopCheck& stop, const std::function<void()>& joining = nullptr);
 void release();
-void manualSync();
+// A manual sync, a join, a connection made elsewhere: lifts the pause, logged to sync.log with why when there was one.
+void liftPause(const char* why);
 // An automatic sync ended as "no network": pauses automatic actions.
 void automaticNoNetwork();
 
