@@ -20,6 +20,7 @@
 
 #include "HubSession.h"
 #include "Storage.h"
+#include "SyncWorker.h"
 #include "WifiCredentialStore.h"
 #include "certs.h"
 #include "network/WifiPowerSaveGuard.h"
@@ -364,7 +365,10 @@ SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<st
   }
   // Once stopped, nothing more is saved: only an adopted reply (saved then) keeps its outcome.
   if (outcome != SyncOutcome::Ok && stopNow()) outcome = SyncOutcome::Stopped;
-  if (!wifiWasUp) {
+  if (!wifiWasUp && currentScreen() == Screen::Busy) {
+    // An upstream network screen may have brought the radio up since; it handles it and reboots on exit.
+    LOG_INF(TAG, "radio left on: a busy screen is in front");
+  } else if (!wifiWasUp) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
