@@ -50,6 +50,20 @@ Snapshot shown{};
 
 bool mustStop() { return stopRequested.load() || currentScreen() != Screen::SyncFriendly; }
 
+const char* screenName(const Screen screen) {
+  switch (screen) {
+    case Screen::Reading:
+      return "a book";
+    case Screen::UsbDrive:
+      return "the USB drive";
+    case Screen::Busy:
+      return "another screen";
+    case Screen::SyncFriendly:
+      break;
+  }
+  return "the sync's screen";
+}
+
 void runJoin(const char* reason) {
   joinStartedMs.store(millis());
   joinPass.store(true);
@@ -108,13 +122,17 @@ void taskMain(void*) {
 
     if (join) {
       runJoin(join);
+    } else if (mustStop()) {
+      // A pass asked before the screen changed: it would start with a book or a busy screen in front.
+      LOG_INF(TAG, "sync worker: pass dropped, %s in front",
+              stopRequested.load() ? "a stop asked" : screenName(currentScreen()));
     } else {
       syncPass.store(true);
       runPass(trigger);
       syncPass.store(false);
     }
-    // Only a stop for sleep or the USB drive drops a pass asked meanwhile; a screen stop does not (that pass
-    // checks the screen itself).
+    // Only a stop for sleep or the USB drive drops a pass asked meanwhile here; one asked before a screen stop is
+    // dropped when it comes, unless the screen is back.
     const bool stopped = stopRequested.load();
     LOG_DBG(TAG, "sync worker stack: %u of %u bytes never used", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
             unsigned(STACK_BYTES));
@@ -139,12 +157,13 @@ void request(const SyncTrigger trigger) {
   publishScreen(Screen::SyncFriendly);
   portENTER_CRITICAL(&passLock);
   const bool start = !taskRunning.load();
+  // An automatic request never turns a pending manual pass into an automatic one (which may not join).
+  if (start || !again || trigger == SyncTrigger::Manual) nextTrigger = trigger;
   if (start) {
     taskRunning.store(true);
   } else {
     again = true;
   }
-  nextTrigger = trigger;
   portEXIT_CRITICAL(&passLock);
   if (!start) {
     LOG_INF(TAG, "sync worker: running, one more pass after it");

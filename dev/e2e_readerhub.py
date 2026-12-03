@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """reader-hub end to end against reader-hub's local stack (READER_HUB_REPO, default
 ~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
-  mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline, open a book during a sync;
-                           checks the server
+  mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline, open a book during a sync,
+                           automatic syncs and the Wi-Fi position; checks the server and the card's sync.log
   mise run emu-readerhub   eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap)
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
 """
-import contextlib, os, re, shutil, socket, subprocess, sys, time
+import contextlib, json, os, re, shutil, socket, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -93,6 +93,58 @@ def open_during_sync(env):
     assert rendered - tap <= 1000, f"first page {rendered - tap} ms after the tap"
 
 
+def sync_log(name):
+    return (ROOT / f"dev/out/sim/{name}/sd/.reader-hub/sync.log").read_text()
+
+
+def check_log(text, pattern, count, what):
+    found = len(re.findall(pattern, text, re.M))
+    assert found == count, f"{what}: {found} lines match {pattern!r}, expected {count}\n{text}"
+    print(f"sync.log: {what}")
+
+
+def seeded(name, settings):
+    """A copy of dev/sd/ with /.reader-hub/settings.json, for SIM_SD_SEED."""
+    seed = ROOT / f"dev/out/seed-{name}"
+    shutil.rmtree(seed, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/sd", seed)
+    (seed / ".reader-hub").mkdir(exist_ok=True)
+    (seed / ".reader-hub/settings.json").write_text(json.dumps(settings))
+    return str(seed)
+
+
+def automatic(env):
+    """reader-kobo's triggers, the pause and the Wi-Fi position."""
+    try:
+        with slow_proxy(env["READER_HUB_URL"], "sync") as url:
+            sim("dev/scenarios/readerhub-triggers.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
+    finally:
+        reset()  # the marked document
+    log = sync_log("readerhub-triggers")
+    # The tap during the back trigger's pass (marked meanwhile) and the one held while the book opened; the pass
+    # asked meanwhile never started.
+    check_log(log, r"sync manual$", 2, "Sync during a pass stays manual; no pass starts with a book in front")
+
+    sim("dev/scenarios/readerhub-pause.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail")
+    log = sync_log("readerhub-pause")
+    check_log(log, r"sync auto: offline", 1, "one automatic join attempt")
+    check_log(log, r"sync auto: not-allowed", 1, "entering again while paused joins nothing")
+    check_log(log, r"sync manual: offline after \d+ s, Wi-Fi asked", 1, "Sync joins again")
+
+    sim("dev/scenarios/readerhub-wifi-off.txt", env, SIM_LANGUAGE="FR",
+        SIM_SD_SEED=seeded("wifi-off", {"wifi": "off", "wifi-idle-off": 0.05}))
+    log = sync_log("readerhub-wifi-off")
+    check_log(log, r"sync auto: not-allowed", 1, '"off": entering joins nothing')
+    check_log(log, r"sync sleep", 0, '"off": no sleep sync')
+
+    log = sim("dev/scenarios/readerhub-idle-off.txt", env,
+              SIM_SD_SEED=seeded("idle-off", {"wifi": "on-demand", "wifi-idle-off": 0.05}))
+    gap = log_ms(log, r"wifi off: idle") - log_ms(log, r"sync outcome: ok")
+    # The manager checks the radio every 3 s.
+    assert 2500 <= gap <= 7000, f"radio off {gap} ms after the sync"
+    print(f"radio off {gap} ms after the sync (idle 3 s)")
+
+
 def bookorbit_book(title):
     return next(b for b in stack.bookorbit_from_env().books() if b["title"] == title)
 
@@ -146,6 +198,7 @@ def e2e(env):
     reset()
 
     open_during_sync(env)
+    automatic(env)
     print("server reset: the book unread, bookmarks unarchived, no group")
 
 

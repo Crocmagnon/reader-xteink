@@ -1,7 +1,8 @@
 # Automatic syncs on the reader-hub screen, reader-kobo's triggers: entering it, coming back from a document,
-# marking a document read or unread. Run with SIM_LANGUAGE=FR, a fresh SD, READER_HUB_URL on
-# dev/slow_proxy.py <stack url> sync (each sync request held 15 s, so the mark lands during a sync). Marking
-# changes the server: put it back as dev/e2e_readerhub.py's reset() does.
+# marking a document read or unread; a Sync tap during a pass stays manual; no pass starts with a book in front.
+# Run with SIM_LANGUAGE=FR, a fresh SD, READER_HUB_URL on dev/slow_proxy.py <stack url> sync (each sync request
+# held 15 s, so the taps land during a sync). Marking changes the server: dev/e2e_readerhub.py runs it and puts
+# the server back.
 0:WAIT:Entering activity: Home
 # Browse Files, Library, reader-hub.
 500:DOWN
@@ -20,15 +21,30 @@
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:automatic sync: back from a document
 0:WAIT:status line: Synchronisation…
-# The opened document keeps the focus: hold Confirm, mark it, while that sync waits for its reply.
-500:ENTER:1500
+# During that sync (the proxy holds its request): tap Sync, then mark the first document (touch long-press, its
+# options' second entry). The pass asked meanwhile stays manual (dev/e2e_readerhub.py checks sync.log).
+500:TAP:388,62
+0:WAIT:sync asked during a pass
+500:TAP:240,215,1200
 0:WAIT:SCREEN: .*Marquer comme
 500:DOWN
 800:ENTER
 0:WAIT:automatic sync: marked
-0:WAIT:sync worker: running, one more pass after it
 0:WAIT:sync worker: one more pass
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synchronisé à \d+
 500:SHOT
+# Sync twice (one pass held, one more asked), then open the first document: the held pass stops when its reply
+# comes, the pass asked meanwhile does not start with the book in front.
+800:TAP:388,62
+0:WAIT:sync asked$
+1000:TAP:388,62
+0:WAIT:sync asked during a pass
+1000:TAP:240,215
+0:WAIT:opening
+0:WAIT:Entering activity: EpubReader
+0:WAIT:sync outcome: stopped
+0:WAIT:sync worker: pass dropped, a book in front
+500:BACK
+0:WAIT:automatic sync: back from a document
 800:QUIT

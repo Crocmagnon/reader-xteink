@@ -17,7 +17,8 @@ Screen currentScreen();
 // SyncFriendly; once stopped it starts no request and saves nothing. Main task only; never call these under a HubLock.
 namespace worker {
 
-// Starts a pass, or schedules one more after the running one (several requests during a pass make one).
+// Starts a pass, or schedules one more after the running one (several requests during a pass make one, manual if
+// any was; it is dropped if the screen in front is not SyncFriendly when it would start).
 // The caller is a SyncFriendly screen: request() publishes it, loop() may not have yet (its onEnter()).
 void request(SyncTrigger trigger);
 // A join without a sync, for the "always" position (reason: "boot", "auto", "setting"; see wifi::joinPass). Stopped

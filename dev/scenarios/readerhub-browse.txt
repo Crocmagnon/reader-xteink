@@ -100,26 +100,30 @@
 800:BACK
 0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
 # Touch long-press on the second document: mark it read. The sync that follows sends it; the proxy holds its
-# request: browse while it runs, to the Library dropdown's All. Tapping Sync meanwhile adds no pass of its own.
+# request: browse while it runs, to the Library dropdown's All. Tapping Sync meanwhile asks for one more pass.
 800:TAP:240,300,1200
 0:WAIT:SCREEN: .*Marquer comme lu
 2700:DOWN
 3000:ENTER
 0:WAIT:marked \S+ read, 1 queued, state saved
 0:WAIT:automatic sync: marked read
-500:TAP:388,62
+0:WAIT:SCREEN: .*Readeck \|.*\| Lu \|
+# 10: the second document read.
+500:SHOT
+800:TAP:388,62
 0:WAIT:sync asked during a pass
+0:WAIT:sync worker: running, one more pass after it
 500:TAP:110,133
 0:WAIT:SCREEN: .*Bibliothèque \|.*Tous \(\d+\)
 500:UP
 800:UP
 1100:ENTER
 0:WAIT:SCREEN: .*reader-hub \| Tous \|.*Synchronisation…
-# 10: every document, the sync still running.
+# 11: every document, the sync still running.
 500:SHOT
 0:WAIT:sync request: HTTP 200, 1 updates sent
 0:WAIT:status line: Synchronisé à \d+
-# 11: after the sync.
+# 12: after the sync.
 800:SHOT
 # The book opened from the list, now opened from Home's continue reading: Back goes Home.
 1100:HOME
@@ -128,6 +132,6 @@
 0:WAIT:Entering activity: EpubReader
 2000:BACK
 0:WAIT:Entering activity: Home
-# 12: Home, not the list.
+# 13: Home, not the list.
 800:SHOT
 1100:QUIT
