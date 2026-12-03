@@ -988,7 +988,7 @@ void setup() {
   }
 
   mappedInputManager.beginPowerInput(!isSilentReboot || suppressRestartPower, mappedInputManager.isPowerHeld());
-  readerhub::wifi::begin();  // reader-hub: Wi-Fi position, pause, the "always" boot join
+  readerhub::wifi::begin();  // reader-hub: Wi-Fi position, saved networks, pause
   allowSleepAt = millis() + (isSilentReboot ? 0 : 2000);
 }
 

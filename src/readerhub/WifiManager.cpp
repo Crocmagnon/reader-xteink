@@ -43,8 +43,12 @@ int seenLevel = 0;
 
 // Main task only.
 bool checkNow = true;
-// The next switch-on asked by tick() in "always": the first one after boot is the boot join.
+// The reason of tick()'s next switch-on in "always": the boot join until a join pass starts.
 const char* switchOnReason = "boot";
+
+void requestJoin(const char* reason) {
+  if (worker::requestJoin(reason)) switchOnReason = "auto";
+}
 
 SemaphoreHandle_t mutex() {
   static SemaphoreHandle_t m = xSemaphoreCreateMutex();
@@ -158,9 +162,9 @@ void tick() {
   {
     Guard guard;
     Radio radio = readRadio();
-    // From here the screen's own connection, e.g. after a failed join of ours: not ours to idle off, and it
-    // lifts the pause.
-    if (screen == Screen::Busy) switchedOnByManager = false;
+    // A radio of ours not connected (a failed join) is the screen's from here: a connection it makes is not ours to
+    // idle off, and it lifts the pause. Ours, connected, stays ours (tick() runs at once on a screen change).
+    if (screen == Screen::Busy && radio != Radio::Connected) switchedOnByManager = false;
     if (radio == Radio::Connected && !switchedOnByManager && policy.paused()) {
       policy.connectedElsewhere();
       liftedElsewhere = true;
@@ -188,7 +192,7 @@ void tick() {
   }
   if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
-  if (switchOn && worker::requestJoin(switchOnReason)) switchOnReason = "auto";
+  if (switchOn) requestJoin(switchOnReason);
   // The indicator is drawn in the headers of these screens only; a redraw elsewhere would cost a refresh.
   if (changed && screen == Screen::SyncFriendly) activityManager.requestUpdate();
 }
@@ -232,7 +236,7 @@ void setMode(const WifiMode mode) {
   const bool written = Storage.writeFile(path.c_str(), String(formatWifiSettings(settings).c_str()));
   LOG_INF(TAG, "wifi position %s%s", wifiModeName(mode), written ? "" : ", settings.json NOT written");
   if (action == RadioAction::SwitchOff) logEvent("wifi off: setting");
-  if (action == RadioAction::SwitchOn) worker::requestJoin("setting");
+  if (action == RadioAction::SwitchOn) requestJoin("setting");
 }
 
 Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<void()>& joining) {
