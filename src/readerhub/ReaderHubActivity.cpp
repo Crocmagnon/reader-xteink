@@ -190,8 +190,8 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   return out;
 }
 
-int ReaderHubActivity::show(const std::string group, const std::string library, std::string search, const Slot focus,
-                            const std::string document, const bool keepPlace) {
+int ReaderHubActivity::show(const std::string& group, const std::string& library, std::string search, const Slot focus,
+                            const std::string& document, const bool keepPlace) {
   // Ids, resolved under the lock: a sync may replace the manifest at any time. If it does while the rows are
   // built (outside the render lock: they read progress files), they are built again, so nothing asked is dropped.
   for (;;) {

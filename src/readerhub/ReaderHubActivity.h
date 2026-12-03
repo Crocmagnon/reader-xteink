@@ -68,9 +68,10 @@ class ReaderHubActivity final : public UiListActivity {
   // Shows the view of those ids, or that search's results, and selects that document, else a new search's
   // first result, else that slot. Ids: a sync may replace the manifest meanwhile. keepPlace: the same view with
   // new rows; the scroll and the selection are left alone, and the ring position of that document is returned
-  // (-1: not listed) for the caller to select.
-  int show(std::string group, std::string library, std::string search, Slot focus, std::string document = {},
-           bool keepPlace = false);
+  // (-1: not listed) for the caller to select. The ids may be returnTo's or selectedDocument: show() writes those
+  // only after its last read of the ids.
+  int show(const std::string& group, const std::string& library, std::string search, Slot focus,
+           const std::string& document = {}, bool keepPlace = false);
   std::vector<Row> buildRows(View v, const std::string& search, uint32_t& generation) const;
   // The remembered view and the query again, the scroll and the selected document kept: after an adoption or new
   // files on the card.
