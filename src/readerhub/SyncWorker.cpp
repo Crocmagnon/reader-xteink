@@ -43,8 +43,7 @@ Snapshot shown{};
 
 bool mustStop() { return stopRequested.load() || currentScreen() != Screen::SyncFriendly; }
 
-// True when the pass was stopped.
-bool runPass(const SyncTrigger trigger) {
+void runPass(const SyncTrigger trigger) {
   HubConfig config;
   {
     HubLock lock;
@@ -52,7 +51,7 @@ bool runPass(const SyncTrigger trigger) {
     if (!lock.config() || !lock.usable()) {
       LOG_ERR(TAG, "sync worker: no config, or the state is unusable");
       shown.outcome = SyncOutcome::Error;
-      return false;
+      return;
     }
     config = *lock.config();
   }
@@ -82,7 +81,6 @@ bool runPass(const SyncTrigger trigger) {
                 }});
   HubLock lock;
   shown.outcome = outcome;
-  return outcome == SyncOutcome::Stopped;
 }
 
 void taskMain(void*) {
@@ -92,7 +90,10 @@ void taskMain(void*) {
     again = false;
     portEXIT_CRITICAL(&passLock);
 
-    const bool stopped = runPass(trigger) || mustStop();
+    runPass(trigger);
+    // Only a stop for sleep or the USB drive drops a pass asked meanwhile; a screen stop does not (that pass
+    // checks the screen itself).
+    const bool stopped = stopRequested.load();
     LOG_DBG(TAG, "sync worker stack: %u of %u bytes never used", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
             unsigned(STACK_BYTES));
 
@@ -102,7 +103,7 @@ void taskMain(void*) {
     if (!more) taskRunning.store(false);
     portEXIT_CRITICAL(&passLock);
     if (!more) {
-      if (asked) LOG_INF(TAG, "sync worker: stopped, the pass asked meanwhile is dropped");
+      if (asked) LOG_INF(TAG, "sync worker: stop asked, the pass asked meanwhile is dropped");
       break;
     }
     LOG_INF(TAG, "sync worker: one more pass");
@@ -133,6 +134,8 @@ void request(const SyncTrigger trigger) {
   if (!created) {
     taskRunning.store(false);
     LOG_ERR(TAG, "OOM: sync worker task (%u bytes of stack)", unsigned(STACK_BYTES));
+    HubLock lock;
+    shown.outcome = SyncOutcome::Error;
   }
 }
 
