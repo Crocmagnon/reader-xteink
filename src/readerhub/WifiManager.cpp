@@ -75,18 +75,15 @@ Radio readRadio() {
   return WiFi.status() == WL_CONNECTED ? Radio::Connected : Radio::On;
 }
 
-// Under the mutex.
-void beginJoin() {
+// Under the mutex, once the caller may join with the radio not connected. True when the join switches it on.
+bool beginJoin(const Radio current) {
+  policy.useStarted(millis());
+  const bool switchingOn = current == Radio::Off;
+  if (switchingOn) switchedOnByManager = true;
   joinInProgress = true;
   seenRadio = Radio::On;
   seenLevel = 0;
-}
-
-void endJoin() {
-  Guard guard;
-  joinInProgress = false;
-  seenRadio = readRadio();
-  seenLevel = seenRadio == Radio::Connected ? wifiLevel(WiFi.RSSI(), 0) : 0;
+  return switchingOn;
 }
 
 void keepPause() {
@@ -139,6 +136,21 @@ bool joinSaved(const StopCheck& stop) {
   if (!(stop() && screenOwnsRadio())) WiFi.disconnect();
   LOG_INF(TAG, "no saved network joined (%u saved in range)", unsigned(networks.size()));
   return false;
+}
+
+// After beginJoin(), outside the mutex: logs a switch-on and joins. The caller ends the use (release()).
+bool joinOwned(const bool switchingOn, const char* reason, const StopCheck& stop) {
+  if (switchingOn) logEvent(std::string("wifi on: ") + reason);
+  checkNow = true;  // the indicator shows the search
+  const bool joined = joinSaved(stop);
+  {
+    Guard guard;
+    joinInProgress = false;
+    seenRadio = readRadio();
+    seenLevel = seenRadio == Radio::Connected ? wifiLevel(WiFi.RSSI(), 0) : 0;
+  }
+  checkNow = true;
+  return joined;
 }
 
 // tick()'s reading of the radio and the policy, under the mutex.
@@ -280,19 +292,14 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
               policy.paused() ? ", automatic syncs paused" : "");
       return Acquire::NotAllowed;
     }
-    policy.useStarted(millis());
-    if (current == Radio::Connected) return Acquire::Connected;
-    switchingOn = current == Radio::Off;
-    if (switchingOn) switchedOnByManager = true;
-    beginJoin();
+    if (current == Radio::Connected) {
+      policy.useStarted(millis());
+      return Acquire::Connected;
+    }
+    switchingOn = beginJoin(current);
   }
-  if (switchingOn) logEvent(actor == Actor::Gesture ? "wifi on: gesture" : "wifi on: auto");
-  checkNow = true;  // the indicator shows the search
   if (joining) joining();
-  const bool joined = joinSaved(stop);
-  endJoin();
-  checkNow = true;
-  if (joined) return Acquire::Connected;
+  if (joinOwned(switchingOn, actor == Actor::Gesture ? "gesture" : "auto", stop)) return Acquire::Connected;
   return stop() ? Acquire::Stopped : Acquire::NoNetwork;
 }
 
@@ -335,16 +342,9 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
       LOG_INF(TAG, "join (%s) not started: a screen owns the radio, or a stop was asked", reason);
       return;
     }
-    policy.useStarted(millis());
-    switchingOn = current == Radio::Off;
-    if (switchingOn) switchedOnByManager = true;
-    beginJoin();
+    switchingOn = beginJoin(current);
   }
-  if (switchingOn) logEvent(std::string("wifi on: ") + reason);
-  checkNow = true;  // the indicator shows the search
-  const bool joined = joinSaved(stop);
-  endJoin();
-  checkNow = true;
+  const bool joined = joinOwned(switchingOn, reason, stop);
   if (!joined && stop()) LOG_INF(TAG, "join (%s) stopped", reason);
   release();
   if (joined) liftPause("joined");
