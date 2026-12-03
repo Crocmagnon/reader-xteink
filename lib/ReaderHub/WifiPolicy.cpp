@@ -12,6 +12,13 @@ namespace readerhub {
 namespace {
 
 constexpr double MS_PER_MINUTE = 60000.0;
+constexpr int LEVEL_2_DBM = -70;
+constexpr int LEVEL_3_DBM = -60;
+constexpr int LEVEL_HYSTERESIS_DB = 3;
+
+int levelAt(const int rssi, const int shift) {
+  return 1 + int(rssi >= LEVEL_2_DBM + shift) + int(rssi >= LEVEL_3_DBM + shift);
+}
 
 struct ParseState {
   WifiSettings settings;
@@ -56,7 +63,9 @@ void onObjectEnd(void* ctx) { --static_cast<ParseState*>(ctx)->depth; }
 void onArrayStart(void* ctx) { ++static_cast<ParseState*>(ctx)->depth; }
 void onArrayEnd(void* ctx) { --static_cast<ParseState*>(ctx)->depth; }
 
-const char* modeName(WifiMode mode) {
+}  // namespace
+
+const char* wifiModeName(const WifiMode mode) {
   switch (mode) {
     case WifiMode::Always:
       return "always";
@@ -67,8 +76,6 @@ const char* modeName(WifiMode mode) {
   }
   return "on-demand";
 }
-
-}  // namespace
 
 WifiSettings parseWifiSettings(std::string_view json) {
   ParseState state;
@@ -83,7 +90,18 @@ WifiSettings parseWifiSettings(std::string_view json) {
 std::string formatWifiSettings(const WifiSettings& settings) {
   char minutes[32];
   snprintf(minutes, sizeof(minutes), "%.2f", settings.idleOffMs / MS_PER_MINUTE);
-  return std::string("{\"wifi\": \"") + modeName(settings.mode) + "\", \"wifi-idle-off\": " + minutes + "}";
+  return std::string("{\"wifi\": \"") + wifiModeName(settings.mode) + "\", \"wifi-idle-off\": " + minutes + "}";
+}
+
+bool pauseFlagValid(const uint32_t magic) { return magic == PAUSE_FLAG_MAGIC; }
+
+int wifiLevel(const int rssi, const int previous) {
+  if (rssi == 0) return 0;
+  if (previous == 0) return levelAt(rssi, 0);
+  const int up = levelAt(rssi, LEVEL_HYSTERESIS_DB);
+  if (up > previous) return up;
+  const int down = levelAt(rssi, -LEVEL_HYSTERESIS_DB);
+  return down < previous ? down : previous;
 }
 
 bool WifiPolicy::mayUseNetwork(const Actor actor, const Radio radio) const {

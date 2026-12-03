@@ -88,7 +88,7 @@ bool contains(const std::string& text, const std::string& needle) {
 void ReaderHubActivity::onEnter() {
   readerhub::hub().reload();
   // A running pass reconciled the card when it started and keeps held up to date while it downloads.
-  if (!readerhub::worker::running()) {
+  if (!readerhub::worker::syncing()) {
     readerhub::HubLock lock;
     if (lock.usable()) {
       [[maybe_unused]] readerhub::PsramFirst psram;
@@ -319,6 +319,8 @@ std::optional<SyncOutcome> outcomeFromCode(const std::string& code) {
   if (code == "unreachable") return SyncOutcome::Unreachable;
   if (code == "token") return SyncOutcome::TokenRefused;
   if (code == "error") return SyncOutcome::Error;
+  if (code == "not-allowed") return SyncOutcome::NotAllowed;
+  if (code == readerhub::ATTEMPT_STOPPED) return SyncOutcome::Stopped;
   return std::nullopt;  // "ok", none
 }
 
@@ -363,6 +365,9 @@ void ReaderHubActivity::updateStatusLine() {
         return tr(STR_RH_SYNC_FAILED);
       case SyncOutcome::Stopped:
         snprintf(line, sizeof(line), tr(STR_RH_STOPPED), unsigned(lock.client().queue.size()));
+        return line;
+      case SyncOutcome::NotAllowed:
+        snprintf(line, sizeof(line), tr(STR_RH_WIFI_OFF), unsigned(lock.client().queue.size()));
         return line;
       case SyncOutcome::Ok:
         break;

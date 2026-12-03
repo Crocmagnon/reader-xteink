@@ -14,14 +14,15 @@ namespace freeink {
 class SecureHttpClient;
 }
 
-// One sync with reader-hub (reader-kobo's design, "Sync"): Wi-Fi up through the saved networks,
-// one request, the reply streamed into the client, state saved, deletions, downloads, Wi-Fi off
-// again if the sync turned it on.
+// One sync with reader-hub (reader-kobo's design, "Sync"): the network from the Wi-Fi manager (which may
+// join a saved network), one request, the reply streamed into the client, state saved, deletions,
+// downloads. The radio is left on: the manager switches it off.
 namespace readerhub {
 
 class HubSession;
 
-enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped };
+// NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
+enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped, NotAllowed };
 
 // Polled while the sync waits or transfers; true stops it (the user left the screen, a time
 // budget ran out). A stop before the reply is fully adopted changes nothing; after it, the files
@@ -45,8 +46,10 @@ struct SyncOptions {
 };
 
 // `session` must be usable (HubLock::usable()). Every access to it is a short HubLock, never held across a
-// network wait. Once the reply is adopted, the status records the time and outcome "ok" and the state is saved. Every
-// outcome but Stopped records the attempt (lastAttempt*) and saves the state; every outcome is logged to sync.log.
+// network wait. Once the reply is adopted, the status records the time and outcome "ok", the attempt "ok" (or
+// ATTEMPT_STOPPED while files are left to download) and the state is saved. Every outcome but Stopped records the
+// attempt (lastAttempt*) and saves the state; every outcome is logged to sync.log. A manual sync lifts the pause; an
+// automatic one that finds no network sets it.
 // protectedDocs: open documents, never deleted, re-versioned or repositioned.
 SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
                  const SyncOptions& options);

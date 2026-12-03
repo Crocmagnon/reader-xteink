@@ -108,6 +108,16 @@ TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
   EXPECT_TRUE(sleepSyncDue(synced, last - 10, 0));   // clock behind the last sync
 }
 
+TEST(SleepSync, DueAtOnceAfterAStoppedPassLeftFiles) {
+  const int64_t last = 1'800'000'000;
+  const SyncStatus stopped{last, "ok", last, ATTEMPT_STOPPED};
+  EXPECT_TRUE(sleepSyncDue(stopped, last + 3, 2));
+  EXPECT_FALSE(sleepSyncDue(stopped, last + 3, 0));  // nothing left to download
+  // The sleep sync itself was stopped with files left: only the hour retries.
+  const SyncStatus sleepLeft{last, SLEEP_DOWNLOADS_LEFT, last, ATTEMPT_STOPPED};
+  EXPECT_FALSE(sleepSyncDue(sleepLeft, last + SLEEP_RETRY_S, 2));
+}
+
 TEST(SleepSync, PendingDownloadsCountsMissingAndOutdatedFiles) {
   ReaderHubClient client(nullptr, nullptr);
   for (const char* id : {"a", "b", "c", "d"}) {

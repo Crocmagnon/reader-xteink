@@ -6,7 +6,6 @@
 #include <Memory.h>
 #include <SecureHttpClient.h>
 #include <TrustedTime.h>
-#include <WiFi.h>
 #include <esp_random.h>
 #include <esp_sntp.h>
 #include <mbedtls/sha256.h>
@@ -20,21 +19,16 @@
 
 #include "HubSession.h"
 #include "Storage.h"
-#include "SyncWorker.h"
-#include "WifiCredentialStore.h"
+#include "WifiManager.h"
 #include "certs.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "util/BookCacheUtils.h"
-
-// main.cpp: the saved networks to try, best first (the sleep path's choice).
-std::vector<WifiCredential> pickSleepNetworks();
 
 #define TAG "RHUB"
 
 namespace readerhub {
 namespace {
 
-constexpr unsigned long JOIN_TIMEOUT_MS = 10000;  // per network, as the sleep path
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
 constexpr uint32_t CLOCK_SLICE_MS = 200;  // the SNTP wait checks the stop this often
 
@@ -50,23 +44,17 @@ const char* outcomeCode(const SyncOutcome outcome) {
       return "token";
     case SyncOutcome::Error:
       return "error";
+    case SyncOutcome::NotAllowed:
+      return "not-allowed";
     case SyncOutcome::Stopped:
       break;
   }
-  return "stopped";
+  return ATTEMPT_STOPPED;
 }
 
 int64_t nowSeconds() {
   const int64_t trusted = trustedtime::trustedNow();
   return trusted ? trusted : int64_t(time(nullptr));
-}
-
-// The timezone setting applies through TZ.
-tm localNow() {
-  const time_t now = time_t(nowSeconds());
-  tm local{};
-  localtime_r(&now, &local);
-  return local;
 }
 
 void logHeap(const char* when) {
@@ -119,32 +107,6 @@ class Sha256 {
   mbedtls_sha256_context ctx;
 #endif
 };
-
-// Joins a saved network as the sleep path does (main.cpp joinWifiForSleep), bounded per network.
-bool joinWifi(const StopCheck& stop) {
-  WIFI_STORE.loadFromFile();
-  WiFi.mode(WIFI_STA);
-  const std::vector<WifiCredential> networks = pickSleepNetworks();
-  WiFi.persistent(false);
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-  for (const WifiCredential& network : networks) {
-    LOG_INF(TAG, "joining %s", network.ssid.c_str());
-    WiFi.disconnect(true, true);
-    delay(100);
-    WiFi.begin(network.ssid.c_str(), network.password.c_str());
-    const unsigned long deadline = millis() + JOIN_TIMEOUT_MS;
-    while (WiFi.status() != WL_CONNECTED && millis() < deadline && !stop()) delay(100);
-    if (WiFi.status() == WL_CONNECTED) {
-      WiFi.setSleep(false);  // modem sleep stalls transfers; the radio goes off after the sync
-      trustedtime::startSync();
-      return true;
-    }
-    if (stop()) break;
-  }
-  LOG_INF(TAG, "no saved network joined (%u saved in range)", unsigned(networks.size()));
-  return false;
-}
 
 // GET the file into its .part, then rename it, only once its size and sha256 are the manifest's.
 bool download(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& doc,
@@ -258,7 +220,8 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     status.lastSyncTime = now ? now : int64_t(time(nullptr));
     status.outcome = "ok";
     status.lastAttemptTime = status.lastSyncTime;
-    status.lastAttemptOutcome = "ok";
+    // Until the downloads end: a stop or a reset meanwhile leaves the sync stopped, files left (sleepSyncDue).
+    status.lastAttemptOutcome = result.downloads.empty() ? "ok" : ATTEMPT_STOPPED;
     if (!lock.save()) return SyncOutcome::Error;
     LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
             unsigned(lock.client().manifest.documents.size()), unsigned(result.downloads.size()),
@@ -351,37 +314,53 @@ SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<st
   logHeap("before");
   const unsigned long start = millis();
   appendSyncLog(syncLogStart(localNow(), options.trigger));
-  const bool wifiWasUp = WiFi.status() == WL_CONNECTED;
+  const Actor actor = options.trigger == SyncTrigger::Manual ? Actor::Gesture : Actor::Automatic;
+  if (actor == Actor::Gesture) wifi::manualSync();
+  bool joined = false;
+  const wifi::Acquire network = wifi::acquire(actor, stopNow, [&] {
+    joined = true;
+    if (options.phase) options.phase(SyncPhase::Joining);
+  });
   SyncOutcome outcome;
-  if (!wifiWasUp && options.phase) options.phase(SyncPhase::Joining);
-  if (!wifiWasUp && !joinWifi(stopNow)) {
-    outcome = stopNow() ? SyncOutcome::Stopped : SyncOutcome::Offline;
-  } else {
-    if (options.phase) options.phase(SyncPhase::Requesting);
-    WifiPowerSaveGuard powerSave;
-    syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline), stopNow);
-    outcome = stopNow() ? SyncOutcome::Stopped
-                        : exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline);
+  switch (network) {
+    case wifi::Acquire::Connected: {
+      if (options.phase) options.phase(SyncPhase::Requesting);
+      WifiPowerSaveGuard powerSave;
+      syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline), stopNow);
+      outcome = stopNow()
+                    ? SyncOutcome::Stopped
+                    : exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline);
+      break;
+    }
+    case wifi::Acquire::NotAllowed:
+      outcome = SyncOutcome::NotAllowed;
+      break;
+    case wifi::Acquire::NoNetwork:
+      outcome = SyncOutcome::Offline;
+      break;
+    case wifi::Acquire::Stopped:
+      outcome = SyncOutcome::Stopped;
+      break;
   }
-  // Once stopped, nothing more is saved: only an adopted reply (saved then) keeps its outcome.
+  // The radio stays on: the manager switches it off when idle or at sleep.
+  if (network != wifi::Acquire::NotAllowed) wifi::release();
+  // Once stopped, nothing more is saved: an adopted reply was saved then, as stopped while files were left.
   if (outcome != SyncOutcome::Ok && stopNow()) outcome = SyncOutcome::Stopped;
-  if (!wifiWasUp && currentScreen() == Screen::Busy) {
-    // An upstream network screen may have brought the radio up since; it handles it and reboots on exit.
-    LOG_INF(TAG, "radio left on: a busy screen is in front");
-  } else if (!wifiWasUp) {
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
-  }
+  if (outcome == SyncOutcome::Offline && actor == Actor::Automatic) wifi::automaticNoNetwork();
   LOG_INF(TAG, "sync outcome: %s", outcomeCode(outcome));
-  // Ok was already saved with its attempt where the reply was adopted.
-  if (outcome != SyncOutcome::Stopped && outcome != SyncOutcome::Ok) {
+  if (outcome != SyncOutcome::Stopped) {
     HubLock lock(session);
-    lock.status().lastAttemptTime = nowSeconds();
-    lock.status().lastAttemptOutcome = outcomeCode(outcome);
-    if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a failed sync");
+    SyncStatus& status = lock.status();
+    // Ok without downloads was saved where the reply was adopted; a refusal already recorded changes nothing.
+    const bool recorded = (outcome == SyncOutcome::Ok || outcome == SyncOutcome::NotAllowed) &&
+                          status.lastAttemptOutcome == outcomeCode(outcome);
+    if (!recorded) {
+      status.lastAttemptTime = nowSeconds();
+      status.lastAttemptOutcome = outcomeCode(outcome);
+      if (!lock.save()) LOG_ERR(TAG, "state NOT saved after the sync");
+    }
   }
-  appendSyncLog(
-      syncLogEnd(localNow(), options.trigger, outcomeCode(outcome), (millis() - start + 500) / 1000, !wifiWasUp));
+  appendSyncLog(syncLogEnd(localNow(), options.trigger, outcomeCode(outcome), (millis() - start + 500) / 1000, joined));
   logHeap("after");
   return outcome;
 }

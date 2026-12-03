@@ -24,6 +24,9 @@ bool shouldRotate(size_t currentSize, size_t lineSize);
 
 // Device only (src/readerhub/SyncLog.cpp). Opens, appends the line and its newline, closes; past the
 // limit, sync.log is first renamed to sync.log.1, replacing the older one.
+// Any task may call it.
 void appendSyncLog(const std::string& line);
+// Device only: now in local time (the timezone setting applies), for the lines above.
+struct tm localNow();
 
 }  // namespace readerhub

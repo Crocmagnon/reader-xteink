@@ -207,3 +207,22 @@ TEST(WifiPolicyTest, AlwaysLeavesRadioOffOnBusyScreens) {
   WifiPolicy p = policy(WifiMode::Always);
   EXPECT_EQ(p.tick(0, Radio::Off, Screen::Busy, false), RadioAction::None);
 }
+
+TEST(WifiPolicyTest, PauseFlagNeedsMagic) {
+  EXPECT_FALSE(pauseFlagValid(0));
+  EXPECT_FALSE(pauseFlagValid(0xDEADBEEF));
+  EXPECT_FALSE(pauseFlagValid(PAUSE_FLAG_MAGIC ^ 1));
+  EXPECT_TRUE(pauseFlagValid(PAUSE_FLAG_MAGIC));
+}
+
+TEST(WifiPolicyTest, WifiLevelHasHysteresis) {
+  EXPECT_EQ(wifiLevel(0, 0), 0);  // no reading
+  EXPECT_EQ(wifiLevel(-50, 0), 3);
+  EXPECT_EQ(wifiLevel(-65, 0), 2);
+  EXPECT_EQ(wifiLevel(-80, 0), 1);
+  EXPECT_EQ(wifiLevel(-59, 2), 2);  // just past -60: not yet up
+  EXPECT_EQ(wifiLevel(-56, 2), 3);
+  EXPECT_EQ(wifiLevel(-62, 3), 3);  // just under -60: not yet down
+  EXPECT_EQ(wifiLevel(-64, 3), 2);
+  EXPECT_EQ(wifiLevel(-90, 3), 1);
+}

@@ -1,0 +1,320 @@
+#include "WifiManager.h"
+
+#include <Arduino.h>
+#include <HalStorage.h>
+#include <Logging.h>
+#include <TrustedTime.h>
+#include <WiFi.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
+#include <string>
+#include <vector>
+
+#include "Storage.h"
+#include "SyncLog.h"
+#include "SyncWorker.h"
+#include "WifiCredentialStore.h"
+#include "activities/ActivityManager.h"
+
+// main.cpp: the saved networks to try, best first (the sleep path's choice).
+std::vector<WifiCredential> pickSleepNetworks();
+
+#define TAG "RHUB"
+
+namespace readerhub::wifi {
+namespace {
+
+// Survives deep sleep and restarts, not a power loss: the pause ends with it.
+RTC_NOINIT_ATTR uint32_t wifiPauseMagic;
+RTC_NOINIT_ATTR uint32_t wifiPaused;
+
+constexpr unsigned long CHECK_MS = 3000;
+constexpr unsigned long JOIN_TIMEOUT_MS = 10000;  // per network, as the sleep path
+constexpr size_t MAX_SETTINGS_BYTES = 512;
+
+// Under the mutex.
+WifiSettings saved;
+WifiPolicy policy(saved, false);
+bool switchedOnByManager = false;
+bool offForSetting = false;  // "off" was chosen while a sync used the radio: its switch-off is the setting's
+Radio seenRadio = Radio::Off;
+int seenLevel = 0;
+
+// Main task only.
+bool checkNow = true;
+
+SemaphoreHandle_t mutex() {
+  static SemaphoreHandle_t m = xSemaphoreCreateMutex();
+  return m;
+}
+
+// Never held across a join: only the radio's reads and its switch-off, so the check and the act are one step.
+struct Guard {
+  Guard() { xSemaphoreTake(mutex(), portMAX_DELAY); }
+  ~Guard() { xSemaphoreGive(mutex()); }
+  Guard(const Guard&) = delete;
+  Guard& operator=(const Guard&) = delete;
+};
+
+std::string settingsPath() { return std::string(DIR) + "/settings.json"; }
+
+Radio readRadio() {
+  if (WiFi.getMode() == WIFI_MODE_NULL) return Radio::Off;
+  return WiFi.status() == WL_CONNECTED ? Radio::Connected : Radio::On;
+}
+
+void keepPause() {
+  wifiPaused = policy.paused() ? 1 : 0;
+  wifiPauseMagic = PAUSE_FLAG_MAGIC;
+}
+
+void switchOff() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  switchedOnByManager = false;
+}
+
+// The card belongs to the computer while the USB drive is shown: serial only then.
+void logEvent(const std::string& text, const bool toCard = true) {
+  LOG_INF(TAG, "%s", text.c_str());
+  if (toCard) appendSyncLog(syncLogLine(localNow(), text));
+}
+
+// Joins a saved network as the sleep path does (main.cpp joinWifiForSleep), bounded per network. A failed
+// join leaves the radio on, not connected, and not trying further.
+bool joinSaved(const StopCheck& stop) {
+  WiFi.mode(WIFI_STA);
+  const std::vector<WifiCredential> networks = pickSleepNetworks();
+  WiFi.persistent(false);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  for (const WifiCredential& network : networks) {
+    LOG_INF(TAG, "joining %s", network.ssid.c_str());
+    WiFi.disconnect(true, true);
+    delay(100);
+    WiFi.begin(network.ssid.c_str(), network.password.c_str());
+    const unsigned long deadline = millis() + JOIN_TIMEOUT_MS;
+    while (WiFi.status() != WL_CONNECTED && millis() < deadline && !stop()) delay(100);
+    if (WiFi.status() == WL_CONNECTED) {
+      trustedtime::startSync();
+      return true;
+    }
+    if (stop()) break;
+  }
+  WiFi.disconnect();
+  LOG_INF(TAG, "no saved network joined (%u saved in range)", unsigned(networks.size()));
+  return false;
+}
+
+}  // namespace
+
+void begin() {
+  // Loaded here, on the main task, once: joins on the worker only read the store, which the Wi-Fi screen may
+  // change meanwhile (it keeps the store in memory up to date).
+  WIFI_STORE.loadFromFile();
+  WifiSettings settings;
+  std::string json;
+  const std::string path = settingsPath();
+  if (Storage.exists(path.c_str()) && Storage.readFileToString(TAG, path, MAX_SETTINGS_BYTES, json)) {
+    settings = parseWifiSettings(json);
+  }
+  const bool pausedAtBoot = pauseFlagValid(wifiPauseMagic) && wifiPaused != 0;
+  RadioAction action;
+  {
+    Guard guard;
+    saved = settings;
+    policy = WifiPolicy(settings, pausedAtBoot);
+    keepPause();
+    action = policy.atBoot();
+  }
+  LOG_INF(TAG, "wifi position %s, idle off after %lu s%s", wifiModeName(settings.mode),
+          (unsigned long)(settings.idleOffMs / 1000), pausedAtBoot ? ", automatic syncs paused" : "");
+  if (action == RadioAction::SwitchOn) worker::requestJoin("boot");
+}
+
+void tick() {
+  static unsigned long lastCheck = 0;
+  static Screen lastScreen = Screen::SyncFriendly;
+  static WifiMode seenMode = WifiMode::OnDemand;
+  static bool seenPaused = false;
+  const Screen screen = currentScreen();
+  const unsigned long now = millis();
+  if (!checkNow && screen == lastScreen && now - lastCheck < CHECK_MS) return;
+  checkNow = false;
+  lastCheck = now;
+  lastScreen = screen;
+
+  const char* offReason = nullptr;
+  bool switchOn = false;
+  bool liftedElsewhere = false;
+  bool changed;
+  {
+    Guard guard;
+    Radio radio = readRadio();
+    if (radio == Radio::Connected && !switchedOnByManager && policy.paused()) {
+      policy.connectedElsewhere();
+      liftedElsewhere = true;
+    }
+    switch (policy.tick(now, radio, screen, switchedOnByManager)) {
+      case RadioAction::SwitchOff:
+        offReason = screen == Screen::UsbDrive ? "usb" : offForSetting ? "setting" : "idle";
+        switchOff();
+        radio = Radio::Off;
+        break;
+      case RadioAction::SwitchOn:
+        switchOn = true;
+        break;
+      case RadioAction::None:
+        break;
+    }
+    if (radio == Radio::Off) offForSetting = false;
+    keepPause();
+    const int level = radio == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
+    changed = radio != seenRadio || level != seenLevel || policy.mode() != seenMode || policy.paused() != seenPaused;
+    seenRadio = radio;
+    seenLevel = level;
+    seenMode = policy.mode();
+    seenPaused = policy.paused();
+  }
+  if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
+  if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
+  if (switchOn) worker::requestJoin("auto");
+  // The indicator is drawn in the headers of these screens only; a redraw elsewhere would cost a refresh.
+  if (changed && screen == Screen::SyncFriendly) activityManager.requestUpdate();
+}
+
+Radio radio() {
+  Guard guard;
+  return seenRadio;
+}
+
+int level() {
+  Guard guard;
+  return seenLevel;
+}
+
+WifiMode mode() {
+  Guard guard;
+  return policy.mode();
+}
+
+bool paused() {
+  Guard guard;
+  return policy.paused();
+}
+
+void setMode(const WifiMode mode) {
+  RadioAction action;
+  WifiSettings settings;
+  {
+    Guard guard;
+    const Radio radio = readRadio();
+    action = policy.setMode(mode, radio);
+    offForSetting = mode == WifiMode::Off && action == RadioAction::None && radio != Radio::Off;
+    if (action == RadioAction::SwitchOff) switchOff();
+    keepPause();
+    saved.mode = mode;
+    settings = saved;
+  }
+  checkNow = true;
+  const std::string path = settingsPath();
+  Storage.mkdir(DIR);
+  const bool written = Storage.writeFile(path.c_str(), String(formatWifiSettings(settings).c_str()));
+  LOG_INF(TAG, "wifi position %s%s", wifiModeName(mode), written ? "" : ", settings.json NOT written");
+  if (action == RadioAction::SwitchOff) logEvent("wifi off: setting");
+  if (action == RadioAction::SwitchOn) worker::requestJoin("setting");
+}
+
+Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<void()>& joining) {
+  bool switchingOn;
+  {
+    Guard guard;
+    const Radio radio = readRadio();
+    if (!policy.mayUseNetwork(actor, radio)) {
+      LOG_INF(TAG, "network not allowed: position %s%s", wifiModeName(policy.mode()),
+              policy.paused() ? ", automatic syncs paused" : "");
+      return Acquire::NotAllowed;
+    }
+    policy.useStarted(millis());
+    if (radio == Radio::Connected) return Acquire::Connected;
+    switchingOn = radio == Radio::Off;
+    if (switchingOn) switchedOnByManager = true;
+  }
+  if (switchingOn) logEvent(actor == Actor::Gesture ? "wifi on: gesture" : "wifi on: auto");
+  if (joining) joining();
+  if (joinSaved(stop)) return Acquire::Connected;
+  return stop() ? Acquire::Stopped : Acquire::NoNetwork;
+}
+
+void release() {
+  Guard guard;
+  policy.useEnded(millis());
+}
+
+void manualSync() {
+  Guard guard;
+  policy.manualSync();
+  keepPause();
+}
+
+void automaticNoNetwork() {
+  bool pausedNow;
+  {
+    Guard guard;
+    const bool before = policy.paused();
+    policy.automaticNoNetwork();
+    keepPause();
+    pausedNow = !before && policy.paused();
+  }
+  if (pausedNow) logEvent("automatic syncs paused: no network");
+}
+
+void joinPass(const char* reason, const StopCheck& stop) {
+  bool switchingOn;
+  {
+    Guard guard;
+    const Radio radio = readRadio();
+    // The position may have changed since the join was asked.
+    if (policy.mode() != WifiMode::Always || radio == Radio::Connected) return;
+    policy.useStarted(millis());
+    switchingOn = radio == Radio::Off;
+    if (switchingOn) switchedOnByManager = true;
+  }
+  if (switchingOn) logEvent(std::string("wifi on: ") + reason);
+  const bool joined = joinSaved(stop);
+  bool resumed;
+  {
+    Guard guard;
+    resumed = joined && policy.paused();
+    if (joined) policy.bootJoinSucceeded();
+    policy.useEnded(millis());
+    keepPause();
+  }
+  if (resumed) logEvent("automatic syncs resumed: joined");
+}
+
+bool allowAutomaticJoin() {
+  Guard guard;
+  if (policy.mayUseNetwork(Actor::Automatic, readRadio())) return true;
+  LOG_INF(TAG, "sleep join not allowed: position %s%s", wifiModeName(policy.mode()),
+          policy.paused() ? ", automatic syncs paused" : "");
+  return false;
+}
+
+void automaticJoinResult(const bool joined) {
+  logEvent(joined ? "wifi on: auto (sleep path)" : "wifi on: auto (sleep path), no network joined");
+  if (!joined) automaticNoNetwork();
+}
+
+void beforeSleep() {
+  bool wasOn;
+  {
+    Guard guard;
+    wasOn = readRadio() != Radio::Off;
+    if (wasOn) switchOff();
+  }
+  if (wasOn) logEvent("wifi off: sleep");
+}
+
+}  // namespace readerhub::wifi

@@ -12,15 +12,22 @@ namespace readerhub {
 void publishScreen(Screen screen);
 Screen currentScreen();
 
-// Every sync but the sleep sync runs here, one pass at a time, on a task of its own created per pass. A pass
-// stops (sync()'s Stopped) when stopAndJoin() asks or the screen in front is not SyncFriendly; once stopped it
-// starts no request and saves nothing. Main task only; never call these under a HubLock.
+// Every sync but the sleep sync runs here, one pass at a time, on a task of its own created per pass; so does the
+// "always" position's join. A pass stops (sync()'s Stopped) when stopAndJoin() asks or the screen in front is not
+// SyncFriendly; once stopped it starts no request and saves nothing. Main task only; never call these under a HubLock.
 namespace worker {
 
 // Starts a pass, or schedules one more after the running one (several requests during a pass make one).
 // The caller is a SyncFriendly screen: request() publishes it, loop() may not have yet (its onEnter()).
 void request(SyncTrigger trigger);
+// A join without a sync, for the "always" position (reason: "boot", "auto", "setting"; see wifi::joinPass). Never
+// stopped by the screen rule, only by stopAndJoin(). False when a pass runs (it joins itself if it needs the network)
+// or the task could not start.
+bool requestJoin(const char* reason);
+// A pass or a join runs.
 bool running();
+// A sync pass runs (it owns the held files).
+bool syncing();
 // For sleep and the USB drive: stops the pass and waits for the task to end, up to one blocking HTTP read
 // (15 s). False: the task still runs.
 bool stopAndJoin();

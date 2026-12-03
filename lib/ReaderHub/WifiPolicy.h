@@ -16,10 +16,22 @@ struct WifiSettings {
   uint32_t idleOffMs = 180000;
 };
 
+// "always", "on-demand", "off": the file's values.
+const char* wifiModeName(WifiMode mode);
+
 // Defaults for anything missing, unreadable or invalid.
 WifiSettings parseWifiSettings(std::string_view json);
 // {"wifi": "on-demand", "wifi-idle-off": 3.0}, the idle delay in minutes.
 std::string formatWifiSettings(const WifiSettings& settings);
+
+// The pause survives a wake in RTC memory, which holds garbage after a power loss: the flag counts only
+// next to this value.
+constexpr uint32_t PAUSE_FLAG_MAGIC = 0x52485750;  // "RHWP"
+bool pauseFlagValid(uint32_t magic);
+
+// Signal bars, 1 to 3, from the RSSI in dBm; 0 (no reading) gives 0. A level changes only once the RSSI
+// is past its threshold by a few dB, so a signal near a threshold does not redraw the screen at each check.
+int wifiLevel(int rssi, int previous);
 
 enum class Radio { Off, On, Connected };  // On: switched on, not connected
 enum class Actor { Gesture, Automatic };
