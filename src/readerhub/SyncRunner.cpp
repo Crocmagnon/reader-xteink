@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <ctime>
 #include <memory>
 #include <vector>
 
@@ -31,11 +30,6 @@ namespace {
 
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
 constexpr uint32_t CLOCK_SLICE_MS = 200;  // the SNTP wait checks the stop this often
-
-int64_t nowSeconds() {
-  const int64_t trusted = trustedtime::trustedNow();
-  return trusted ? trusted : int64_t(time(nullptr));
-}
 
 void logHeap(const char* when) {
   const HalMemory::HeapStats h = HalMemory::getInternalHeap();
@@ -195,9 +189,8 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     lock.noteAdoption();
     LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
             unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
-    const int64_t now = trustedtime::trustedNow();
     SyncStatus& status = lock.status();
-    status.lastSyncTime = now ? now : int64_t(time(nullptr));
+    status.lastSyncTime = nowSeconds();
     status.outcome = "ok";
     status.lastAttemptTime = status.lastSyncTime;
     // Until the downloads end: a stop or a reset meanwhile leaves the sync stopped, files left (sleepSyncDue).
