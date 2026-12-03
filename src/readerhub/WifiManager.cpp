@@ -43,6 +43,8 @@ int seenLevel = 0;
 
 // Main task only.
 bool checkNow = true;
+// The next switch-on asked by tick() in "always": the first one after boot is the boot join.
+const char* switchOnReason = "boot";
 
 SemaphoreHandle_t mutex() {
   static SemaphoreHandle_t m = xSemaphoreCreateMutex();
@@ -81,8 +83,15 @@ void logEvent(const std::string& text, const bool toCard = true) {
   if (toCard) appendSyncLog(syncLogLine(localNow(), text));
 }
 
+// An upstream network screen or the USB drive: the radio is theirs.
+bool screenOwnsRadio() {
+  const Screen screen = currentScreen();
+  return screen == Screen::Busy || screen == Screen::UsbDrive;
+}
+
 // Joins a saved network as the sleep path does (main.cpp joinWifiForSleep), bounded per network. A failed
-// join leaves the radio on, not connected, and not trying further.
+// join leaves the radio on, not connected, and not trying further; one stopped for a screen that owns the
+// radio leaves it as it is.
 bool joinSaved(const StopCheck& stop) {
   WiFi.mode(WIFI_STA);
   const std::vector<WifiCredential> networks = pickSleepNetworks();
@@ -102,7 +111,7 @@ bool joinSaved(const StopCheck& stop) {
     }
     if (stop()) break;
   }
-  WiFi.disconnect();
+  if (!(stop() && screenOwnsRadio())) WiFi.disconnect();
   LOG_INF(TAG, "no saved network joined (%u saved in range)", unsigned(networks.size()));
   return false;
 }
@@ -120,17 +129,14 @@ void begin() {
     settings = parseWifiSettings(json);
   }
   const bool pausedAtBoot = pauseFlagValid(wifiPauseMagic) && wifiPaused != 0;
-  RadioAction action;
   {
     Guard guard;
     saved = settings;
     policy = WifiPolicy(settings, pausedAtBoot);
     keepPause();
-    action = policy.atBoot();
   }
   LOG_INF(TAG, "wifi position %s, idle off after %lu s%s", wifiModeName(settings.mode),
           (unsigned long)(settings.idleOffMs / 1000), pausedAtBoot ? ", automatic syncs paused" : "");
-  if (action == RadioAction::SwitchOn) worker::requestJoin("boot");
 }
 
 void tick() {
@@ -152,6 +158,9 @@ void tick() {
   {
     Guard guard;
     Radio radio = readRadio();
+    // From here the screen's own connection, e.g. after a failed join of ours: not ours to idle off, and it
+    // lifts the pause.
+    if (screen == Screen::Busy) switchedOnByManager = false;
     if (radio == Radio::Connected && !switchedOnByManager && policy.paused()) {
       policy.connectedElsewhere();
       liftedElsewhere = true;
@@ -179,7 +188,7 @@ void tick() {
   }
   if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
-  if (switchOn) worker::requestJoin("auto");
+  if (switchOn && worker::requestJoin(switchOnReason)) switchOnReason = "auto";
   // The indicator is drawn in the headers of these screens only; a redraw elsewhere would cost a refresh.
   if (changed && screen == Screen::SyncFriendly) activityManager.requestUpdate();
 }
@@ -270,19 +279,25 @@ void automaticNoNetwork() {
   if (pausedNow) logEvent("automatic syncs paused: no network");
 }
 
-void joinPass(const char* reason, const StopCheck& stop) {
+void joinPass(const char* reason, const StopCheck& stopAsked) {
+  const StopCheck stop = [&] { return stopAsked() || screenOwnsRadio(); };
   bool switchingOn;
   {
     Guard guard;
     const Radio radio = readRadio();
     // The position may have changed since the join was asked.
     if (policy.mode() != WifiMode::Always || radio == Radio::Connected) return;
+    if (stop()) {
+      LOG_INF(TAG, "join (%s) not started: a screen owns the radio, or a stop was asked", reason);
+      return;
+    }
     policy.useStarted(millis());
     switchingOn = radio == Radio::Off;
     if (switchingOn) switchedOnByManager = true;
   }
   if (switchingOn) logEvent(std::string("wifi on: ") + reason);
   const bool joined = joinSaved(stop);
+  if (!joined && stop()) LOG_INF(TAG, "join (%s) stopped", reason);
   bool resumed;
   {
     Guard guard;

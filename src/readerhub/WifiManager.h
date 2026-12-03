@@ -9,8 +9,9 @@
 // unless said otherwise.
 namespace readerhub::wifi {
 
-// Main task, in setup(): reads settings.json, the saved networks and the pause kept across a wake; in
-// "always", hands the boot join to the sync worker.
+// Main task, in setup(): reads settings.json, the saved networks and the pause kept across a wake. In
+// "always", the first tick() on a screen that does not own the radio hands the boot join to the sync worker
+// (the boot screen counts as one that does).
 void begin();
 // Main task, every loop(): reads the radio every few seconds and when the screen changes, applies the
 // policy (idle, USB drive, "always"), and asks for a redraw when the radio, the level, the position or
@@ -34,7 +35,8 @@ void manualSync();
 // An automatic sync ended as "no network": pauses automatic actions.
 void automaticNoNetwork();
 
-// The sync worker's join pass ("always"): reason "boot", "auto" or "setting".
+// The sync worker's join pass ("always"): reason "boot", "auto" or "setting". Stops at stop() and when an
+// upstream network screen or the USB drive is in front, leaving the radio to it.
 void joinPass(const char* reason, const StopCheck& stop);
 
 // Upstream's sleep-path join (main.cpp joinWifiForSleep): asked before it switches the radio on, told how

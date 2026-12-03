@@ -20,9 +20,9 @@ namespace worker {
 // Starts a pass, or schedules one more after the running one (several requests during a pass make one).
 // The caller is a SyncFriendly screen: request() publishes it, loop() may not have yet (its onEnter()).
 void request(SyncTrigger trigger);
-// A join without a sync, for the "always" position (reason: "boot", "auto", "setting"; see wifi::joinPass). Never
-// stopped by the screen rule, only by stopAndJoin(). False when a pass runs (it joins itself if it needs the network)
-// or the task could not start.
+// A join without a sync, for the "always" position (reason: "boot", "auto", "setting"; see wifi::joinPass). Stopped
+// by stopAndJoin() and by a screen that owns the radio (an upstream network screen, the USB drive), not by a book.
+// False when a pass runs (it joins itself if it needs the network) or the task could not start.
 bool requestJoin(const char* reason);
 // A pass or a join runs.
 bool running();
