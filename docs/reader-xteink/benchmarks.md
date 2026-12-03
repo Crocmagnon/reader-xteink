@@ -93,7 +93,7 @@ simulator's `readerhub-e2e` card with the first collection's 3 documents kept an
 
 | case | tap to first page | internal low point | section build starts at (free / largest) |
 |---|---|---|---|
-| a document opened during a sync (`readerhub-open-during-sync`, slow proxy, 3 s per file), http: the 87 runs of the crash count below that did not crash (5 builds, which differ only around the join) | 3549-3563 ms | 84.9-85.1 | 100.1-100.2 / 51.2-55.3 |
+| a document opened during a sync (`readerhub-open-during-sync`, slow proxy, 3 s per file), http: the 87 runs of the crash count below that did not crash (5 builds, which differ around the join and, for two of them, in `main.cpp`'s loop) | 3549-3563 ms | 84.9-85.1 | 100.1-100.2 / 51.2-55.3 |
 | the same over HTTPS (TLS test build, `dev/tlstest.go` in front of the slow proxy), 3 runs | 3555-3562 ms | 75.6, the sync's own, reached before the tap | 92.9 / 40.9, TLS session live |
 | the same document, no sync, radio off (`readerhub-open`, `"off"`), shipped and TLS test builds | 3534, 3525 ms | 137.5 | 166.4 / 114.7 |
 | test EPUB's first chapter, `"on-demand"` right after a sync (`readerhub-layout-radio`) | 3532 ms | 91.6 (the sync's own: 95.7) | 116.6 / 61.4 |
