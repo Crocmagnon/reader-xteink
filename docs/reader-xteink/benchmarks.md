@@ -83,3 +83,33 @@ wolfSSL's ESP32 hardware port is not compiled in.
   323 KB PSRAM); the "All" list 26 ms; a search over 408 documents 38 ms.
 - eink-qemu 0.9.3 corrupts its heap a few seconds after any Wi-Fi shutdown (its Wi-Fi model keeps writing beacons
   into buffers the driver freed), with upstream's binary too: emulator scripts put syncs last.
+
+## Background sync and the radio left on (sync-wifi phase 3)
+
+eink-qemu 0.9.3, `x4pro` build of the `sync-wifi-3-manager` branch, 2026-12-03, http unless said otherwise. Internal
+heap in KB, from the firmware's `[MEM]` "Min Free" (the low point since boot). Steps in `dev/emu-steps/`; cards: the
+simulator's `readerhub-e2e` card with the first collection's 3 documents kept and 4 to download again
+(`readerhub-open*`), `dev/sd/` otherwise.
+
+| case | tap to first page | internal low point | section build starts at (free / largest) |
+|---|---|---|---|
+| a document opened during a sync (`readerhub-open-during-sync`, slow proxy, 3 s per file), 2 runs | 3553, 3562 ms | 84.9 | 100.1 / 51.2-53.2 |
+| the same document, no sync, radio off (`readerhub-open`, `"off"`) | 3534 ms | 137.5 | 166.4 / 114.7 |
+| test EPUB's first chapter, `"on-demand"` right after a sync (`readerhub-layout-radio`) | 3532 ms | 91.6 (the sync's own: 95.7) | 116.6 / 61.4 |
+| the same over HTTPS (TLS test build) | | 77.5, the sync's own (layout stayed above it) | |
+| the same chapter, `"always"`, joined at boot, no sync (`readerhub-layout-always`) | 3533 ms | 92.6 | 117.6 / 65.5 |
+| the same chapter, radio never on (`smoke`) | 3540 ms | 142.3 | 167.3 / 114.7 |
+
+- Opening a book during a sync costs about 20 ms more to the first page (a page render is 2.2 s of it, mostly the
+  panel) and about 53 KB more internal heap than with the radio off; no layout failed. The sync stopped about 1 s
+  after the tap, once the reader's first loop pass published the screen; its download in flight was dropped.
+- With the radio on (connected, no sync running), about 50 KB of internal heap is the Wi-Fi driver's, in
+  `"always"` and in `"on-demand"` until the idle switch-off alike.
+- For comparison, the simulator's `readerhub-open-during-sync` (`mise run e2e-readerhub`): reader entered 102 ms,
+  first page 121 ms after the tap (host timing, no panel).
+- The sync worker task's stack (12 KB): never-used bytes after a join and a sync pass 6820-6932 (http), 6532 (HTTPS),
+  so about 5.8 KB at most used; a join pass alone ("always" at boot) 9512, a pass not allowed ("off") 9332.
+- `emu-readerhub`'s journey: entering the screen and marking read now sync on their own; the internal low point
+  over the whole journey is 89.7, the sleep sync's parse low 113.2.
+- One run in four of `readerhub-open-during-sync` crashed while joining (`assert failed: xQueueGenericSend
+  queue.c:937` in a Wi-Fi driver task), the other three on the same build did not: not seen outside eink-qemu yet.
