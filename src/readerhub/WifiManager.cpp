@@ -40,7 +40,8 @@ WifiPolicy policy(saved, false);
 bool switchedOnByManager = false;
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;
-// From beginJoin() to endJoin(), only the joining task calls the Wi-Fi driver: the radio shown is the one it publishes.
+// From beginJoin() to the end of joinOwned(), our code calls the Wi-Fi driver only from the joining task (upstream's
+// loop still reads WiFi.getMode()): the radio shown is the one it publishes.
 bool joinInProgress = false;
 
 // Set by any task when the radio changed: the main task's next tick() reads it.
@@ -60,7 +61,7 @@ SemaphoreHandle_t mutex() {
 }
 
 // Never held across a join: only the radio's reads and its switch-off, so the check and the act are one step. During a
-// join (joinInProgress) the joining task alone calls the driver, outside it.
+// join (joinInProgress) our code calls the driver only from the joining task, outside it.
 struct Guard {
   Guard() { xSemaphoreTake(mutex(), portMAX_DELAY); }
   ~Guard() { xSemaphoreGive(mutex()); }
