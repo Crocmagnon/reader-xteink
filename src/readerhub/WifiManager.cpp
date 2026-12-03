@@ -143,19 +143,19 @@ bool joinSaved(const StopCheck& stop) {
 // tick()'s reading of the radio and the policy, under the mutex.
 void applyPolicy(const unsigned long now, const Screen screen, const char*& offReason, bool& switchOn,
                  bool& liftedElsewhere) {
-  Radio radio = readRadio();
+  Radio current = readRadio();
   // A radio of ours not connected (a failed join) is the screen's from here: a connection it makes is not ours to
   // idle off, and it lifts the pause. Ours, connected, stays ours (tick() runs at once on a screen change).
-  if (screen == Screen::Busy && radio != Radio::Connected) switchedOnByManager = false;
-  if (radio == Radio::Connected && !switchedOnByManager && policy.paused()) {
+  if (screen == Screen::Busy && current != Radio::Connected) switchedOnByManager = false;
+  if (current == Radio::Connected && !switchedOnByManager && policy.paused()) {
     policy.connectedElsewhere();
     liftedElsewhere = true;
   }
-  switch (policy.tick(now, radio, screen, switchedOnByManager)) {
+  switch (policy.tick(now, current, screen, switchedOnByManager)) {
     case RadioAction::SwitchOff:
       offReason = screen == Screen::UsbDrive ? "usb" : offForSetting ? "setting" : "idle";
       switchOff();
-      radio = Radio::Off;
+      current = Radio::Off;
       break;
     case RadioAction::SwitchOn:
       switchOn = true;
@@ -163,10 +163,10 @@ void applyPolicy(const unsigned long now, const Screen screen, const char*& offR
     case RadioAction::None:
       break;
   }
-  if (radio == Radio::Off) offForSetting = false;
+  if (current == Radio::Off) offForSetting = false;
   keepPause();
-  seenLevel = radio == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
-  seenRadio = radio;
+  seenLevel = current == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
+  seenRadio = current;
 }
 
 }  // namespace
@@ -202,13 +202,13 @@ void tick() {
   lastCheck = now;
   lastScreen = screen;
 
-  static Radio shownRadio = Radio::Off;
-  static int shownLevel = 0;
   const char* offReason = nullptr;
   bool switchOn = false;
   bool liftedElsewhere = false;
   bool changed;
   {
+    static Radio shownRadio = Radio::Off;
+    static int shownLevel = 0;
     Guard guard;
     if (!joinInProgress) applyPolicy(now, screen, offReason, switchOn, liftedElsewhere);
     changed = seenRadio != shownRadio || seenLevel != shownLevel;  // what the indicator shows
@@ -252,9 +252,9 @@ bool setMode(const WifiMode mode) {
       LOG_INF(TAG, "wifi position %s, unchanged", wifiModeName(mode));
       return false;
     }
-    const Radio radio = joinInProgress ? seenRadio : readRadio();
-    action = policy.setMode(mode, radio);
-    offForSetting = mode == WifiMode::Off && action == RadioAction::None && radio != Radio::Off;
+    const Radio current = joinInProgress ? seenRadio : readRadio();
+    action = policy.setMode(mode, current);
+    offForSetting = mode == WifiMode::Off && action == RadioAction::None && current != Radio::Off;
     if (action == RadioAction::SwitchOff) switchOff();
     keepPause();
     saved.mode = mode;
@@ -274,15 +274,15 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
   bool switchingOn;
   {
     Guard guard;
-    const Radio radio = readRadio();
-    if (!policy.mayUseNetwork(actor, radio)) {
+    const Radio current = readRadio();
+    if (!policy.mayUseNetwork(actor, current)) {
       LOG_INF(TAG, "network not allowed: position %s%s", wifiModeName(policy.mode()),
               policy.paused() ? ", automatic syncs paused" : "");
       return Acquire::NotAllowed;
     }
     policy.useStarted(millis());
-    if (radio == Radio::Connected) return Acquire::Connected;
-    switchingOn = radio == Radio::Off;
+    if (current == Radio::Connected) return Acquire::Connected;
+    switchingOn = current == Radio::Off;
     if (switchingOn) switchedOnByManager = true;
     beginJoin();
   }
@@ -324,15 +324,15 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
   bool switchingOn;
   {
     Guard guard;
-    const Radio radio = readRadio();
+    const Radio current = readRadio();
     // The position may have changed since the join was asked.
-    if (policy.mode() != WifiMode::Always || radio == Radio::Connected) return;
+    if (policy.mode() != WifiMode::Always || current == Radio::Connected) return;
     if (stop()) {
       LOG_INF(TAG, "join (%s) not started: a screen owns the radio, or a stop was asked", reason);
       return;
     }
     policy.useStarted(millis());
-    switchingOn = radio == Radio::Off;
+    switchingOn = current == Radio::Off;
     if (switchingOn) switchedOnByManager = true;
     beginJoin();
   }

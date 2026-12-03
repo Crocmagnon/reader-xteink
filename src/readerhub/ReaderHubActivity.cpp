@@ -476,7 +476,7 @@ void ReaderHubActivity::buildHeader(UiScreen& screen, const int ring) {
   const bool searchFocus = ring >= 0 && ring < slotCount && slots[ring] == Slot::Search;
   const int16_t size = header.trailingSize;
   const int16_t anchor = static_cast<int16_t>(band.right() - 12);
-  const auto overdraw = [&](const fui::BitmapRef icon, const int16_t x, const fui::State state) {
+  const auto overdraw = [&](const fui::BitmapRef& icon, const int16_t x, const fui::State state) {
     fui::ButtonProps button;
     button.icon = icon;
     button.state = state;
