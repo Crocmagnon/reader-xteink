@@ -203,8 +203,8 @@ def e2e(env):
         sim("dev/scenarios/readerhub-offline.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
 
     sim("dev/scenarios/readerhub-nowifi.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail")
-    sync_log = (ROOT / "dev/out/sim/readerhub-nowifi/sd/.reader-hub/sync.log").read_text()
-    assert re.search(r"sync manual: offline after \d+ s", sync_log), sync_log
+    log = sync_log("readerhub-nowifi")
+    assert re.search(r"sync manual: offline after \d+ s", log), log
     print("sync.log: manual sync offline")
 
     stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
