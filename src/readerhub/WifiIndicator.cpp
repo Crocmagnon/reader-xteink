@@ -1,5 +1,6 @@
 #include "WifiIndicator.h"
 
+#include "WifiManager.h"
 #include "wifiIcons.h"
 
 namespace readerhub {
@@ -36,6 +37,12 @@ freeink::ui::Rect wifiIndicatorRect(const freeink::ui::DrawTarget& target, const
   const int batteryX = band.right() - inset - reserve;
   return freeink::ui::Rect{static_cast<int16_t>(batteryX - GAP - SIZE),
                            static_cast<int16_t>(band.y + (status.stripHeight - SIZE) / 2), SIZE, SIZE};
+}
+
+void drawWifiIndicator(freeink::ui::DrawTarget& target, const freeink::ui::Rect& band,
+                       const freeink::ui::HeaderProps& header) {
+  target.bitmap(wifiIndicatorRect(target, band, header),
+                freeink::ui::bitmapFromIcon(wifiIcon(wifi::radio(), wifi::level())), freeink::ui::BitmapMode::Center);
 }
 
 }  // namespace readerhub

@@ -41,6 +41,8 @@ bool switchedOnByManager = false;
 bool offForSetting = false;  // "off" was chosen while a sync used the radio: its switch-off is the setting's
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;
+// From beginJoin() to endJoin(), only the joining task calls the Wi-Fi driver: the radio shown is the one it publishes.
+bool joinInProgress = false;
 
 // Set by any task when the radio changed: the main task's next tick() reads it.
 std::atomic<bool> checkNow{true};
@@ -58,7 +60,8 @@ SemaphoreHandle_t mutex() {
   return m;
 }
 
-// Never held across a join: only the radio's reads and its switch-off, so the check and the act are one step.
+// Never held across a join: only the radio's reads and its switch-off, so the check and the act are one step. During a
+// join (joinInProgress) the joining task alone calls the driver, outside it.
 struct Guard {
   Guard() { xSemaphoreTake(mutex(), portMAX_DELAY); }
   ~Guard() { xSemaphoreGive(mutex()); }
@@ -71,6 +74,20 @@ std::string settingsPath() { return std::string(DIR) + "/settings.json"; }
 Radio readRadio() {
   if (WiFi.getMode() == WIFI_MODE_NULL) return Radio::Off;
   return WiFi.status() == WL_CONNECTED ? Radio::Connected : Radio::On;
+}
+
+// Under the mutex.
+void beginJoin() {
+  joinInProgress = true;
+  seenRadio = Radio::On;
+  seenLevel = 0;
+}
+
+void endJoin() {
+  Guard guard;
+  joinInProgress = false;
+  seenRadio = readRadio();
+  seenLevel = seenRadio == Radio::Connected ? wifiLevel(WiFi.RSSI(), 0) : 0;
 }
 
 void keepPause() {
@@ -123,6 +140,35 @@ bool joinSaved(const StopCheck& stop) {
   return false;
 }
 
+// tick()'s reading of the radio and the policy, under the mutex.
+void applyPolicy(const unsigned long now, const Screen screen, const char*& offReason, bool& switchOn,
+                 bool& liftedElsewhere) {
+  Radio radio = readRadio();
+  // A radio of ours not connected (a failed join) is the screen's from here: a connection it makes is not ours to
+  // idle off, and it lifts the pause. Ours, connected, stays ours (tick() runs at once on a screen change).
+  if (screen == Screen::Busy && radio != Radio::Connected) switchedOnByManager = false;
+  if (radio == Radio::Connected && !switchedOnByManager && policy.paused()) {
+    policy.connectedElsewhere();
+    liftedElsewhere = true;
+  }
+  switch (policy.tick(now, radio, screen, switchedOnByManager)) {
+    case RadioAction::SwitchOff:
+      offReason = screen == Screen::UsbDrive ? "usb" : offForSetting ? "setting" : "idle";
+      switchOff();
+      radio = Radio::Off;
+      break;
+    case RadioAction::SwitchOn:
+      switchOn = true;
+      break;
+    case RadioAction::None:
+      break;
+  }
+  if (radio == Radio::Off) offForSetting = false;
+  keepPause();
+  seenLevel = radio == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
+  seenRadio = radio;
+}
+
 }  // namespace
 
 void begin() {
@@ -156,43 +202,24 @@ void tick() {
   lastCheck = now;
   lastScreen = screen;
 
+  static Radio shownRadio = Radio::Off;
+  static int shownLevel = 0;
   const char* offReason = nullptr;
   bool switchOn = false;
   bool liftedElsewhere = false;
   bool changed;
   {
     Guard guard;
-    Radio radio = readRadio();
-    // A radio of ours not connected (a failed join) is the screen's from here: a connection it makes is not ours to
-    // idle off, and it lifts the pause. Ours, connected, stays ours (tick() runs at once on a screen change).
-    if (screen == Screen::Busy && radio != Radio::Connected) switchedOnByManager = false;
-    if (radio == Radio::Connected && !switchedOnByManager && policy.paused()) {
-      policy.connectedElsewhere();
-      liftedElsewhere = true;
-    }
-    switch (policy.tick(now, radio, screen, switchedOnByManager)) {
-      case RadioAction::SwitchOff:
-        offReason = screen == Screen::UsbDrive ? "usb" : offForSetting ? "setting" : "idle";
-        switchOff();
-        radio = Radio::Off;
-        break;
-      case RadioAction::SwitchOn:
-        switchOn = true;
-        break;
-      case RadioAction::None:
-        break;
-    }
-    if (radio == Radio::Off) offForSetting = false;
-    keepPause();
-    const int level = radio == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
-    changed = radio != seenRadio || level != seenLevel;  // what the indicator shows
-    seenRadio = radio;
-    seenLevel = level;
+    if (!joinInProgress) applyPolicy(now, screen, offReason, switchOn, liftedElsewhere);
+    changed = seenRadio != shownRadio || seenLevel != shownLevel;  // what the indicator shows
+    shownRadio = seenRadio;
+    shownLevel = seenLevel;
   }
   if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
   if (switchOn) requestJoin(switchOnReason);
-  // The indicator is drawn in the headers of these screens only; a redraw elsewhere would cost a refresh.
+  // The indicator is drawn in the headers of these screens only; a redraw elsewhere would cost a refresh. Until phase 4
+  // (Task 11) only the reader-hub screen draws it: on Home, the Library and Settings this redraw changes nothing yet.
   if (changed && screen == Screen::SyncFriendly) activityManager.requestUpdate();
 }
 
@@ -225,7 +252,7 @@ bool setMode(const WifiMode mode) {
       LOG_INF(TAG, "wifi position %s, unchanged", wifiModeName(mode));
       return false;
     }
-    const Radio radio = readRadio();
+    const Radio radio = joinInProgress ? seenRadio : readRadio();
     action = policy.setMode(mode, radio);
     offForSetting = mode == WifiMode::Off && action == RadioAction::None && radio != Radio::Off;
     if (action == RadioAction::SwitchOff) switchOff();
@@ -257,11 +284,13 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
     if (radio == Radio::Connected) return Acquire::Connected;
     switchingOn = radio == Radio::Off;
     if (switchingOn) switchedOnByManager = true;
+    beginJoin();
   }
   if (switchingOn) logEvent(actor == Actor::Gesture ? "wifi on: gesture" : "wifi on: auto");
-  checkNow = true;
+  checkNow = true;  // the indicator shows the search
   if (joining) joining();
   const bool joined = joinSaved(stop);
+  endJoin();
   checkNow = true;
   if (joined) return Acquire::Connected;
   return stop() ? Acquire::Stopped : Acquire::NoNetwork;
@@ -305,10 +334,12 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
     policy.useStarted(millis());
     switchingOn = radio == Radio::Off;
     if (switchingOn) switchedOnByManager = true;
+    beginJoin();
   }
   if (switchingOn) logEvent(std::string("wifi on: ") + reason);
-  checkNow = true;
+  checkNow = true;  // the indicator shows the search
   const bool joined = joinSaved(stop);
+  endJoin();
   checkNow = true;
   if (!joined && stop()) LOG_INF(TAG, "join (%s) stopped", reason);
   bool resumed;
