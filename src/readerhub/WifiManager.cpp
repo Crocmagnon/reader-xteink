@@ -331,14 +331,15 @@ void automaticNoNetwork() {
 }
 
 void joinPass(const char* reason, const StopCheck& stopAsked) {
-  const StopCheck stop = [&] { return stopAsked() || screenOwnsRadio(); };
+  // Another position chosen meanwhile stops it too: "off" then switches the radio off once it ends.
+  const StopCheck stop = [&] { return stopAsked() || screenOwnsRadio() || mode() != WifiMode::Always; };
   bool switchingOn;
   {
     Guard guard;
     const Radio current = readRadio();
     // The position may have changed since the join was asked.
     if (policy.mode() != WifiMode::Always || current == Radio::Connected) return;
-    if (stop()) {
+    if (stopAsked() || screenOwnsRadio()) {
       LOG_INF(TAG, "join (%s) not started: a screen owns the radio, or a stop was asked", reason);
       return;
     }

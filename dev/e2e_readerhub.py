@@ -146,6 +146,12 @@ def automatic(env):
     check_log(log, r"wifi off: setting$", 2, "Éteint switches the radio off")
     check_log(log, r"sync auto: ok", 2, "entering, then Autorisé, sync")
 
+    log = sim("dev/scenarios/readerhub-always-off.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail",
+              SIM_SD_SEED=seeded("always-off", {"wifi": "always"}))
+    gap = log_ms(log, r"join \(boot\) stopped") - log_ms(log, r"wifi position off$")
+    assert gap <= 1000, f"join stopped {gap} ms after Éteint"
+    print(f"join stopped {gap} ms after Éteint")
+
     log = sim("dev/scenarios/readerhub-idle-off.txt", env,
               SIM_SD_SEED=seeded("idle-off", {"wifi": "on-demand", "wifi-idle-off": 0.05}))
     gap = log_ms(log, r"wifi off: idle") - log_ms(log, r"sync outcome: ok")

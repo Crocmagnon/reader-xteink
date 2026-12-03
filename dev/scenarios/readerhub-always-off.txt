@@ -1,0 +1,20 @@
+# Éteint stops the "always" position's join: SIM_SD_SEED = a copy of dev/sd/ with /.reader-hub/settings.json
+# {"wifi": "always"}, CROSSPOINT_SIM_WIFI_CONNECT=fail (each join waits out its 10 s), SIM_LANGUAGE=FR, environment
+# as readerhub-sync.txt. The runner checks from the log's timestamps that the join stops at once.
+0:WAIT:Entering activity: Home
+0:WAIT:wifi on: boot
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+# Buttons: the indicator is the ring's slot before Sync.
+500:UP
+800:ENTER
+0:WAIT:SCREEN: .*Toujours allumé.*Autorisé.*Éteint
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:wifi position off$
+0:WAIT:join \(boot\) stopped
+0:WAIT:wifi off: setting
+500:QUIT
