@@ -22,6 +22,10 @@ TEST(WifiPolicyTest, ParseWifiSettingsDefaults) {
     EXPECT_EQ(s.idleOffMs, 180000u) << json;
   }
   EXPECT_EQ(parseWifiSettings("{\"wifi-idle-off\": \"3\"}").idleOffMs, 180000u);
+  const WifiSettings unknown = parseWifiSettings("{\"wifi\":\"sometimes\",\"wifi-idle-off\":1}");
+  EXPECT_EQ(unknown.mode, WifiMode::OnDemand);
+  EXPECT_EQ(unknown.idleOffMs, 180000u);
+  EXPECT_EQ(parseWifiSettings("{\"wifi-idle-off\": 1e9}").idleOffMs, 180000u);
 }
 
 TEST(WifiPolicyTest, ParseWifiSettingsReadsAll) {
@@ -132,6 +136,15 @@ TEST(WifiPolicyTest, OffSwitchesOffNowOrAfterUse) {
   EXPECT_EQ(later.tick(2, Radio::Connected, Screen::SyncFriendly, true), RadioAction::SwitchOff);
 }
 
+TEST(WifiPolicyTest, OffFollowsIdleRuleForManualSync) {
+  WifiPolicy p = policy(WifiMode::Off);
+  p.useStarted(1000);
+  p.useEnded(2000);
+  EXPECT_EQ(p.tick(2000 + 179999, Radio::Connected, Screen::SyncFriendly, true), RadioAction::None);
+  EXPECT_EQ(p.tick(2000 + 180000, Radio::Connected, Screen::SyncFriendly, true), RadioAction::SwitchOff);
+  EXPECT_EQ(p.tick(2000 + 180000, Radio::Connected, Screen::SyncFriendly, false), RadioAction::None);
+}
+
 TEST(WifiPolicyTest, NoNetworkPausesAutomatic) {
   for (WifiMode mode : {WifiMode::OnDemand, WifiMode::Always}) {
     WifiPolicy p = policy(mode);
@@ -182,7 +195,7 @@ TEST(WifiPolicyTest, BootJoinInAlwaysEvenPausedAndLifts) {
 }
 
 TEST(WifiPolicyTest, AlwaysSwitchesBackOnWhenQuiet) {
-  const WifiPolicy p = policy(WifiMode::Always);
+  WifiPolicy p = policy(WifiMode::Always);
   EXPECT_EQ(p.tick(0, Radio::Off, Screen::SyncFriendly, false), RadioAction::SwitchOn);
   EXPECT_EQ(p.tick(0, Radio::Off, Screen::Reading, false), RadioAction::SwitchOn);
   EXPECT_EQ(p.tick(0, Radio::On, Screen::Reading, false), RadioAction::None);
@@ -191,6 +204,6 @@ TEST(WifiPolicyTest, AlwaysSwitchesBackOnWhenQuiet) {
 }
 
 TEST(WifiPolicyTest, AlwaysLeavesRadioOffOnBusyScreens) {
-  const WifiPolicy p = policy(WifiMode::Always);
+  WifiPolicy p = policy(WifiMode::Always);
   EXPECT_EQ(p.tick(0, Radio::Off, Screen::Busy, false), RadioAction::None);
 }

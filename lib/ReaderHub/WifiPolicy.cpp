@@ -17,6 +17,7 @@ struct ParseState {
   WifiSettings settings;
   int depth = 0;
   std::string key;
+  bool unknownMode = false;
 };
 
 void onKey(void* ctx, const char* key, size_t len) {
@@ -34,6 +35,8 @@ void onString(void* ctx, const char* value, size_t len) {
     s->settings.mode = WifiMode::Off;
   } else if (v == "on-demand") {
     s->settings.mode = WifiMode::OnDemand;
+  } else {
+    s->unknownMode = true;
   }
 }
 
@@ -43,7 +46,7 @@ void onNumber(void* ctx, const char* value, size_t len) {
   const std::string text(value, len);
   const double minutes = std::strtod(text.c_str(), nullptr);
   const double ms = minutes * MS_PER_MINUTE;
-  if (std::isfinite(ms) && ms >= 0 && ms <= UINT32_MAX) s->settings.idleOffMs = static_cast<uint32_t>(std::lround(ms));
+  if (std::isfinite(ms) && ms >= 0 && ms <= UINT32_MAX) s->settings.idleOffMs = static_cast<uint32_t>(std::llround(ms));
 }
 
 void onBool(void*, bool) {}
@@ -73,7 +76,7 @@ WifiSettings parseWifiSettings(std::string_view json) {
                                 onNull, onObjectStart, onObjectEnd, onArrayStart, onArrayEnd};
   StreamingJsonParser parser(callbacks);
   parser.feed(json.data(), json.size());
-  if (parser.hasError() || state.depth != 0) return WifiSettings{};
+  if (parser.hasError() || state.depth != 0 || state.unknownMode) return WifiSettings{};
   return state.settings;
 }
 
@@ -119,9 +122,12 @@ void WifiPolicy::automaticNoNetwork() {
 RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
   settings.mode = mode;
   pausedNow = false;
+  offWhenUnused = false;
   if (mode == WifiMode::Always && radio == Radio::Off) return RadioAction::SwitchOn;
-  // tick() switches it off when the running sync ends
-  if (mode == WifiMode::Off && radio != Radio::Off && !inUse) return RadioAction::SwitchOff;
+  if (mode == WifiMode::Off && radio != Radio::Off) {
+    if (!inUse) return RadioAction::SwitchOff;
+    offWhenUnused = true;  // tick() switches it off once the sync ends
+  }
   return RadioAction::None;
 }
 
@@ -130,17 +136,14 @@ RadioAction WifiPolicy::atBoot() const {
 }
 
 RadioAction WifiPolicy::tick(const uint32_t nowMs, const Radio radio, const Screen screen,
-                             const bool switchedOnByManager) const {
+                             const bool switchedOnByManager) {
   if (screen == Screen::UsbDrive) return radio == Radio::Off ? RadioAction::None : RadioAction::SwitchOff;
   if (screen == Screen::Busy || inUse) return RadioAction::None;
-  switch (settings.mode) {
-    case WifiMode::Always:
-      return radio == Radio::Off ? RadioAction::SwitchOn : RadioAction::None;
-    case WifiMode::Off:
-      return radio == Radio::Off ? RadioAction::None : RadioAction::SwitchOff;
-    case WifiMode::OnDemand:
-      break;
+  if (offWhenUnused) {
+    offWhenUnused = false;
+    if (radio != Radio::Off) return RadioAction::SwitchOff;
   }
+  if (settings.mode == WifiMode::Always) return radio == Radio::Off ? RadioAction::SwitchOn : RadioAction::None;
   if (radio != Radio::Off && switchedOnByManager && nowMs - lastUseMs >= settings.idleOffMs) {
     return RadioAction::SwitchOff;
   }

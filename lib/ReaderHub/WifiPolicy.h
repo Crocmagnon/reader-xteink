@@ -32,7 +32,8 @@ class WifiPolicy {
   bool mayUseNetwork(Actor actor, Radio radio) const;
   bool maySwitchOn(Actor actor) const;
 
-  // A sync using the radio. The idle countdown restarts at each call.
+  // A sync using the radio. The idle countdown restarts at each call; the manager calls useStarted()
+  // before switching the radio on for a use.
   void useStarted(uint32_t nowMs);
   void useEnded(uint32_t nowMs);
 
@@ -45,7 +46,7 @@ class WifiPolicy {
   RadioAction setMode(WifiMode mode, Radio radio);
   RadioAction atBoot() const;
   // switchedOnByManager: the manager, not an upstream screen, switched the radio on.
-  RadioAction tick(uint32_t nowMs, Radio radio, Screen screen, bool switchedOnByManager) const;
+  RadioAction tick(uint32_t nowMs, Radio radio, Screen screen, bool switchedOnByManager);
 
   bool paused() const { return pausedNow; }
   WifiMode mode() const { return settings.mode; }
@@ -54,6 +55,7 @@ class WifiPolicy {
   WifiSettings settings;
   bool pausedNow;
   bool inUse = false;
+  bool offWhenUnused = false;  // "Off" was chosen while a sync used the radio
   uint32_t lastUseMs = 0;
 };
 
