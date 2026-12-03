@@ -315,7 +315,7 @@ SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<st
   const unsigned long start = millis();
   appendSyncLog(syncLogStart(localNow(), options.trigger));
   const Actor actor = options.trigger == SyncTrigger::Manual ? Actor::Gesture : Actor::Automatic;
-  if (actor == Actor::Gesture) wifi::manualSync();
+  if (actor == Actor::Gesture) wifi::liftPause("manual sync");
   bool joined = false;
   const wifi::Acquire network = wifi::acquire(actor, stopNow, [&] {
     joined = true;

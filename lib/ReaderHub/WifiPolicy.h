@@ -42,7 +42,6 @@ class WifiPolicy {
   WifiPolicy(WifiSettings settings, bool paused) : settings(settings), pausedNow(paused) {}
 
   bool mayUseNetwork(Actor actor, Radio radio) const;
-  bool maySwitchOn(Actor actor) const;
 
   // A sync using the radio. The idle countdown restarts at each call; the manager calls useStarted()
   // before switching the radio on for a use.
@@ -51,23 +50,28 @@ class WifiPolicy {
 
   // An automatic sync ended as "no network": no automatic action until the pause is lifted.
   void automaticNoNetwork();
-  void manualSync() { pausedNow = false; }
-  void connectedElsewhere() { pausedNow = false; }
-  void bootJoinSucceeded() { pausedNow = false; }
+  // A manual sync, a join, a connection made by another screen. True when automatic actions were paused.
+  bool liftPause() {
+    const bool was = pausedNow;
+    pausedNow = false;
+    return was;
+  }
 
   RadioAction setMode(WifiMode mode, Radio radio);
-  RadioAction atBoot() const;
-  // switchedOnByManager: the manager, not an upstream screen, switched the radio on.
+  // switchedOnByManager: the manager, not an upstream screen, switched the radio on. In "always", the first call
+  // on a quiet screen is the boot join.
   RadioAction tick(uint32_t nowMs, Radio radio, Screen screen, bool switchedOnByManager);
 
   bool paused() const { return pausedNow; }
+  // "Off" was chosen while a sync used the radio: tick()'s next switch-off is the setting's.
+  bool offPending() const { return offWhenUnused; }
   WifiMode mode() const { return settings.mode; }
 
  private:
   WifiSettings settings;
   bool pausedNow;
   bool inUse = false;
-  bool offWhenUnused = false;  // "Off" was chosen while a sync used the radio
+  bool offWhenUnused = false;
   uint32_t lastUseMs = 0;
 };
 

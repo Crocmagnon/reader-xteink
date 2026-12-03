@@ -38,7 +38,6 @@ constexpr size_t MAX_SETTINGS_BYTES = 512;
 WifiSettings saved;
 WifiPolicy policy(saved, false);
 bool switchedOnByManager = false;
-bool offForSetting = false;  // "off" was chosen while a sync used the radio: its switch-off is the setting's
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;
 // From beginJoin() to endJoin(), only the joining task calls the Wi-Fi driver: the radio shown is the one it publishes.
@@ -107,6 +106,8 @@ void logEvent(const std::string& text, const bool toCard = true) {
   if (toCard) appendSyncLog(syncLogLine(localNow(), text));
 }
 
+void logResumed(const char* why) { logEvent(std::string("automatic syncs resumed: ") + why); }
+
 // An upstream network screen or the USB drive: the radio is theirs.
 bool screenOwnsRadio() {
   const Screen screen = currentScreen();
@@ -142,18 +143,16 @@ bool joinSaved(const StopCheck& stop) {
 
 // tick()'s reading of the radio and the policy, under the mutex.
 void applyPolicy(const unsigned long now, const Screen screen, const char*& offReason, bool& switchOn,
-                 bool& liftedElsewhere) {
+                 bool& connectedElsewhere) {
   Radio current = readRadio();
   // A radio of ours not connected (a failed join) is the screen's from here: a connection it makes is not ours to
   // idle off, and it lifts the pause. Ours, connected, stays ours (tick() runs at once on a screen change).
   if (screen == Screen::Busy && current != Radio::Connected) switchedOnByManager = false;
-  if (current == Radio::Connected && !switchedOnByManager && policy.paused()) {
-    policy.connectedElsewhere();
-    liftedElsewhere = true;
-  }
+  connectedElsewhere = current == Radio::Connected && !switchedOnByManager && policy.paused();
+  const bool forSetting = policy.offPending();
   switch (policy.tick(now, current, screen, switchedOnByManager)) {
     case RadioAction::SwitchOff:
-      offReason = screen == Screen::UsbDrive ? "usb" : offForSetting ? "setting" : "idle";
+      offReason = screen == Screen::UsbDrive ? "usb" : forSetting ? "setting" : "idle";
       switchOff();
       current = Radio::Off;
       break;
@@ -163,7 +162,6 @@ void applyPolicy(const unsigned long now, const Screen screen, const char*& offR
     case RadioAction::None:
       break;
   }
-  if (current == Radio::Off) offForSetting = false;
   keepPause();
   seenLevel = current == Radio::Connected ? wifiLevel(WiFi.RSSI(), seenLevel) : 0;
   seenRadio = current;
@@ -204,18 +202,18 @@ void tick() {
 
   const char* offReason = nullptr;
   bool switchOn = false;
-  bool liftedElsewhere = false;
+  bool connectedElsewhere = false;
   bool changed;
   {
     static Radio shownRadio = Radio::Off;
     static int shownLevel = 0;
     Guard guard;
-    if (!joinInProgress) applyPolicy(now, screen, offReason, switchOn, liftedElsewhere);
+    if (!joinInProgress) applyPolicy(now, screen, offReason, switchOn, connectedElsewhere);
     changed = seenRadio != shownRadio || seenLevel != shownLevel;  // what the indicator shows
     shownRadio = seenRadio;
     shownLevel = seenLevel;
   }
-  if (liftedElsewhere) logEvent("automatic syncs resumed: connected by another screen");
+  if (connectedElsewhere) liftPause("connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
   if (switchOn) requestJoin(switchOnReason);
   // Headers show the indicator, but only the screens where a sync may run redraw for it (a refresh costs); the others
@@ -246,6 +244,7 @@ bool paused() {
 bool setMode(const WifiMode mode) {
   RadioAction action;
   WifiSettings settings;
+  bool wasPaused;
   {
     Guard guard;
     if (mode == policy.mode()) {
@@ -253,8 +252,8 @@ bool setMode(const WifiMode mode) {
       return false;
     }
     const Radio current = joinInProgress ? seenRadio : readRadio();
+    wasPaused = policy.paused();
     action = policy.setMode(mode, current);
-    offForSetting = mode == WifiMode::Off && action == RadioAction::None && current != Radio::Off;
     if (action == RadioAction::SwitchOff) switchOff();
     keepPause();
     saved.mode = mode;
@@ -265,6 +264,7 @@ bool setMode(const WifiMode mode) {
   Storage.mkdir(DIR);
   const bool written = Storage.writeFile(path.c_str(), String(formatWifiSettings(settings).c_str()));
   LOG_INF(TAG, "wifi position %s%s", wifiModeName(mode), written ? "" : ", settings.json NOT written");
+  if (wasPaused) logResumed("setting");
   if (action == RadioAction::SwitchOff) logEvent("wifi off: setting");
   if (action == RadioAction::SwitchOn) requestJoin("setting");
   return true;
@@ -301,10 +301,14 @@ void release() {
   policy.useEnded(millis());
 }
 
-void manualSync() {
-  Guard guard;
-  policy.manualSync();
-  keepPause();
+void liftPause(const char* why) {
+  bool lifted;
+  {
+    Guard guard;
+    lifted = policy.liftPause();
+    keepPause();
+  }
+  if (lifted) logResumed(why);
 }
 
 void automaticNoNetwork() {
@@ -342,15 +346,8 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
   endJoin();
   checkNow = true;
   if (!joined && stop()) LOG_INF(TAG, "join (%s) stopped", reason);
-  bool resumed;
-  {
-    Guard guard;
-    resumed = joined && policy.paused();
-    if (joined) policy.bootJoinSucceeded();
-    policy.useEnded(millis());
-    keepPause();
-  }
-  if (resumed) logEvent("automatic syncs resumed: joined");
+  release();
+  if (joined) liftPause("joined");
 }
 
 bool allowAutomaticJoin() {

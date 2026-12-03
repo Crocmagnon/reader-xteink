@@ -55,18 +55,14 @@ TEST(WifiPolicyTest, FormatRoundTrips) {
 TEST(WifiPolicyTest, GestureMaySwitchOnInEveryMode) {
   for (WifiMode mode : {WifiMode::Always, WifiMode::OnDemand, WifiMode::Off}) {
     for (bool paused : {false, true}) {
-      const WifiPolicy p = policy(mode, paused);
-      EXPECT_TRUE(p.maySwitchOn(Actor::Gesture));
-      EXPECT_TRUE(p.mayUseNetwork(Actor::Gesture, Radio::Off));
+      EXPECT_TRUE(policy(mode, paused).mayUseNetwork(Actor::Gesture, Radio::Off));
     }
   }
 }
 
 TEST(WifiPolicyTest, AutomaticSwitchesOnOnlyOnDemand) {
-  EXPECT_TRUE(policy(WifiMode::OnDemand).maySwitchOn(Actor::Automatic));
-  EXPECT_FALSE(policy(WifiMode::Always).maySwitchOn(Actor::Automatic));
-  EXPECT_FALSE(policy(WifiMode::Off).maySwitchOn(Actor::Automatic));
   EXPECT_TRUE(policy(WifiMode::OnDemand).mayUseNetwork(Actor::Automatic, Radio::Off));
+  EXPECT_FALSE(policy(WifiMode::Always).mayUseNetwork(Actor::Automatic, Radio::Off));
   EXPECT_FALSE(policy(WifiMode::Off).mayUseNetwork(Actor::Automatic, Radio::Off));
 }
 
@@ -126,14 +122,18 @@ TEST(WifiPolicyTest, UsbDriveSwitchesOff) {
 TEST(WifiPolicyTest, OffSwitchesOffNowOrAfterUse) {
   WifiPolicy now = policy(WifiMode::OnDemand);
   EXPECT_EQ(now.setMode(WifiMode::Off, Radio::Connected), RadioAction::SwitchOff);
+  EXPECT_FALSE(now.offPending());
   EXPECT_EQ(now.setMode(WifiMode::Off, Radio::Off), RadioAction::None);
 
   WifiPolicy later = policy(WifiMode::OnDemand);
   later.useStarted(0);
   EXPECT_EQ(later.setMode(WifiMode::Off, Radio::Connected), RadioAction::None);
+  EXPECT_TRUE(later.offPending());
   EXPECT_EQ(later.tick(1, Radio::Connected, Screen::SyncFriendly, true), RadioAction::None);
+  EXPECT_TRUE(later.offPending());
   later.useEnded(2);
   EXPECT_EQ(later.tick(2, Radio::Connected, Screen::SyncFriendly, true), RadioAction::SwitchOff);
+  EXPECT_FALSE(later.offPending());
 }
 
 TEST(WifiPolicyTest, OffFollowsIdleRuleForManualSync) {
@@ -150,7 +150,6 @@ TEST(WifiPolicyTest, NoNetworkPausesAutomatic) {
     WifiPolicy p = policy(mode);
     p.automaticNoNetwork();
     EXPECT_TRUE(p.paused());
-    EXPECT_FALSE(p.maySwitchOn(Actor::Automatic));
     EXPECT_FALSE(p.mayUseNetwork(Actor::Automatic, Radio::On));
     EXPECT_FALSE(p.mayUseNetwork(Actor::Automatic, Radio::Off));
     EXPECT_TRUE(p.mayUseNetwork(Actor::Gesture, Radio::Off));
@@ -163,11 +162,12 @@ TEST(WifiPolicyTest, NoPauseInOff) {
   EXPECT_FALSE(p.paused());
 }
 
-TEST(WifiPolicyTest, ManualLiftsPause) {
+TEST(WifiPolicyTest, LiftPauseSaysWhetherItWasPaused) {
   WifiPolicy p = policy(WifiMode::OnDemand, true);
-  p.manualSync();
+  EXPECT_TRUE(p.liftPause());
   EXPECT_FALSE(p.paused());
-  EXPECT_TRUE(p.maySwitchOn(Actor::Automatic));
+  EXPECT_TRUE(p.mayUseNetwork(Actor::Automatic, Radio::Off));
+  EXPECT_FALSE(p.liftPause());
 }
 
 TEST(WifiPolicyTest, ModeChangeLiftsPause) {
@@ -179,19 +179,11 @@ TEST(WifiPolicyTest, ModeChangeLiftsPause) {
   EXPECT_FALSE(p.paused());
 }
 
-TEST(WifiPolicyTest, ConnectedElsewhereLiftsPause) {
-  WifiPolicy p = policy(WifiMode::OnDemand, true);
-  p.connectedElsewhere();
-  EXPECT_FALSE(p.paused());
-}
-
-TEST(WifiPolicyTest, BootJoinInAlwaysEvenPausedAndLifts) {
-  WifiPolicy p = policy(WifiMode::Always, true);
-  EXPECT_EQ(p.atBoot(), RadioAction::SwitchOn);
-  p.bootJoinSucceeded();
-  EXPECT_FALSE(p.paused());
-  EXPECT_EQ(policy(WifiMode::OnDemand).atBoot(), RadioAction::None);
-  EXPECT_EQ(policy(WifiMode::Off).atBoot(), RadioAction::None);
+// The boot join is the first tick() on a quiet screen.
+TEST(WifiPolicyTest, BootJoinInAlwaysEvenPaused) {
+  EXPECT_EQ(policy(WifiMode::Always, true).tick(0, Radio::Off, Screen::SyncFriendly, false), RadioAction::SwitchOn);
+  EXPECT_EQ(policy(WifiMode::OnDemand, true).tick(0, Radio::Off, Screen::SyncFriendly, false), RadioAction::None);
+  EXPECT_EQ(policy(WifiMode::Off).tick(0, Radio::Off, Screen::SyncFriendly, false), RadioAction::None);
 }
 
 TEST(WifiPolicyTest, AlwaysSwitchesBackOnWhenQuiet) {

@@ -119,10 +119,6 @@ bool WifiPolicy::mayUseNetwork(const Actor actor, const Radio radio) const {
   return false;
 }
 
-bool WifiPolicy::maySwitchOn(const Actor actor) const {
-  return actor == Actor::Gesture || (settings.mode == WifiMode::OnDemand && !pausedNow);
-}
-
 void WifiPolicy::useStarted(const uint32_t nowMs) {
   inUse = true;
   lastUseMs = nowMs;
@@ -139,7 +135,7 @@ void WifiPolicy::automaticNoNetwork() {
 
 RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
   settings.mode = mode;
-  pausedNow = false;
+  liftPause();
   offWhenUnused = false;
   if (mode == WifiMode::Always && radio == Radio::Off) return RadioAction::SwitchOn;
   if (mode == WifiMode::Off && radio != Radio::Off) {
@@ -147,10 +143,6 @@ RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
     offWhenUnused = true;  // tick() switches it off once the sync ends
   }
   return RadioAction::None;
-}
-
-RadioAction WifiPolicy::atBoot() const {
-  return settings.mode == WifiMode::Always ? RadioAction::SwitchOn : RadioAction::None;
 }
 
 RadioAction WifiPolicy::tick(const uint32_t nowMs, const Radio radio, const Screen screen,
