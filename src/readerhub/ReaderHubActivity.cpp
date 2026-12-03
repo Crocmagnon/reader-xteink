@@ -92,6 +92,7 @@ void ReaderHubActivity::onEnter() {
     readerhub::HubLock lock;
     if (lock.usable()) {
       [[maybe_unused]] readerhub::PsramFirst psram;
+      // cppcheck-suppress unreadVariable // the shared client's field, read by the rows and the sync
       lock.client().held = readerhub::reconcileHeldFiles(lock.client().manifest);
     }
   }
@@ -157,7 +158,7 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   readerhub::ReaderHubClient& client = lock.client();
   const auto& m = client.manifest;
   const std::vector<int> libGroup = libraryGroups(m);
-  const auto shown = [&](const uint16_t lib) {
+  const auto inView = [&](const uint16_t lib) {
     if (!search.empty() || (v.library == ALL && v.group < 0)) return true;
     return v.library == ALL ? libGroup[lib] == v.group : lib == v.library;
   };
@@ -165,7 +166,7 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   for (size_t i = 0; i < m.documents.size(); i++) {
     if (client.held.count(m.documents[i].id) == 0) continue;
     for (const auto& r : m.documents[i].ranks)
-      if (r.library < m.libraries.size() && shown(r.library)) byPlace.emplace_back(r.library, r.rank, uint16_t(i));
+      if (r.library < m.libraries.size() && inView(r.library)) byPlace.emplace_back(r.library, r.rank, uint16_t(i));
   }
   std::sort(byPlace.begin(), byPlace.end());
   const std::string needle = search.empty() ? std::string() : library::fold(search);
@@ -301,9 +302,9 @@ int ReaderHubActivity::currentRow(const int drawnRow) {
   if (drawnRow < 0 || drawnRow >= int(drawnRows.size()) || drawnGeneration != hubLock.generation() ||
       rowsGeneration != hubLock.generation())
     return -1;
-  for (size_t i = 0; i < rows.size(); i++)
-    if (rows[i].index == drawnRows[drawnRow].index) return int(i);
-  return -1;
+  const auto it =
+      std::find_if(rows.begin(), rows.end(), [&](const Row& row) { return row.index == drawnRows[drawnRow].index; });
+  return it == rows.end() ? -1 : int(it - rows.begin());
 }
 
 int ReaderHubActivity::ringOf(const Slot slot) const {
@@ -715,13 +716,13 @@ void ReaderHubActivity::pickLibrary() {
       if (g >= 0 && (opens[g] < 0 || (perLibrary[opens[g]] == 0 && perLibrary[i] > 0))) opens[g] = int(i);
     }
     options.push_back(withCount(tr(STR_RH_ALL), total));
-    std::vector<bool> shown(m.groups.size(), false);
+    std::vector<bool> groupListed(m.groups.size(), false);
     for (size_t i = 0; i < m.libraries.size(); i++) {
       const int g = libGroup[i];
-      if (g >= 0 && shown[g]) continue;
+      if (g >= 0 && groupListed[g]) continue;
       if (g >= 0 ? g == v.group : int(i) == v.library) current = int(targets.size());
       if (g >= 0) {
-        shown[g] = true;
+        groupListed[g] = true;
         targets.emplace_back(m.groups[g].id, m.libraries[opens[g]].id);
         options.push_back(withCount(m.groups[g].name, perGroup[g]));
       } else {
@@ -789,18 +790,18 @@ void ReaderHubActivity::onRowLongPress(const int index) {
   if (index < 0 || index >= listCount()) return;
   const bool read = rows[index].status == Row::Read;
   // The id, not the row: a sync may rebuild the rows while the options are shown.
-  std::string doc, title;
+  std::string doc, docTitle;
   {
     readerhub::HubLock lock;
     if (!lock.usable() || lock.generation() != rowsGeneration) return;
     const auto& d = lock.client().manifest.documents[rows[index].index];
     doc = d.id;
-    title = d.title;
+    docTitle = d.title;
   }
   {
     const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
     RenderLock lock(*this);
-    optionPopup.show("", title.c_str(), options, 2, 0, [this, doc, read](const int choice) {
+    optionPopup.show("", docTitle.c_str(), options, 2, 0, [this, doc, read](const int choice) {
       if (choice == 0) openDocument(doc);
       if (choice == 1) setRead(doc, !read);
     });

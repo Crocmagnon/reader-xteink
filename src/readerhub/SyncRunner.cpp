@@ -217,7 +217,6 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     [[maybe_unused]] PsramFirst psram;
     body = lock.client().buildRequest(sentIds);
   }
-  HeapLow low;
   beginRequest(*http, config, "/api/v1/sync", capped(HTTP_TIMEOUT_MS, deadline));
   http->addHeader("Content-Type", "application/json");
   const int code = http->sendRequest(
@@ -242,6 +241,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
   ApplyResult result;
   {
     HubLock lock(session);
+    HeapLow low;
     {
       [[maybe_unused]] PsramFirst psram;
       // The parse only grows: its end holds the parsed reply next to the previous manifest.
