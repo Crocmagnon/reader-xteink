@@ -58,6 +58,7 @@
 #include "readerhub/OtaValidity.h"  // reader-hub
 #include "readerhub/ReaderHooks.h"  // reader-hub
 #include "readerhub/SyncWorker.h"   // reader-hub
+#include "readerhub/WifiManager.h"  // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
@@ -410,6 +411,7 @@ static bool joinWifiForSleep(const bool showPopup) {
   if (WiFi.status() == WL_CONNECTED) return true;
   // Plugin delivery and book sync both call this; a failed join is not repeated in the same sleep.
   if (sleepJoinFailed) return false;
+  if (!readerhub::wifi::allowAutomaticJoin()) return false;  // reader-hub: Wi-Fi position and pause
   sleepJoinFailed = true;
   // A failed reading is not a low battery: only a known low level skips the join.
   uint16_t battery = 0;
@@ -426,6 +428,7 @@ static bool joinWifiForSleep(const bool showPopup) {
   const std::vector<WifiCredential> networks = pickSleepNetworks();
   if (networks.empty()) {
     LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range");
+    readerhub::wifi::automaticJoinResult(false);  // reader-hub: pauses automatic actions
     return false;
   }
   // A network can be in range and still refuse the join (changed password, weak
@@ -448,6 +451,7 @@ static bool joinWifiForSleep(const bool showPopup) {
     if (WiFi.status() == WL_CONNECTED) break;
     LOG_INF("SLP", "Join of %s timed out (status %d)", network.ssid.c_str(), static_cast<int>(WiFi.status()));
   }
+  readerhub::wifi::automaticJoinResult(WiFi.status() == WL_CONNECTED);  // reader-hub: no network pauses
   if (WiFi.status() != WL_CONNECTED) return false;
   // Modem sleep can stall requests for seconds; the radio is torn down right after this work.
   WiFi.setSleep(false);
@@ -623,6 +627,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   const bool hubSyncStoppedByKey =
       bluetoothStopped && readerhub::syncOnSleep(APP_STATE.lastSleepFromReader ? APP_STATE.openEpubPath : "");
 
+  readerhub::wifi::beforeSleep();  // reader-hub: logs the switch-off
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.
   if (WiFi.getMode() != WIFI_MODE_NULL) {
@@ -983,6 +988,7 @@ void setup() {
   }
 
   mappedInputManager.beginPowerInput(!isSilentReboot || suppressRestartPower, mappedInputManager.isPowerHeld());
+  readerhub::wifi::begin();  // reader-hub: Wi-Fi position, saved networks, pause
   allowSleepAt = millis() + (isSilentReboot ? 0 : 2000);
 }
 
@@ -991,6 +997,7 @@ void loop() {
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
   readerhub::publishScreen(readerhub::classifyScreen(activityManager.currentName()));  // reader-hub: sync stop check
+  readerhub::wifi::tick();                                                             // reader-hub
   if (activityManager.firstFrameDone()) readerhub::markFirmwareValid();  // reader-hub: rollback test passed
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);

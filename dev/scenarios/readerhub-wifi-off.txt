@@ -1,0 +1,21 @@
+# The "off" position: SIM_SD_SEED = a copy of dev/sd/ with /.reader-hub/settings.json
+# {"wifi": "off", "wifi-idle-off": 0.05}, SIM_LANGUAGE=FR, environment as readerhub-sync.txt. Entering the screen
+# joins nothing; Sync joins; once the radio is off again, the sleep sync does no hub work.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: screen entered
+0:WAIT:network not allowed: position off
+0:WAIT:status line: Wi-Fi éteint · \d+ en attente
+500:SHOT
+# Sync has the focus.
+800:ENTER
+0:WAIT:wifi on: gesture
+0:WAIT:status line: Synchronisé à \d+
+0:WAIT:wifi off: idle
+500:SLEEP
+0:WAIT:sleep sync skipped: network not allowed
+0:WAIT:Entering deep sleep
+1000:QUIT

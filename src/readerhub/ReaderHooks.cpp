@@ -18,6 +18,7 @@
 #include "Storage.h"
 #include "SyncRunner.h"
 #include "SyncWorker.h"
+#include "WifiManager.h"
 
 #define TAG "RHUB"
 
@@ -108,6 +109,11 @@ bool syncOnSleep(const std::string& sleepBook) {
   if (parseBookPath(sleepBook, open, version)) protectedDocs.insert(open);
   if (worker::running()) {  // stopAndJoin() timed out: two syncs must not share the radio and the state
     LOG_ERR(TAG, "sleep sync skipped: the background sync still runs");
+    return false;
+  }
+  // Before any hub work: in "off" or during the pause, nothing to do (unless the radio is connected).
+  if (!wifi::allowAutomaticJoin()) {
+    LOG_INF(TAG, "sleep sync skipped: network not allowed");
     return false;
   }
   hub().reload();

@@ -2,6 +2,9 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
+#include <TrustedTime.h>
+
+#include <mutex>
 
 #include "Storage.h"
 
@@ -9,7 +12,20 @@
 
 namespace readerhub {
 
+namespace {
+std::mutex appending;  // the worker and the Wi-Fi manager append from two tasks
+}  // namespace
+
+tm localNow() {
+  const int64_t trusted = trustedtime::trustedNow();
+  const time_t now = trusted ? time_t(trusted) : time(nullptr);
+  tm local{};
+  localtime_r(&now, &local);
+  return local;
+}
+
 void appendSyncLog(const std::string& line) {
+  const std::lock_guard<std::mutex> lock(appending);
   const std::string path = std::string(DIR) + "/sync.log";
   const std::string text = line + "\n";
   Storage.mkdir(DIR);

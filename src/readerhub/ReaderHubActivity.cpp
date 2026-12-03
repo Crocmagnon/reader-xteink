@@ -8,12 +8,15 @@
 
 #include <algorithm>
 #include <ctime>
+#include <iterator>
 #include <tuple>
 #include <utility>
 
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "SyncWorker.h"
+#include "WifiIndicator.h"
+#include "WifiManager.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -83,12 +86,22 @@ bool contains(const std::string& text, const std::string& needle) {
   return !text.empty() && library::fold(text).find(needle) != std::string::npos;
 }
 
+// reader-kobo's automatic triggers: entering the screen, coming back from a document, a read state changed.
+void requestAutoSync(const char* why) {
+  {
+    readerhub::HubLock lock;
+    if (!lock.config() || !lock.usable()) return;
+  }
+  LOG_INF("RHUB", "automatic sync: %s", why);
+  readerhub::worker::request(readerhub::SyncTrigger::Auto);
+}
+
 }  // namespace
 
 void ReaderHubActivity::onEnter() {
   readerhub::hub().reload();
   // A running pass reconciled the card when it started and keeps held up to date while it downloads.
-  if (!readerhub::worker::running()) {
+  if (!readerhub::worker::syncing()) {
     readerhub::HubLock lock;
     if (lock.usable()) {
       [[maybe_unused]] readerhub::PsramFirst psram;
@@ -96,6 +109,7 @@ void ReaderHubActivity::onEnter() {
       lock.client().held = readerhub::reconcileHeldFiles(lock.client().manifest);
     }
   }
+  requestAutoSync(resume ? "back from a document" : "screen entered");
   followSync(/*force=*/true);
   UiListActivity::onEnter();
   app.on(ACTION_BAR, &ReaderHubActivity::barActionTrampoline, this);
@@ -226,6 +240,7 @@ int ReaderHubActivity::show(const std::string& group, const std::string& library
       view = next;
       query = std::move(search);
       slotCount = 0;
+      slots[slotCount++] = Slot::Wifi;
       slots[slotCount++] = Slot::Sync;
       slots[slotCount++] = Slot::Search;
       title = query.empty() ? tr(STR_READER_HUB) : "“" + query + "”";
@@ -310,7 +325,7 @@ int ReaderHubActivity::currentRow(const int drawnRow) {
 int ReaderHubActivity::ringOf(const Slot slot) const {
   for (int i = 0; i < slotCount; i++)
     if (slots[i] == slot) return i;
-  return 0;  // Sync, always there
+  return slot == Slot::Sync ? 0 : ringOf(Slot::Sync);  // Sync is always there
 }
 
 namespace {
@@ -319,6 +334,8 @@ std::optional<SyncOutcome> outcomeFromCode(const std::string& code) {
   if (code == "unreachable") return SyncOutcome::Unreachable;
   if (code == "token") return SyncOutcome::TokenRefused;
   if (code == "error") return SyncOutcome::Error;
+  if (code == "not-allowed") return SyncOutcome::NotAllowed;
+  if (code == readerhub::ATTEMPT_STOPPED) return SyncOutcome::Stopped;
   return std::nullopt;  // "ok", none
 }
 
@@ -331,6 +348,7 @@ constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
 
 void ReaderHubActivity::updateStatusLine() {
   char line[96];
+  const bool paused = readerhub::wifi::paused();  // before the HubLock: the manager's lock is never taken under it
   readerhub::HubLock lock;
   const readerhub::SyncStatus& status = lock.status();
   const auto failure = [&]() -> const char* {
@@ -351,6 +369,10 @@ void ReaderHubActivity::updateStatusLine() {
     const std::optional<SyncOutcome> outcome =
         shown.outcome ? shown.outcome : outcomeFromCode(status.lastAttemptOutcome);
     if (!outcome) return nullptr;
+    if (paused && (*outcome == SyncOutcome::Offline || *outcome == SyncOutcome::NotAllowed)) {
+      snprintf(line, sizeof(line), tr(STR_RH_PAUSED), unsigned(lock.client().queue.size()));
+      return line;
+    }
     switch (*outcome) {
       case SyncOutcome::Offline:
         snprintf(line, sizeof(line), tr(STR_RH_OFFLINE), unsigned(lock.client().queue.size()));
@@ -363,6 +385,9 @@ void ReaderHubActivity::updateStatusLine() {
         return tr(STR_RH_SYNC_FAILED);
       case SyncOutcome::Stopped:
         snprintf(line, sizeof(line), tr(STR_RH_STOPPED), unsigned(lock.client().queue.size()));
+        return line;
+      case SyncOutcome::NotAllowed:
+        snprintf(line, sizeof(line), tr(STR_RH_WIFI_OFF), unsigned(lock.client().queue.size()));
         return line;
       case SyncOutcome::Ok:
         break;
@@ -451,7 +476,7 @@ void ReaderHubActivity::buildHeader(UiScreen& screen, const int ring) {
   const bool searchFocus = ring >= 0 && ring < slotCount && slots[ring] == Slot::Search;
   const int16_t size = header.trailingSize;
   const int16_t anchor = static_cast<int16_t>(band.right() - 12);
-  const auto overdraw = [&](const fui::BitmapRef icon, const int16_t x, const fui::State state) {
+  const auto overdraw = [&](const fui::BitmapRef& icon, const int16_t x, const fui::State state) {
     fui::ButtonProps button;
     button.icon = icon;
     button.state = state;
@@ -464,6 +489,22 @@ void ReaderHubActivity::buildHeader(UiScreen& screen, const int ring) {
              fui::State((syncing ? fui::StateActive : 0) | (syncFocus ? fui::StateFocused : 0)));
   if (searchFocus)
     overdraw(fui::bitmapFromIcon(icon_search_32), static_cast<int16_t>(anchor - size), fui::StateFocused);
+
+  // The Wi-Fi indicator, in the status strip above Sync: its tap area stays in the strip, off Sync's.
+  fui::ButtonProps wifi;
+  wifi.icon = fui::bitmapFromIcon(readerhub::wifiIcon(readerhub::wifi::radio(), readerhub::wifi::level()));
+  wifi.action = ACTION_BAR;
+  wifi.value = int16_t(Slot::Wifi);
+  wifi.state = ring >= 0 && ring < slotCount && slots[ring] == Slot::Wifi ? fui::StateFocused : fui::StateNormal;
+  wifi.radius = theme.listRowRadius;
+  constexpr int16_t FOCUS_MARGIN = 3;
+  wifi.padding = fui::Insets{FOCUS_MARGIN, FOCUS_MARGIN, FOCUS_MARGIN, FOCUS_MARGIN};
+  wifi.minTouchSize = 0;
+  wifi.hitPadding = fui::Insets{0, 9, 0, 9};
+  fui::button(screen.frame(),
+              readerhub::wifiIndicatorRect(screen.target(), band, header)
+                  .inset(fui::Insets{-FOCUS_MARGIN, -FOCUS_MARGIN, -FOCUS_MARGIN, -FOCUS_MARGIN}),
+              wifi);
 }
 
 void ReaderHubActivity::buildScreen(UiScreen& screen) {
@@ -664,6 +705,9 @@ void ReaderHubActivity::activateSlot(const Slot slot) {
     case Slot::Collection:
       pickCollection();
       break;
+    case Slot::Wifi:
+      pickWifiPosition();
+      break;
   }
 }
 
@@ -771,6 +815,35 @@ void ReaderHubActivity::pickCollection() {
   requestUpdate();
 }
 
+void ReaderHubActivity::pickWifiPosition() {
+  static constexpr StrId OPTIONS[] = {StrId::STR_RH_WIFI_ALWAYS, StrId::STR_RH_WIFI_ON_DEMAND,
+                                      StrId::STR_RH_WIFI_POSITION_OFF};
+  static constexpr readerhub::WifiMode MODES[] = {readerhub::WifiMode::Always, readerhub::WifiMode::OnDemand,
+                                                  readerhub::WifiMode::Off};
+  const readerhub::WifiMode current = readerhub::wifi::mode();
+  const int index = int(std::find(std::begin(MODES), std::end(MODES), current) - std::begin(MODES));
+  {
+    RenderLock lock(*this);
+    optionPopup.show(StrId::STR_RH_WIFI, OPTIONS, 3, index, [this](const int choice) {
+      if (!readerhub::wifi::setMode(MODES[choice])) return;
+      if (MODES[choice] != readerhub::WifiMode::Off) {
+        requestAutoSync("Wi-Fi position");
+        return;
+      }
+      // reader-kobo: towards "off" nothing starts and the line says so, until the next pass.
+      if (readerhub::worker::running()) return;
+      {
+        RenderLock renderLock(*this);
+        shown.outcome = SyncOutcome::NotAllowed;
+        updateStatusLine();
+      }
+      LOG_INF("RHUB", "status line: %s", statusLine.c_str());
+      requestUpdate();
+    });
+  }
+  requestUpdate();
+}
+
 void ReaderHubActivity::activateIndex(const int index) {
   app.clearTapFlash();
   if (index < 0 || index >= listCount()) return;
@@ -851,6 +924,7 @@ void ReaderHubActivity::setRead(const std::string& id, const bool read) {
     LOG_INF("RHUB", "marked %s %s, %u queued, state %s", id.c_str(), read ? "read" : "unread",
             unsigned(lock.client().queue.size()), saved ? "saved" : "NOT saved");
   }
+  requestAutoSync(read ? "marked read" : "marked unread");
   requestUpdate();
 }
 

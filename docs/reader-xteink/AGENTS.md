@@ -95,18 +95,29 @@ Scenarios (`dev/scenarios/`):
   checks the download progress is drawn).
 - Background sync, `SIM_LANGUAGE=FR` and `READER_HUB_URL` on `dev/slow_proxy.py <stack url>`, fresh SD:
   `readerhub-open-during-sync.txt` (open a document listed while another downloads: the reader opens, the sync
-  stops, back on the list the status line says `Interrompue`; `mise run e2e-readerhub` runs it and checks the
+  stops, back on the list a sync starts again and gets the rest; `mise run e2e-readerhub` runs it and checks the
   first page comes within 1 s of the tap), `readerhub-sleep-during-sync.txt` (`SLEEP` during a download: the
   worker is stopped and joined, then the sleep sync and deep sleep). `readerhub-slow-request.txt` wants the
   proxy's `sync` mode (the sync request held 15 s): the counter shows from 10 s, redrawn every 2 s.
 - `readerhub-browse.txt`: the reader-hub screen's header (Sync, Search) and bar (Library and Collection dropdowns, their
-  "All" entries), an ungrouped collection and a group's, hold Confirm and touch long-press, mark read, open a document
-  and back to the list, a search typed on the touch keyboard (open a result, Back to the results, Back out), a sync
-  sending the update, then the same document from Home's
-  continue reading with Back going Home; with `SIM_LANGUAGE=FR`. The second sync runs while it browses: it wants
+  "All" entries), an ungrouped collection and a group's, hold Confirm and touch long-press, open a document
+  and back to the list, a search typed on the touch keyboard (open a result, Back to the results, Back out), mark
+  read and the automatic sync that sends the update (a Sync tap during it), then the same document from Home's
+  continue reading with Back going Home; with `SIM_LANGUAGE=FR`. That sync runs while it browses: it wants
   `READER_HUB_URL` on `dev/slow_proxy.py <stack url> sync`, and a group over the stack's `readeck` and `flux`
   libraries: `mise run e2e-readerhub` makes both (reader-hub's `dev/stack/stack.py hub group`), runs the scenario
   and puts the server back.
+- Automatic syncs and the Wi-Fi position, run by `mise run e2e-readerhub`, which also checks each run's `sync.log`
+  (`dev/e2e_readerhub.py`'s `automatic()`); environment as `readerhub-sync` with `SIM_LANGUAGE=FR`; a "seeded" SD is a
+  copy of `dev/sd/` with `/.reader-hub/settings.json` added, passed as `SIM_SD_SEED`:
+  `readerhub-triggers.txt` (fresh SD, `READER_HUB_URL` on `dev/slow_proxy.py <stack url> sync`: entering the screen
+  syncs, so does Back from a document; Sync then a mark during that sync make one more pass, manual, that sends it;
+  a pass asked before a book opens does not start; the script puts the server back), `readerhub-pause.txt`
+  (`CROSSPOINT_SIM_WIFI_CONNECT=fail`: one automatic attempt, then `En pause`; entering again tries no join; Sync
+  joins again), `readerhub-wifi-off.txt` (seeded `{"wifi": "off", "wifi-idle-off": 0.05}`: entering joins nothing,
+  `Wi-Fi éteint`; Sync joins; once the radio is off, the sleep sync is skipped before any hub work),
+  `readerhub-idle-off.txt` (seeded `{"wifi": "on-demand", "wifi-idle-off": 0.05}`: the radio the entry's sync
+  switched on goes off about 3 s after it, checked from the log's timestamps).
 - `readerhub-e2e.txt`, `readerhub-e2e-read.txt`, `readerhub-offline.txt`: the end-to-end journey, run by
   `mise run e2e-readerhub` (see "reader-hub client" below).
 - Positions and sleep (reader and sleep hooks), environment as `readerhub-sync`, without the group above:
@@ -215,9 +226,10 @@ to use another clone or worktree):
   simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync
   sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
   book `reading` at the device's spine and fraction), `readerhub-e2e-read` (on that SD: mark it read from the list,
-  Sync; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
+  the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
   on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-browse`,
-  `readerhub-open-during-sync`. It puts
+  `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-idle-off`,
+  their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
 - `mise run emu-readerhub`: the same journey on the real binary in eink-qemu, from the card `readerhub-e2e` made
   (`dev/emu-steps/readerhub.txt`: open, read, close, resume, the same EPUB outside reader-hub for comparison, mark

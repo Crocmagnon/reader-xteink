@@ -15,10 +15,10 @@
 // dropdown (a group or an ungrouped collection, or all documents) and a collection dropdown (one of the
 // group's collections, or all of them), the documents below, the sync status on the line above the
 // button hints. Only documents whose file is on the card are listed. Buttons walk one ring: the header's
-// and the bar's controls, then the documents. A dropdown opens a picker; a held Confirm or a long-press
-// on a document offers to mark it read or unread. Search lists every document whose title, authors or
-// site contain the query; Back leaves the results. Sync asks the background sync worker for a pass; the screen stays
-// usable meanwhile and follows the pass from the worker's snapshot.
+// and the bar's controls (the Wi-Fi indicator first), then the documents. A dropdown opens a picker; a held Confirm or
+// a long-press on a document offers to mark it read or unread. Search lists every document whose title, authors or site
+// contain the query; Back leaves the results. Sync asks the background sync worker for a pass; the screen stays usable
+// meanwhile and follows the pass from the worker's snapshot. The Wi-Fi indicator opens the three positions.
 class ReaderHubActivity final : public UiListActivity {
  public:
   // resume: back from a reader-hub document, show where it was opened from and select it.
@@ -32,7 +32,7 @@ class ReaderHubActivity final : public UiListActivity {
   static constexpr freeink::ui::ActionId ACTION_BACK = ACTION_USER + 1;
   // view.library: every document of view.group, or of all groups and collections with group -1.
   static constexpr int ALL = -2;
-  enum class Slot : uint8_t { Sync, Search, Library, Collection };
+  enum class Slot : uint8_t { Sync, Search, Library, Collection, Wifi };
 
   struct Row {
     uint16_t index = 0;  // in manifest.documents
@@ -89,6 +89,7 @@ class ReaderHubActivity final : public UiListActivity {
   void activateSlot(Slot slot);
   void pickLibrary();
   void pickCollection();
+  void pickWifiPosition();
   void openSearch();
   void goBack();
   // The manifest id of that row, empty if a sync replaced the manifest since the rows were built.
@@ -113,7 +114,7 @@ class ReaderHubActivity final : public UiListActivity {
   // while the render task draws them.
   View view;
   std::string query, title;
-  Slot slots[4]{};
+  Slot slots[5]{};
   uint8_t slotCount = 0;
   std::string libraryLabel, collectionLabel;
   std::vector<Row> rows;

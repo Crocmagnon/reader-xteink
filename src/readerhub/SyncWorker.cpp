@@ -8,6 +8,7 @@
 #include <atomic>
 
 #include "HubSession.h"
+#include "WifiManager.h"
 
 #define TAG "RHUB"
 
@@ -35,6 +36,12 @@ portMUX_TYPE passLock = portMUX_INITIALIZER_UNLOCKED;
 std::atomic<bool> taskRunning{false};  // from request() to the end of the task's last pass
 bool again = false;                    // a request during a pass: one more after it
 SyncTrigger nextTrigger = SyncTrigger::Manual;
+const char* joinReason = nullptr;  // the task's first pass is a join
+
+std::atomic<bool> syncPass{false};
+// Not in `shown`: a join at boot must not load the hub session (HubLock) for nothing.
+std::atomic<bool> joinPass{false};
+std::atomic<unsigned long> joinStartedMs{0};
 
 std::atomic<bool> stopRequested{false};
 
@@ -42,6 +49,27 @@ std::atomic<bool> stopRequested{false};
 Snapshot shown{};
 
 bool mustStop() { return stopRequested.load() || currentScreen() != Screen::SyncFriendly; }
+
+const char* screenName(const Screen screen) {
+  switch (screen) {
+    case Screen::Reading:
+      return "a book";
+    case Screen::UsbDrive:
+      return "the USB drive";
+    case Screen::Busy:
+      return "another screen";
+    case Screen::SyncFriendly:
+      break;
+  }
+  return "the sync's screen";
+}
+
+void runJoin(const char* reason) {
+  joinStartedMs.store(millis());
+  joinPass.store(true);
+  wifi::joinPass(reason, [] { return stopRequested.load(); });
+  joinPass.store(false);
+}
 
 void runPass(const SyncTrigger trigger) {
   HubConfig config;
@@ -87,12 +115,24 @@ void taskMain(void*) {
   for (;;) {
     portENTER_CRITICAL(&passLock);
     const SyncTrigger trigger = nextTrigger;
+    const char* join = joinReason;
+    joinReason = nullptr;
     again = false;
     portEXIT_CRITICAL(&passLock);
 
-    runPass(trigger);
-    // Only a stop for sleep or the USB drive drops a pass asked meanwhile; a screen stop does not (that pass
-    // checks the screen itself).
+    if (join) {
+      runJoin(join);
+    } else if (mustStop()) {
+      // A pass asked before the screen changed: it would start with a book or a busy screen in front.
+      LOG_INF(TAG, "sync worker: pass dropped, %s in front",
+              stopRequested.load() ? "a stop asked" : screenName(currentScreen()));
+    } else {
+      syncPass.store(true);
+      runPass(trigger);
+      syncPass.store(false);
+    }
+    // Only a stop for sleep or the USB drive drops a pass asked meanwhile here; one asked before a screen stop is
+    // dropped when it comes, unless the screen is back.
     const bool stopped = stopRequested.load();
     LOG_DBG(TAG, "sync worker stack: %u of %u bytes never used", unsigned(uxTaskGetStackHighWaterMark(nullptr)),
             unsigned(STACK_BYTES));
@@ -117,12 +157,13 @@ void request(const SyncTrigger trigger) {
   publishScreen(Screen::SyncFriendly);
   portENTER_CRITICAL(&passLock);
   const bool start = !taskRunning.load();
+  // An automatic request never turns a pending manual pass into an automatic one (which may not join).
+  if (start || !again || trigger == SyncTrigger::Manual) nextTrigger = trigger;
   if (start) {
     taskRunning.store(true);
   } else {
     again = true;
   }
-  nextTrigger = trigger;
   portEXIT_CRITICAL(&passLock);
   if (!start) {
     LOG_INF(TAG, "sync worker: running, one more pass after it");
@@ -139,7 +180,32 @@ void request(const SyncTrigger trigger) {
   }
 }
 
+bool requestJoin(const char* reason) {
+  portENTER_CRITICAL(&passLock);
+  const bool start = !taskRunning.load();
+  if (start) {
+    taskRunning.store(true);
+    joinReason = reason;
+  }
+  portEXIT_CRITICAL(&passLock);
+  if (!start) return false;
+  stopRequested.store(false);
+  TaskHandle_t created = nullptr;
+  xTaskCreate(taskMain, "readerhub-sync", STACK_BYTES, nullptr, PRIORITY, &created);
+  if (!created) {
+    portENTER_CRITICAL(&passLock);
+    taskRunning.store(false);
+    joinReason = nullptr;
+    portEXIT_CRITICAL(&passLock);
+    LOG_ERR(TAG, "OOM: sync worker task (%u bytes of stack), no join", unsigned(STACK_BYTES));
+    return false;
+  }
+  return true;
+}
+
 bool running() { return taskRunning.load(); }
+
+bool syncing() { return syncPass.load(); }
 
 bool stopAndJoin() {
   stopRequested.store(true);
@@ -156,7 +222,12 @@ bool stopAndJoin() {
 
 Snapshot snapshot() {
   HubLock lock;
-  return shown;
+  Snapshot now = shown;
+  if (joinPass.load()) {
+    now.phase = SyncPhase::Joining;
+    now.startedMs = joinStartedMs.load();
+  }
+  return now;
 }
 
 }  // namespace worker

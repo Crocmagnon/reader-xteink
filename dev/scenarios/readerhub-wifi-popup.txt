@@ -1,0 +1,47 @@
+# The Wi-Fi indicator and its three positions, on the reader-hub screen: SIM_LANGUAGE=FR, a fresh SD, environment as
+# readerhub-sync.txt. dev/e2e_readerhub.py checks settings.json and the logs afterwards.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic sync: screen entered
+0:WAIT:status line: Synchronisé à \d+
+# 1: the indicator, connected.
+500:SHOT
+# Buttons: the indicator is the ring's slot before Sync.
+800:UP
+1100:ENTER
+0:WAIT:SCREEN: .*Toujours allumé.*Autorisé.*Éteint
+# 2: the positions, Autorisé current.
+500:SHOT
+800:DOWN
+1100:ENTER
+0:WAIT:wifi position off$
+0:WAIT:wifi off: setting
+0:WAIT:status line: Wi-Fi éteint · \d+ en attente
+# 3: off.
+500:SHOT
+# Touch: Autorisé starts a sync.
+800:TAP:362,20
+0:WAIT:SCREEN: .*Toujours allumé.*Autorisé.*Éteint
+500:UP
+800:ENTER
+0:WAIT:wifi position on-demand$
+0:WAIT:automatic sync: Wi-Fi position
+0:WAIT:wifi on: auto
+0:WAIT:status line: Synchronisé à \d+
+# 4: connected again.
+500:SHOT
+# Éteint, then Éteint again: no change.
+500:TAP:362,20
+0:WAIT:SCREEN: .*Toujours allumé.*Autorisé.*Éteint
+500:DOWN
+800:ENTER
+0:WAIT:wifi position off$
+500:TAP:362,20
+0:WAIT:SCREEN: .*Toujours allumé.*Autorisé.*Éteint
+500:ENTER
+0:WAIT:wifi position off, unchanged
+500:SHOT
+800:QUIT

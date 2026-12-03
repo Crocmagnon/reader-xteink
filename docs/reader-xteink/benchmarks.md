@@ -83,3 +83,45 @@ wolfSSL's ESP32 hardware port is not compiled in.
   323 KB PSRAM); the "All" list 26 ms; a search over 408 documents 38 ms.
 - eink-qemu 0.9.3 corrupts its heap a few seconds after any Wi-Fi shutdown (its Wi-Fi model keeps writing beacons
   into buffers the driver freed), with upstream's binary too: emulator scripts put syncs last.
+
+## Background sync and the radio left on (sync-wifi phase 3)
+
+eink-qemu 0.9.3, `x4pro` build of the `sync-wifi-3-manager` branch, 2026-12-03, http unless said otherwise. Internal
+heap in KB, from the firmware's `[MEM]` "Min Free" (the low point since boot). Steps in `dev/emu-steps/`; cards: the
+simulator's `readerhub-e2e` card with the first collection's 3 documents kept and 4 to download again
+(`readerhub-open*`), `dev/sd/` otherwise.
+
+| case | tap to first page | internal low point | section build starts at (free / largest) |
+|---|---|---|---|
+| a document opened during a sync (`readerhub-open-during-sync`, slow proxy, 3 s per file), http: the 87 runs of the crash count below that did not crash (5 builds, which differ only around the join) | 3549-3563 ms | 84.9-85.1 | 100.1-100.2 / 51.2-55.3 |
+| the same over HTTPS (TLS test build, `dev/tlstest.go` in front of the slow proxy), 3 runs | 3555-3562 ms | 75.6, the sync's own, reached before the tap | 92.9 / 40.9, TLS session live |
+| the same document, no sync, radio off (`readerhub-open`, `"off"`), shipped and TLS test builds | 3534, 3525 ms | 137.5 | 166.4 / 114.7 |
+| test EPUB's first chapter, `"on-demand"` right after a sync (`readerhub-layout-radio`) | 3532 ms | 91.6 (the sync's own: 95.7) | 116.6 / 61.4 |
+| the same over HTTPS (TLS test build) | | 77.5, the sync's own (layout stayed above it) | |
+| the same chapter, `"always"`, joined at boot, no sync (`readerhub-layout-always`) | 3533 ms | 92.6 | 117.6 / 65.5 |
+| the same chapter, radio never on (`smoke`) | 3540 ms | 142.3 | 167.3 / 114.7 |
+
+- Opening a book during a sync costs about 20 ms more to the first page (a page render is 2.2 s of it, mostly the
+  panel) and about 53 KB more internal heap than with the radio off; no layout failed. The sync stopped about 1 s
+  after the tap, once the reader's first loop pass published the screen; its download in flight was dropped.
+- With the radio on (connected, no sync running), about 50 KB of internal heap is the Wi-Fi driver's, in
+  `"always"` and in `"on-demand"` until the idle switch-off alike.
+- For comparison, the simulator's `readerhub-open-during-sync` (`mise run e2e-readerhub`): reader entered 102 ms,
+  first page 121 ms after the tap (host timing, no panel).
+- The sync worker task's stack (12 KB): never-used bytes after a join and a sync pass 6820-6932 (http), 6532 (HTTPS),
+  so about 5.8 KB at most used; a join pass alone ("always" at boot) 9512, a pass not allowed ("off") 9332.
+- `emu-readerhub`'s journey: entering the screen and marking read now sync on their own; the internal low point
+  over the whole journey is 89.7, the sleep sync's parse low 113.2.
+- Over HTTPS the section build starts while the download's TLS session is still open: the screen stop is seen 7 ms
+  after it starts, the blocking read returns about 160 ms later, then the session is freed. Its largest free block
+  then is 40.9 KB (51-55 over http); the layout did not fail. The run's low point, 75.6 KB, is the HTTPS sync's own,
+  reached before the tap; the open did not go below it.
+- `readerhub-open-during-sync` sometimes crashes while joining, before the tap: `assert failed: xQueueGenericSend
+  queue.c:937` in the Wi-Fi driver's `ppTask` (`ppTask` → `ieee80211_ioctl_process` →
+  `esp_coex_common_semphr_give_wrapper`), giving a semaphore that is no longer one. Runs (crashed / runs): the build
+  that read the radio from the main task during joins 1/4 then 1/10; reading it only from the joining task 1/10; the
+  same plus no `WiFi.getMode()` from the main loop during joins 1/20; with the main loop's `WiFi.getMode()` removed
+  0/20; with the join's `WiFi.disconnect(true, true)` (which switches the station off, `STAClass::end()`, right after
+  `WiFi.mode(WIFI_STA)`) replaced by `WiFi.disconnect(false, true)` 0/30. A crash with none of our other tasks calling the
+  driver during the join rules out the main task's calls as the cause. Switching Wi-Fi off is what breaks eink-qemu's heap
+  (see above), which fits the 0/30, but at about 6 % the 0/30 could be luck (p = 0.16). Not seen on a device: none yet.
