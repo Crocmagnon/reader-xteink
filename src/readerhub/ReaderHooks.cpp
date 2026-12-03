@@ -17,6 +17,7 @@
 #include "Position.h"
 #include "Storage.h"
 #include "SyncRunner.h"
+#include "SyncWorker.h"
 
 #define TAG "RHUB"
 
@@ -105,6 +106,10 @@ bool syncOnSleep(const std::string& sleepBook) {
   std::string open, version;
   std::set<std::string> protectedDocs;
   if (parseBookPath(sleepBook, open, version)) protectedDocs.insert(open);
+  if (worker::running()) {  // stopAndJoin() timed out: two syncs must not share the radio and the state
+    LOG_ERR(TAG, "sleep sync skipped: the background sync still runs");
+    return false;
+  }
   hub().reload();
   HubConfig config;
   int64_t lastSync;

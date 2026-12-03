@@ -70,9 +70,10 @@ struct HeapLow {
     psramFree = std::min(psramFree, HalMemory::getPsramHeap().freeBytes);
   }
 };
-// Before the first https request of a session: waits up to timeoutMs for SNTP (certificate dates).
+// Before the first https request of a session: waits up to timeoutMs for SNTP (certificate dates), or until
+// stop returns true (checked every 200 ms).
 constexpr uint32_t CLOCK_WAIT_MS = 5000;
-void syncClockForTls(const HubConfig& config, uint32_t timeoutMs);
+void syncClockForTls(const HubConfig& config, uint32_t timeoutMs, const StopCheck& stop = nullptr);
 
 // A UUID v4 from the hardware RNG, for ReaderHubClient's update IDs.
 std::string newId(void* ctx);

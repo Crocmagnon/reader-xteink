@@ -1,0 +1,37 @@
+#pragma once
+#include <optional>
+
+#include "Screens.h"
+#include "SyncLog.h"
+#include "SyncRunner.h"
+
+namespace readerhub {
+
+// The screen in front, for the worker's stop check: published by loop() at each pass, so no other task
+// touches an activity.
+void publishScreen(Screen screen);
+Screen currentScreen();
+
+// Every sync but the sleep sync runs here, one pass at a time, on a task of its own created per pass. A pass
+// stops (sync()'s Stopped) when stopAndJoin() asks or the screen in front is not SyncFriendly; once stopped it
+// starts no request and saves nothing. Main task only; never call these under a HubLock.
+namespace worker {
+
+// Starts a pass, or schedules one more after the running one (several requests during a pass make one).
+// The caller is a SyncFriendly screen: request() publishes it, loop() may not have yet (its onEnter()).
+void request(SyncTrigger trigger);
+bool running();
+// For sleep: stops the pass and waits for the task to end, up to one blocking HTTP read (15 s).
+void stopAndJoin();
+
+struct Snapshot {
+  SyncPhase phase;
+  unsigned long startedMs;             // millis() when the phase began
+  unsigned done, total;                // files downloaded so far, files to download
+  std::optional<SyncOutcome> outcome;  // the last pass's; none while a pass runs
+};
+// Copied under the session lock.
+Snapshot snapshot();
+
+}  // namespace worker
+}  // namespace readerhub

@@ -8,6 +8,7 @@
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <esp_random.h>
+#include <esp_sntp.h>
 #include <mbedtls/sha256.h>
 
 #include <algorithm>
@@ -34,6 +35,7 @@ namespace {
 
 constexpr unsigned long JOIN_TIMEOUT_MS = 10000;  // per network, as the sleep path
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
+constexpr uint32_t CLOCK_SLICE_MS = 200;  // the SNTP wait checks the stop this often
 
 const char* outcomeCode(const SyncOutcome outcome) {
   switch (outcome) {
@@ -234,6 +236,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     LOG_ERR(TAG, "reply rejected (incomplete manifest or count mismatch)");
     return SyncOutcome::Error;
   }
+  if (stop()) return SyncOutcome::Stopped;  // not adopted: the updates stay queued
 
   ApplyResult result;
   {
@@ -317,12 +320,22 @@ void beginRequest(freeink::SecureHttpClient& http, const HubConfig& config, cons
   http.addHeader("Authorization", "Bearer " + config.token);
 }
 
-void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs) {
+void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs, const StopCheck& stop) {
   // wolfSSL checks certificate dates: after a power loss the clock may restart at the NVS floor, before the
   // server certificate's notBefore. Nothing tells whether the RTC was adopted at boot, so always wait (bounded)
   // for SNTP before the first TLS request; a failure is not fatal, the clock may already be right.
-  if (config.url.rfind("https://", 0) == 0 && !trustedtime::syncNow(timeoutMs)) {
-    LOG_INF(TAG, "clock not synced");
+  if (config.url.rfind("https://", 0) != 0) return;
+  // syncNow() restarts SNTP at each call, so it only starts it here (no wait); the sync callback persists the
+  // floor. Reading COMPLETED resets the status: read it once per slice.
+  trustedtime::syncNow(0);
+  const unsigned long start = millis();
+  while (sntp_get_sync_status() != SNTP_SYNC_STATUS_COMPLETED) {
+    const unsigned long waited = millis() - start;
+    if (waited >= timeoutMs || (stop && stop())) {
+      LOG_INF(TAG, "clock not synced after %lu ms", waited);
+      return;
+    }
+    delay(std::min<unsigned long>(CLOCK_SLICE_MS, timeoutMs - waited));
   }
 }
 
@@ -345,9 +358,12 @@ SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<st
   } else {
     if (options.phase) options.phase(SyncPhase::Requesting);
     WifiPowerSaveGuard powerSave;
-    syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline));
-    outcome = exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline);
+    syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline), stopNow);
+    outcome = stopNow() ? SyncOutcome::Stopped
+                        : exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline);
   }
+  // Once stopped, nothing more is saved: only an adopted reply (saved then) keeps its outcome.
+  if (outcome != SyncOutcome::Ok && stopNow()) outcome = SyncOutcome::Stopped;
   if (!wifiWasUp) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);

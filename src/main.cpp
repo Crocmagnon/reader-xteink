@@ -57,6 +57,7 @@
 #include "platform/UsbSerialJtagHandoff.h"
 #include "readerhub/OtaValidity.h"  // reader-hub
 #include "readerhub/ReaderHooks.h"  // reader-hub
+#include "readerhub/SyncWorker.h"   // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
@@ -576,6 +577,8 @@ static bool holdSleepWhileUsbPowered() {
 
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
+  // reader-hub: the background sync ends before the sleep path and its own sync.
+  readerhub::worker::stopAndJoin();
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   readerhub::markFirmwareValid();   // reader-hub: a wake boots through the bootloader, which rolls back a pending image
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
@@ -987,6 +990,7 @@ void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
+  readerhub::publishScreen(readerhub::classifyScreen(activityManager.currentName()));  // reader-hub: sync stop check
   if (activityManager.firstFrameDone()) readerhub::markFirmwareValid();  // reader-hub: rollback test passed
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
@@ -1076,7 +1080,8 @@ void loop() {
                          halTiltSensor.hadActivity() || remoteActed;
   if (userInput) lastInputTime = millis();
   idleDisplayWhileAwake();
-  if (userInput || activityManager.preventAutoSleep()) {
+  // reader-hub: a background sync holds auto-sleep.
+  if (userInput || activityManager.preventAutoSleep() || readerhub::worker::running()) {
     lastActivityTime = millis();         // Reset inactivity timer
     powerManager.setPowerSaving(false);  // Restore normal CPU frequency on user activity
   }
