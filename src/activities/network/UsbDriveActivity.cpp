@@ -8,6 +8,7 @@
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "components/UITheme.h"
+#include "readerhub/SyncWorker.h"  // reader-hub
 
 namespace fui = freeink::ui;
 
@@ -22,7 +23,8 @@ void UsbDriveActivity::onEnter() {
 
   // Show the safety instructions before giving the raw SD card to the USB host.
   requestUpdateAndWait();
-  if (!Storage.beginUsbDrive()) {
+  // reader-hub: no sync writes the card once the computer has it; a sync that does not end fails the start.
+  if (!readerhub::worker::stopAndJoin() || !Storage.beginUsbDrive()) {
     LOG_ERR("USB", "Unable to start USB Drive");
     preparing = false;
     startFailed = true;

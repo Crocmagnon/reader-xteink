@@ -21,8 +21,9 @@ namespace worker {
 // The caller is a SyncFriendly screen: request() publishes it, loop() may not have yet (its onEnter()).
 void request(SyncTrigger trigger);
 bool running();
-// For sleep: stops the pass and waits for the task to end, up to one blocking HTTP read (15 s).
-void stopAndJoin();
+// For sleep and the USB drive: stops the pass and waits for the task to end, up to one blocking HTTP read
+// (15 s). False: the task still runs.
+bool stopAndJoin();
 
 struct Snapshot {
   SyncPhase phase;

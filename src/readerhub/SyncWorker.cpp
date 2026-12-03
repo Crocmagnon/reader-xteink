@@ -138,16 +138,17 @@ void request(const SyncTrigger trigger) {
 
 bool running() { return taskRunning.load(); }
 
-void stopAndJoin() {
+bool stopAndJoin() {
   stopRequested.store(true);
-  if (!running()) return;
+  if (!running()) return true;
   const unsigned long start = millis();
   while (running() && millis() - start < JOIN_TIMEOUT_MS) delay(JOIN_POLL_MS);
   if (running()) {
     LOG_ERR(TAG, "sync worker still running %lu ms after the stop", JOIN_TIMEOUT_MS);
-  } else {
-    LOG_INF(TAG, "sync worker stopped in %lu ms", millis() - start);
+    return false;
   }
+  LOG_INF(TAG, "sync worker stopped in %lu ms", millis() - start);
+  return true;
 }
 
 Snapshot snapshot() {
