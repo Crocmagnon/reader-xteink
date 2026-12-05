@@ -4,6 +4,8 @@
 > Gabriel's test device is an Xteink X4 Pro (`env:x4pro`), not received yet: until then, test on the simulator and
 > the emulator (see `docs/reader-xteink/AGENTS.md`). It has a GT911 touch screen, plus only Left, Right and Power buttons (Home is a capacitive key). Design and test for
 > touch; do not assume a button-only device (that is the X4 Classic, `x4c`).
+>
+> Vision of the project and of its ecosystem (open threads, standing decisions, deployments): [reader-hub `docs/plans/ecosystem.md`](https://github.com/Crocmagnon/reader-hub/blob/main/docs/plans/ecosystem.md).
 
 # CrossPoint Reader agent guide
 
