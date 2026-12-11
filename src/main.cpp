@@ -939,6 +939,7 @@ void setup() {
   // Output polarity is resolved per render by ActivityManager (night mode
   // inverts only the reading surfaces), so nothing to restore here.
 
+  const bool sleptOnReaderHub = readerhub::takeWakeScreen();
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
@@ -961,8 +962,8 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
-  } else if (!mappedInputManager.isPressed(MappedInputManager::Button::Back) &&
-             readerhub::openOnWake(renderer, mappedInputManager)) {
+  } else if (sleptOnReaderHub && !mappedInputManager.isPressed(MappedInputManager::Button::Back) &&
+             readerhub::openOnWake(renderer, mappedInputManager, needsWakeRefresh)) {
     // reader-hub: it slept on its screen
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {

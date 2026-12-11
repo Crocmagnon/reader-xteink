@@ -271,7 +271,8 @@ to use another clone or worktree):
   port, the Home key's tap set to reader-hub in `dev/out/seed-home-key`: Home to the screen, from a document opened
   from the list, under its text settings, back to it, from one opened from Home to a fresh screen, from the screen Home),
   `readerhub-wake-sleep` then `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there
-  without a sync, Back then sleep from Home leaves no `wake-screen`), `readerhub-browse`,
+  without a sync, Back then sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes
+  Home and removes it), `readerhub-browse`,
   `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-wifi-popup`,
   `-always-off`, `-idle-off`, their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.

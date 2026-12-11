@@ -1002,7 +1002,7 @@ void noteSleepScreen(const std::string& screen) {
   LOG_INF("RHUB", "wake screen %s", saved ? "saved" : "NOT saved");
 }
 
-bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput) {
+bool takeWakeScreen() {
   const std::string path = wakeScreenPath();
   if (!Storage.exists(path.c_str())) return false;
   std::string view;
@@ -1016,9 +1016,15 @@ bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput) {
     }
   }
   Storage.remove(path.c_str());
+  return true;
+}
+
+bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput, const bool cleanRefresh) {
   auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput, ReaderHubActivity::Entry::Wake);
   if (!activity) return false;
-  LOG_INF("RHUB", "woke on the reader-hub screen");
+  // The list paints with FAST_REFRESH, which leaves the sleep image showing through.
+  if (cleanRefresh) renderer.promoteNextRefresh(HalDisplay::HALF_REFRESH);
+  LOG_INF("RHUB", "woke on the reader-hub screen%s", cleanRefresh ? ", clean refresh" : "");
   activityManager.replaceActivity(std::move(activity));
   return true;
 }

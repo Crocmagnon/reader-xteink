@@ -144,6 +144,10 @@ bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager&
 // Sleep path: remembers whether the device sleeps on the reader-hub screen (screen: ActivityManager::currentName()),
 // with its view, on the card.
 void noteSleepScreen(const std::string& screen);
-// Boot: the reader-hub screen when the device slept on it, in that view. False otherwise.
-bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput);
+// Boot, whatever screen it then opens: whether the device slept on the reader-hub screen. Restores that view and
+// removes the record, so no later boot reopens it.
+bool takeWakeScreen();
+// The reader-hub screen in the view takeWakeScreen() restored. cleanRefresh: its first paint clears the sleep image
+// (main.cpp's needsWakeRefresh, as Home's). False when it could not be opened.
+bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput, bool cleanRefresh);
 }  // namespace readerhub

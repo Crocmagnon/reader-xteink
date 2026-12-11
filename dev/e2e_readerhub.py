@@ -131,7 +131,10 @@ def wake_on_screen(env, closed, seed):
     log = sim("dev/scenarios/readerhub-wake.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", SIM_SD_SEED=str(slept))
     assert "automatic sync:" not in log, "a sync started at the wake"
     assert not (ROOT / "dev/out/sim/readerhub-wake/sd/.reader-hub/wake-screen").exists(), "wake file left after Home"
-    print("wake: the reader-hub screen, no sync; none after sleeping from Home")
+    log = sim("dev/scenarios/readerhub-wake-back.txt", env, READER_HUB_URL=closed, SIM_SD_SEED=str(slept))
+    assert "woke on the reader-hub screen" not in log, "Back held, yet woke on the reader-hub screen"
+    assert not (ROOT / "dev/out/sim/readerhub-wake-back/sd/.reader-hub/wake-screen").exists(), "wake file left, Back held"
+    print("wake: the reader-hub screen, no sync; none after sleeping from Home or waking with Back held")
 
 
 def automatic(env):
