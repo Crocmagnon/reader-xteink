@@ -251,7 +251,7 @@ to use another clone or worktree):
   the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
   on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and
   port, the Home key's tap set to reader-hub in `dev/out/seed-home-key`: Home to the screen, from a document opened
-  from the list back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-browse`,
+  from the list, under its text settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-browse`,
   `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-wifi-popup`,
   `-always-off`, `-idle-off`, their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.

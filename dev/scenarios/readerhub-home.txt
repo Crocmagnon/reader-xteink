@@ -1,6 +1,7 @@
 # Home key set to reader-hub, on part 1's SD of the end-to-end run with /.crosspoint/settings.json
 # {"language": "FR", "homeButtonTapAction": 13} (dev/e2e_readerhub.py makes it) and READER_HUB_URL on a closed port.
-# From Home: the reader-hub screen. From a document opened from its list: back to that list. From a document
+# From Home: the reader-hub screen. From a document opened from its list, even under its text settings: back to
+# that list. From a document
 # opened elsewhere (Home's continue reading): the reader-hub screen. On the reader-hub screen: Home.
 0:WAIT:Entering activity: Home
 500:HOME
@@ -20,6 +21,11 @@
 800:ENTER
 0:WAIT:Entering activity: EpubReader
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+# The toolbar (centre tap), its text tab, Font: the text settings screen, over the reader.
+800:TAP:240,400
+1500:TAP:238,752
+2500:TAP:240,388
+0:WAIT:Entering activity: TextSettings
 500:HOME
 0:WAIT:automatic sync: back from a document
 0:WAIT:SCREEN: .*Livres \|.*The Orchard

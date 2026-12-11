@@ -972,7 +972,8 @@ bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager&
   }
   // Popups over the reader close first, as with Home.
   if (current.handleHomeGesture()) return true;
-  if (current.isReaderActivity() && backToList(renderer, mappedInput, APP_STATE.openEpubPath)) return true;
+  // The reader under one of its screens (contents, dictionary, ...) counts.
+  if (activityManager.isReaderActivity() && backToList(renderer, mappedInput, APP_STATE.openEpubPath)) return true;
   auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput);
   if (activity) {
     activityManager.replaceActivity(std::move(activity));
