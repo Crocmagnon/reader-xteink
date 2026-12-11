@@ -134,7 +134,8 @@ Scenarios (`dev/scenarios/`):
   Éteint during the boot join stops it within 1 s, then the radio goes off),
   `readerhub-idle-off.txt` (seeded `{"wifi": "on-demand", "wifi-idle-off": 0.05}`: the radio the entry's sync
   switched on goes off about 3 s after it, checked from the log's timestamps).
-- `readerhub-e2e.txt`, `readerhub-mark-new.txt`, `readerhub-e2e-read.txt`, `readerhub-offline.txt`: the end-to-end journey, run by
+- `readerhub-e2e.txt`, `readerhub-list-progress.txt`, `readerhub-mark-new.txt`, `readerhub-e2e-read.txt`,
+  `readerhub-offline.txt`: the end-to-end journey, run by
   `mise run e2e-readerhub` (see "reader-hub client" below).
 - Positions and sleep (reader and sleep hooks), environment as `readerhub-sync`, without the group above:
   `readerhub-position.txt` (read into the second chapter of "Three Stories", Back queues `set_position`, Sync sends
@@ -265,7 +266,9 @@ to use another clone or worktree):
 - `mise run e2e-readerhub`: starts the stack if it is not running (and stops it at the end only then), then on the
   simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync
   sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
-  book `reading` at the device's spine and fraction), `readerhub-mark-new` (on a copy of that SD with a footnote's
+  book `reading` at the device's spine and fraction), `readerhub-list-progress` (on that SD, after another device
+  wrote spine 2, fraction 0.5 through the device API: once synced, the list shows that position's percentage, 84 %,
+  not the 33 % this device left), `readerhub-mark-new` (on a copy of that SD with a footnote's
   `links.bin` in the book's cache: mark the book in progress unread from the list, reopen it, Back leaves it; the
   script checks closing queued no position and the server keeps it unread at the start), `readerhub-e2e-read` (on
   `readerhub-mark-new`'s SD: mark it read from the list,
