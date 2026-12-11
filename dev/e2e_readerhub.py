@@ -189,8 +189,15 @@ def reset():
 
 
 def mark_new(env, seed):
-    """The book in progress marked unread from the list stays unread once reopened and closed."""
-    log = sim("dev/scenarios/readerhub-mark-new.txt", env, **seed)
+    """The book in progress marked unread from the list stays unread once reopened and closed; a footnote's way back,
+    left by closing the book on a note, is forgotten too (Back then leaves the reader)."""
+    planted = ROOT / "dev/out/seed-mark-new"
+    shutil.rmtree(planted, ignore_errors=True)
+    shutil.copytree(seed["SIM_SD_SEED"], planted)
+    (progress,) = planted.glob(".crosspoint/epub_*/progress.bin")
+    # EpubReaderActivity::saveLinkStack: depth 1, back to spine 0 page 0.
+    (progress.parent / "links.bin").write_bytes(bytes([1, 0, 0, 0, 0]))
+    log = sim("dev/scenarios/readerhub-mark-new.txt", env, SIM_SD_SEED=str(planted))
     reopened = log[log.index("Entering activity: EpubReader"):]
     assert "closed: spine" not in reopened, "closing the reopened book queued a position"
     d = wait_for(lambda: (d := manifest_doc(BOOK)) and d["state"]["status"] == "unread" and d, f"{BOOK} unread")

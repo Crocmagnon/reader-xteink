@@ -260,8 +260,8 @@ to use another clone or worktree):
 - `mise run e2e-readerhub`: starts the stack if it is not running (and stops it at the end only then), then on the
   simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync
   sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
-  book `reading` at the device's spine and fraction), `readerhub-mark-new` (on that SD: mark the book in progress
-  unread from the list, reopen and close it; the script checks closing queued no position and the server keeps it
+  book `reading` at the device's spine and fraction), `readerhub-mark-new` (on a copy of that SD with a footnote's
+  `links.bin` in the book's cache: mark the book in progress unread from the list, reopen it, Back leaves it; the script checks closing queued no position and the server keeps it
   unread at the start), `readerhub-e2e-read` (on `readerhub-mark-new`'s SD: mark it read from the list,
   the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
   on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and
