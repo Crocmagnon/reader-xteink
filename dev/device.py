@@ -6,7 +6,9 @@ PORT=/dev/ttyACM1 overrides the detection. Nothing here writes to the device exc
 """
 import datetime
 import glob
+import json
 import os
+import struct
 import subprocess
 import sys
 import time
@@ -15,6 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "dev" / "out" / "device"
 ESPTOOL = ".cache/platformio/packages/tool-esptoolpy/esptool.py"  # installed by the first pio build
+# On the X4 Pro esptool's flasher stub stalls after 8 KB, so every command talks to the ROM loader (--no-stub),
+# and the firmware is not written through `pio run -t upload`, which always loads the stub.
+ESPTOOL_CMD = [".venv/bin/python", ESPTOOL, "--chip", "esp32s3", "--no-stub"]
 SHELL = ["mise", "run", "shell", "--"]
 FLASH_SIZE = 0x1000000  # 16 MB
 
@@ -60,6 +65,44 @@ def check_backup() -> None:
     if not any(f.stat().st_size == FLASH_SIZE for f in OUT.glob("flash-*.bin")):
         die("no full flash backup (dev/out/device/flash-*.bin of 16777216 bytes): run "
             "'mise run backup-flash' first, or SKIP_BACKUP=1 to flash without one")
+
+
+def partitions(table: bytes) -> list[tuple[int, int, int, int]]:
+    """(type, subtype, offset, size) of each entry of a built partition table (partitions.bin)."""
+    entries = []
+    for i in range(0, len(table) - 31, 32):
+        magic, ptype, subtype, offset, size = struct.unpack_from("<HBBII", table, i)
+        if magic != 0x50AA:  # 0xEBEB (MD5 entry) or 0xFFFF end the table
+            break
+        entries.append((ptype, subtype, offset, size))
+    return entries
+
+
+def flash_images() -> list[tuple[int, str]]:
+    """What `pio run -t upload` writes, from pio's own metadata (build dir, framework, partition table), as
+    (offset, path). Refuses an image over the NVS: it holds the device secret (lib/DeviceSecret)."""
+    out = subprocess.run(SHELL + ["pio", "project", "metadata", "-e", "x4pro", "--json-output"], cwd=ROOT,
+                         capture_output=True, text=True)
+    lines = [l for l in out.stdout.splitlines() if l.startswith("{")]
+    if out.returncode or not lines:
+        die(f"pio project metadata failed:\n{out.stderr}")
+    env = json.loads(lines[-1])["x4pro"]
+    images = [(int(i["offset"], 16), i["path"]) for i in env["extra"]["flash_images"]]
+    table = next((p for _, p in images if Path(p).name == "partitions.bin"), None)
+    if not table:
+        die(f"no partitions.bin among pio's flash images: {images}")
+    entries = partitions(Path(table).read_bytes())
+    app = next((offset for ptype, _, offset, _ in entries if ptype == 0), None)
+    nvs = [(offset, offset + size) for ptype, subtype, offset, size in entries if (ptype, subtype) == (1, 2)]
+    if app is None or not nvs:
+        die(f"{table}: no app or no NVS partition")
+    images.append((app, str(Path(env["prog_path"]).with_suffix(".bin"))))
+    for offset, path in images:
+        end = offset + Path(path).stat().st_size
+        for start, stop in nvs:
+            if offset < stop and start < end:
+                die(f"{path} at {offset:#x}-{end:#x} would overwrite the NVS ({start:#x}-{stop:#x})")
+    return images
 
 
 def run(cmd: list[str]) -> None:
@@ -108,7 +151,10 @@ def main() -> None:
     check_access(port)
     print(f"device: X4 Pro on {port}")
     if cmd == "flash":
-        run(SHELL + ["pio", "run", "-e", "x4pro", "-t", "upload", "--upload-port", port])
+        if subprocess.call(SHELL + ["pio", "run", "-e", "x4pro"], cwd=ROOT):
+            die("build failed")
+        args = [a for offset, path in flash_images() for a in (hex(offset), path)]
+        run(SHELL + ESPTOOL_CMD + ["--port", port, "write-flash", "--flash-mode", "dio", "--flash-size", "16MB", *args])
     elif cmd == "monitor":
         run(SHELL + ["python3", "dev/device.py", "_monitor", port])
     else:
@@ -116,12 +162,12 @@ def main() -> None:
         dest = OUT / f"flash-{datetime.datetime.now():%Y%m%d-%H%M%S}.bin"
         if dest.exists():
             die(f"{dest} exists; move it first (never overwrite a backup)")
-        print(f"device: reading 16 MB flash to {dest} (not timed yet, expect minutes)")
+        print(f"device: reading 16 MB flash to {dest} (about 2.5 min)")
         rc = subprocess.call(
-            SHELL + [".venv/bin/python", ESPTOOL, "--chip", "esp32s3", "--port", port, "--baud", "921600",
-                     "read_flash", "0", hex(FLASH_SIZE), str(dest)], cwd=ROOT)
-        if not rc and dest.stat().st_size != FLASH_SIZE:
-            print(f"device: backup is {dest.stat().st_size} bytes, expected {FLASH_SIZE}", file=sys.stderr)
+            SHELL + ESPTOOL_CMD + ["--port", port, "read-flash", "0", hex(FLASH_SIZE), str(dest)], cwd=ROOT)
+        size = dest.stat().st_size if dest.exists() else 0
+        if not rc and size != FLASH_SIZE:
+            print(f"device: backup is {size} bytes, expected {FLASH_SIZE}", file=sys.stderr)
             rc = 1
         if rc:
             dest.unlink(missing_ok=True)
