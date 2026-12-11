@@ -10,13 +10,18 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
 - Gabriel's way of working replaces upstream's process rules ("Human ownership", "Mandatory firmware
   handoff", integration on `develop`): subagents, one branch and one draft PR per task against `main`
   of `Crocmagnon/reader-xteink`, review fixes as separate commits, review then merge by the agent,
-  hardware testing once the device is there.
+  hardware testing on the X4 Pro, with Gabriel's agreement for each flash.
 - Explicit exception to upstream's "Human ownership" ("Creating/amending local commits requires explicit human
-  approval", "Push only on an explicit human instruction to push", "Never open or close a PR"): on this fork,
-  agents create commits, push their own branches to `origin` and open draft PRs against `main` without asking.
-  Never push to `upstream`, never `--force` (only `--force-with-lease`), never push to `main` directly. Merging
-  follows Gabriel's rules: the lead session merges after an independent review, green CI and a test on the device.
-  Flashing a device needs Gabriel's agreement.
+  approval", "Push only on an explicit human instruction to push", "Never open or close a PR", "The human must
+  write PR descriptions", "Hardware testing ... is required before a PR is opened") and to `.agents/rules/git-workflow.md`
+  (push on explicit request to a destination given by the human, otherwise the `fork` remote; local commit on
+  approval): on this fork, agents create commits, push their own branches to `origin` (`Crocmagnon/reader-xteink`)
+  and open draft PRs against `main` without asking, and write a short factual PR description. A draft PR needs no
+  device test; Gabriel's test on the X4 Pro comes before the merge. Never push to `upstream`, never `--force` (only
+  `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
+  "Merging upstream", which keeps its own rule. Merging follows Gabriel's rules: the lead session merges after an
+  independent review, green CI and a test on the device. Flashing a device needs Gabriel's agreement. Version tags
+  need Gabriel's explicit order.
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.

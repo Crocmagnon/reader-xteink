@@ -1,13 +1,18 @@
 > This is reader-xteink, a fork. Read `docs/reader-xteink/AGENTS.md` first: its fork rules override the
 > process sections below (Human ownership, Mandatory firmware handoff, integration on `develop`).
 >
-> Explicit exception to upstream's "Human ownership" (no commit, push or PR without approval): on this fork, agents
-> create commits, push their own branches to `origin` and open draft PRs against `main` without asking. Never to
-> `upstream`, never `--force` (only `--force-with-lease`), never directly to `main`. Merging and flashing a device
-> stay under Gabriel's rules (see `docs/reader-xteink/AGENTS.md`).
+> Explicit exception to upstream's "Human ownership" and to `.agents/rules/git-workflow.md` (commits, pushes, PRs): on
+> this fork, agents create commits, push their own branches to `origin` (`Crocmagnon/reader-xteink`) and open draft
+> PRs against `main` without asking. This also overrides "the human must write PR descriptions" (the agent writes
+> a short, factual description) and "hardware testing is required before a PR is opened" (a draft PR needs no
+> device test; Gabriel's test on the X4 Pro comes before the merge). Never push to `upstream`, never `--force` (only
+> `--force-with-lease`), never push to `main` directly, except the merge-commit fast-forward of "Merging upstream" in
+> `docs/reader-xteink/AGENTS.md`, which keeps its own rule. Merging, flashing a device and version tags stay under
+> Gabriel's rules (see `docs/reader-xteink/AGENTS.md`).
 >
-> Gabriel's test device is an Xteink X4 Pro (`env:x4pro`), not received yet: until then, test on the simulator and
-> the emulator (see `docs/reader-xteink/AGENTS.md`). It has a GT911 touch screen, plus only Left, Right and Power buttons (Home is a capacitive key). Design and test for
+> Gabriel's test device is an Xteink X4 Pro (`env:x4pro`), now in hand: tests run on the device, and each flash needs
+> Gabriel's agreement (the simulator and emulator stay available, see `docs/reader-xteink/AGENTS.md`). It has a GT911
+> touch screen, plus only Left, Right and Power buttons (Home is a capacitive key). Design and test for
 > touch; do not assume a button-only device (that is the X4 Classic, `x4c`).
 >
 > Vision of the project and of its ecosystem (open threads, standing decisions, deployments): [reader-hub `docs/plans/ecosystem.md`](https://github.com/Crocmagnon/reader-hub/blob/main/docs/plans/ecosystem.md).
