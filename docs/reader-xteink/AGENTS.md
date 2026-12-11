@@ -316,9 +316,10 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
 
 - `mise run flash`: builds (`pio run -e x4pro`), then writes what `pio run -t upload` would (bootloader at 0x0,
   partitions at 0x8000, `boot_app0.bin` at 0xe000, the app at 0x10000) with esptool `--no-stub`: on the X4 Pro
-  esptool's flasher stub stalls after 8 KB, and `pio run -t upload` always loads it. NVS (0x9000) is not written:
-  it holds the device secret (`lib/DeviceSecret`), which `firmware.factory.bin` written at 0x0 would erase. About
-  75 s for the write. Refuses unless a 16 MB `dev/out/device/flash-*.bin` exists (checked before device detection);
+  esptool's flasher stub stalls after 8 KB, and `pio run -t upload` always loads it. The images and the build
+  directory come from `pio project metadata` (so `PLATFORMIO_BUILD_DIR` is followed), the app offset from the built
+  `partitions.bin`. NVS (0x9000) is never written: it holds the device secret (`lib/DeviceSecret`), which
+  `firmware.factory.bin` written at 0x0 would erase; any image over it is refused. About 75 s for the write. Refuses unless a 16 MB `dev/out/device/flash-*.bin` exists (checked before device detection);
   `SKIP_BACKUP=1` overrides. The device may power off about 25 s after esptool's final reset: press Power.
 - `mise run monitor`: serial log (115200) to stdout and `dev/out/device/monitor.log` (appended), reopened
   when the board resets (DTR/RTS held low on open so the board is not reset). Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
@@ -346,7 +347,7 @@ First time with the device:
 Going back: stock or previous firmware from the backup, in the toolchain shell:
 `mise run shell -- .venv/bin/python .cache/platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3
 --port /dev/ttyACM0 --no-stub write-flash 0 dev/out/device/flash-<timestamp>.bin` (an example: adjust the port and the file; this rewrites the whole
-flash, bootloader and partitions included). To reinstall an official CrossPoint release instead, use the web
+flash, bootloader and partitions included, and the NVS: the device secret goes back to the backup's). To reinstall an official CrossPoint release instead, use the web
 flasher at https://crosspointreader.com/#flash-tools.
 
 Screenshots and input on the device (touch, keys) need a debug command designed in a later milestone; for
