@@ -222,6 +222,11 @@ Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. T
 already saved on the device (Settings, Wi-Fi). Files live next to it: `<document-id>-<version>.epub` and
 `state.bin`.
 
+Home key: Settings, Controls, Home button gestures offers reader-hub for Tap, Double Tap and Long Press
+(`readerhub::homeKeyAction`, called from `ActivityManager::loop`). It opens the reader-hub screen from any screen,
+the list and view a document was opened from when it was (as Back from the reader); on the reader-hub screen it
+goes Home. The default Tap stays Home.
+
 Wi-Fi and syncs (design: `docs/superpowers/specs/2026-12-02-sync-wifi-design.md`). Outside upstream's network
 screens, the radio belongs to the Wi-Fi manager (`src/readerhub/WifiManager.cpp`, its rules host-tested in
 `lib/ReaderHub/WifiPolicy.h`). It has three positions, chosen from the Wi-Fi indicator on the reader-hub screen and
@@ -244,7 +249,9 @@ to use another clone or worktree):
   sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
   book `reading` at the device's spine and fraction), `readerhub-e2e-read` (on that SD: mark it read from the list,
   the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
-  on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-browse`,
+  on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and
+  port, the Home key's tap set to reader-hub in `dev/out/seed-home-key`: Home to the screen, from a document opened
+  from the list, under its text settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-browse`,
   `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-wifi-popup`,
   `-always-off`, `-idle-off`, their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.

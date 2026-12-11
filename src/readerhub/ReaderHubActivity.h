@@ -134,4 +134,7 @@ class ReaderHubActivity final : public UiListActivity {
 namespace readerhub {
 // Back from the reader: the document last opened from the list returns to it. False otherwise.
 bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& bookPath);
+// The Home key's reader-hub action: Home from the reader-hub screen; elsewhere the reader-hub screen, the list a
+// document came from when it came from one. False when the key did not ask for it.
+bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager& mappedInput);
 }  // namespace readerhub

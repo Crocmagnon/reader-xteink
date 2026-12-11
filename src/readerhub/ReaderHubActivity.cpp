@@ -12,6 +12,7 @@
 #include <tuple>
 #include <utility>
 
+#include "CrossPointState.h"
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "SyncWorker.h"
@@ -960,6 +961,25 @@ bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const st
   auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput, /*resume=*/true);
   if (!activity) return false;
   activityManager.replaceActivity(std::move(activity));
+  return true;
+}
+
+bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  if (mappedInput.homeButtonAction() != HomeButtonAction::ReaderHub) return false;
+  if (current.getName() == "ReaderHub") {
+    activityManager.goHome(HomeMenuItem::READER_HUB);
+    return true;
+  }
+  // Popups over the reader close first, as with Home.
+  if (current.handleHomeGesture()) return true;
+  // The reader under one of its screens (contents, dictionary, ...) counts.
+  if (activityManager.isReaderActivity() && backToList(renderer, mappedInput, APP_STATE.openEpubPath)) return true;
+  auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput);
+  if (activity) {
+    activityManager.replaceActivity(std::move(activity));
+  } else {
+    LOG_ERR("RHUB", "OOM: reader-hub screen");
+  }
   return true;
 }
 

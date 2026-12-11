@@ -17,8 +17,11 @@ enum class HomeButtonAction : uint8_t {
   ToggleFrontlight,
   CreateClipping,
   FileBrowser,
+  ReaderHub,  // reader-hub: the reader-hub screen (src/readerhub/ReaderHubActivity.cpp)
   Count
 };
+// reader-hub: settings.json stores the action's number; an upstream action merged in goes after ReaderHub.
+static_assert(static_cast<int>(HomeButtonAction::ReaderHub) == 13);
 
 class HomeButtonInput {
  public:

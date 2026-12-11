@@ -1,0 +1,45 @@
+# Home key set to reader-hub, on part 1's SD of the end-to-end run with /.crosspoint/settings.json
+# {"language": "FR", "homeButtonTapAction": 13} (dev/e2e_readerhub.py makes it) and READER_HUB_URL on a closed port.
+# From Home: the reader-hub screen. From a document opened from its list, even under its text settings: back to
+# that list. From a document
+# opened elsewhere (Home's continue reading): the reader-hub screen. On the reader-hub screen: Home.
+0:WAIT:Entering activity: Home
+500:HOME
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: Serveur injoignable
+# Livres, its first book (The Orchard), as readerhub-offline.
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:SCREEN: .*Bibliothèque \|
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*Livres \|.*The Orchard
+500:DOWN
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+# The toolbar (centre tap), its text tab, Font: the text settings screen, over the reader.
+800:TAP:240,400
+1500:TAP:238,752
+2500:TAP:240,388
+0:WAIT:Entering activity: TextSettings
+500:HOME
+0:WAIT:automatic sync: back from a document
+0:WAIT:SCREEN: .*Livres \|.*The Orchard
+500:SHOT
+800:HOME
+0:WAIT:Entering activity: Home
+# Home selects its reader-hub entry; up to the continue reading card: The Orchard, opened from Home this time.
+500:UP
+800:UP
+1100:UP
+1400:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:HOME
+0:WAIT:automatic sync: screen entered
+500:SHOT
+800:QUIT
