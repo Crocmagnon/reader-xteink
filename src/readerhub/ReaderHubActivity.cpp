@@ -203,9 +203,17 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
     row.index = i;
     const std::string s = client.status(d.id);
     row.status = s == "read" ? Row::Read : s == "reading" ? Row::Reading : Row::Unread;
-    // A progress file exists only for a document opened on this device.
-    if (row.status == Row::Reading)
-      row.percent = int8_t(loadBookProgress(readerhub::filePath(d.id, client.held.at(d.id))));
+    if (row.status == Row::Reading) {
+      const std::string& version = client.held.at(d.id);
+      const std::string path = readerhub::filePath(d.id, version);
+      // A position from another device replaces this device's at the next opening (takeJump), if it maps.
+      const auto pending = client.positionToApply(d.id);
+      int percent =
+          pending && pending->file == version ? epubProgressAt(path, pending->spine, float(pending->fraction)) : -1;
+      // A progress file exists only for a document opened on this device.
+      if (percent < 0) percent = loadBookProgress(path);
+      row.percent = int8_t(percent);
+    }
     out.push_back(row);
   }
   return out;
