@@ -10,7 +10,20 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
 - Gabriel's way of working replaces upstream's process rules ("Human ownership", "Mandatory firmware
   handoff", integration on `develop`): subagents, one branch and one draft PR per task against `main`
   of `Crocmagnon/reader-xteink`, review fixes as separate commits, review then merge by the agent,
-  hardware testing once the device is there.
+  hardware testing on the X4 Pro, with Gabriel's agreement for each flash.
+- Explicit exception to upstream's "Human ownership" ("Creating/amending local commits requires explicit human
+  approval", "Push only on an explicit human instruction to push", "Never open or close a PR", "The human must
+  write PR descriptions", "Hardware testing ... is required before a PR is opened") and to `.agents/rules/git-workflow.md`
+  (push on explicit request to a destination given by the human, otherwise the `fork` remote; local commit on
+  approval): on this fork, agents create commits, push their own branches to `origin` (`Crocmagnon/reader-xteink`)
+  and open draft PRs against `main` without asking, and write a short factual PR description. A draft PR needs no
+  device test; for a change that touches the firmware or the device tooling, Gabriel's test on the X4 Pro comes
+  before the merge, while a docs-only PR is merged after its independent review. Never push to `upstream`, never `--force` (only
+  `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
+  "Merging upstream", which needs Gabriel's explicit order. Merging follows Gabriel's rules: the lead session merges
+  after an independent review and green CI, plus a test on the device when the change touches the firmware or the
+  device tooling. Flashing a device needs Gabriel's agreement. Version tags
+  need Gabriel's explicit order.
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
@@ -293,8 +306,8 @@ in that order.
 
 ## Device
 
-Not exercised on hardware yet (the X4 Pro has not arrived); the tasks are verified only for the "no device"
-path. Wrapper: `dev/device.py`. It looks for an Espressif USB Serial/JTAG port (VID 303a, `/dev/ttyACM*`)
+The X4 Pro is here, and each flash needs Gabriel's agreement; the tasks were first verified only for the "no
+device" path. Wrapper: `dev/device.py`. It looks for an Espressif USB Serial/JTAG port (VID 303a, `/dev/ttyACM*`)
 before calling pio or esptool; with none it exits non-zero with "no X4 Pro found on USB" and what to check.
 `PORT=/dev/ttyACM1 mise run <task>` overrides the detection. On Linux the user may need the `dialout` (or
 `uucp`) group.
@@ -410,7 +423,7 @@ internal heap before, at its lowest during (sampled at each chunk) and after the
 - Recovery when OTA itself is broken: upstream's SD update (Settings, System, SD Card Firmware Update, or hold Down
   while pressing Power for recovery mode) flashes a release's `.bin` from the card; USB flashing (`mise run flash`, or
   the backup, see "Device") stays available.
-- On the device, once it is here: one OTA to a test release and back by SD, the heap of a real TLS download, then the
+- On the device: one OTA to a test release and back by SD, the heap of a real TLS download, then the
   rollback with a `build-crash-test` image.
 
 ## Merging upstream
@@ -419,4 +432,4 @@ On a branch from `main`: `git fetch upstream && git merge upstream/develop`, res
 `mise run build`, open a PR against `main`. Land it by pushing the merge commit to `main` as a
 fast-forward (`git push origin <merge>:main` while `main` is still its first parent), not with the PR's
 squash button (the only one the repository allows): a squash drops upstream's history, and the next merge
-would replay those commits as conflicts. GitHub then marks the PR merged.
+would replay those commits as conflicts. GitHub then marks the PR merged. This push to `main` is done only on Gabriel's explicit order.

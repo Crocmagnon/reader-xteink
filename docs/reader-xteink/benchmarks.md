@@ -1,7 +1,7 @@
 # reader-hub client: memory and TLS benchmarks
 
 Measurements taken on the eink-qemu emulator (0.9.3, X4 Pro machine) on 2026-12-01, with
-the real `x4pro` binary, against reader-hub's local stack. Not measured on the device yet (it has not arrived).
+the real `x4pro` binary, against reader-hub's local stack. Not measured on the device yet (it is here, the measurement is still to do).
 
 How to read them:
 
