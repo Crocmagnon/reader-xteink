@@ -14,10 +14,10 @@ uint32_t readLe32(const uint8_t* p) {
   return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
 
-// Metadata objects exceed the stack budget; only the featured book is loaded, once per entry.
+// Metadata objects exceed the stack budget: on the heap, freed once the percentage is computed.
 std::unique_ptr<Epub> epubMetadata(const std::string& path) {
   auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
-  if (!epub) LOG_ERR("HOME", "OOM: progress metadata");
+  if (!epub) LOG_ERR("PROG", "OOM: progress metadata");
   return epub;
 }
 
