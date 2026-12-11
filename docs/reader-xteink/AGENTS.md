@@ -306,20 +306,27 @@ in that order.
 
 ## Device
 
-The X4 Pro is here, and each flash needs Gabriel's agreement; the tasks were first verified only for the "no
-device" path. Wrapper: `dev/device.py`. It looks for an Espressif USB Serial/JTAG port (VID 303a, `/dev/ttyACM*`)
+The X4 Pro is here, and each flash needs Gabriel's agreement. `mise run flash` ran on it on 2026-12-11 (twice, the
+NVS and the device secret kept, sync working after); the backup was taken by hand on 2026-12-09 and
+`mise run backup-flash` is checked only for the "no device" path. Wrapper: `dev/device.py`. It looks for an
+Espressif USB Serial/JTAG port (VID 303a, `/dev/ttyACM*`)
 before calling pio or esptool; with none it exits non-zero with "no X4 Pro found on USB" and what to check.
 `PORT=/dev/ttyACM1 mise run <task>` overrides the detection. On Linux the user may need the `dialout` (or
 `uucp`) group.
 
-- `mise run flash`: `pio run -e x4pro -t upload` on the detected port (builds first). Refuses unless a 16 MB
-  `dev/out/device/flash-*.bin` exists (checked before device detection); `SKIP_BACKUP=1` overrides.
+- `mise run flash`: builds (`pio run -e x4pro`), then writes what `pio run -t upload` would (bootloader at 0x0,
+  partitions at 0x8000, `boot_app0.bin` at 0xe000, the app at 0x10000) with esptool `--no-stub`: on the X4 Pro
+  esptool's flasher stub stalls after 8 KB, and `pio run -t upload` always loads it. NVS (0x9000) is not written:
+  it holds the device secret (`lib/DeviceSecret`), which `firmware.factory.bin` written at 0x0 would erase. About
+  75 s for the write. Refuses unless a 16 MB `dev/out/device/flash-*.bin` exists (checked before device detection);
+  `SKIP_BACKUP=1` overrides. The device may power off about 25 s after esptool's final reset: press Power.
 - `mise run monitor`: serial log (115200) to stdout and `dev/out/device/monitor.log` (appended), reopened
   when the board resets (DTR/RTS held low on open so the board is not reset). Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
   is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`, so it waits for a serial client at boot. Pio's monitor
   needs a terminal; `scripts/debugging_monitor.py` needs matplotlib, which the toolchain shell lacks.
-- `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<YYYYMMDD-HHMMSS>.bin` through pio's esptool
-  (not timed yet; depends on `build`, which makes pio fetch esptool; checks the size and deletes a partial file).
+- `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<YYYYMMDD-HHMMSS>.bin` through pio's esptool,
+  `--no-stub` too (about 2.5 min; depends on `build`, which makes pio fetch esptool; checks the size and deletes a
+  partial file).
 
 First time with the device:
 
@@ -338,7 +345,7 @@ First time with the device:
 
 Going back: stock or previous firmware from the backup, in the toolchain shell:
 `mise run shell -- .venv/bin/python .cache/platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3
---port /dev/ttyACM0 --baud 921600 write_flash 0 dev/out/device/flash-<timestamp>.bin` (an example: adjust the port and the file; this rewrites the whole
+--port /dev/ttyACM0 --no-stub write-flash 0 dev/out/device/flash-<timestamp>.bin` (an example: adjust the port and the file; this rewrites the whole
 flash, bootloader and partitions included). To reinstall an official CrossPoint release instead, use the web
 flasher at https://crosspointreader.com/#flash-tools.
 

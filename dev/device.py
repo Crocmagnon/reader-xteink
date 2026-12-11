@@ -15,6 +15,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "dev" / "out" / "device"
 ESPTOOL = ".cache/platformio/packages/tool-esptoolpy/esptool.py"  # installed by the first pio build
+# On the X4 Pro esptool's flasher stub stalls after 8 KB, so every command talks to the ROM loader (--no-stub),
+# and the firmware is not written through `pio run -t upload`, which always loads the stub.
+ESPTOOL_CMD = [".venv/bin/python", ESPTOOL, "--chip", "esp32s3", "--no-stub"]
+# What `pio run -t upload` writes, NVS (0x9000) left alone: it holds the device secret.
+IMAGES = [
+    ("0x0", ".pio/build/x4pro/bootloader.bin"),
+    ("0x8000", ".pio/build/x4pro/partitions.bin"),
+    ("0xe000", ".cache/platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"),
+    ("0x10000", ".pio/build/x4pro/firmware.bin"),
+]
 SHELL = ["mise", "run", "shell", "--"]
 FLASH_SIZE = 0x1000000  # 16 MB
 
@@ -108,7 +118,10 @@ def main() -> None:
     check_access(port)
     print(f"device: X4 Pro on {port}")
     if cmd == "flash":
-        run(SHELL + ["pio", "run", "-e", "x4pro", "-t", "upload", "--upload-port", port])
+        if subprocess.call(SHELL + ["pio", "run", "-e", "x4pro"], cwd=ROOT):
+            die("build failed")
+        args = [a for offset, path in IMAGES for a in (offset, path)]
+        run(SHELL + ESPTOOL_CMD + ["--port", port, "write-flash", "--flash-mode", "dio", "--flash-size", "16MB", *args])
     elif cmd == "monitor":
         run(SHELL + ["python3", "dev/device.py", "_monitor", port])
     else:
@@ -116,10 +129,9 @@ def main() -> None:
         dest = OUT / f"flash-{datetime.datetime.now():%Y%m%d-%H%M%S}.bin"
         if dest.exists():
             die(f"{dest} exists; move it first (never overwrite a backup)")
-        print(f"device: reading 16 MB flash to {dest} (not timed yet, expect minutes)")
+        print(f"device: reading 16 MB flash to {dest} (about 2.5 min)")
         rc = subprocess.call(
-            SHELL + [".venv/bin/python", ESPTOOL, "--chip", "esp32s3", "--port", port, "--baud", "921600",
-                     "read_flash", "0", hex(FLASH_SIZE), str(dest)], cwd=ROOT)
+            SHELL + ESPTOOL_CMD + ["--port", port, "read-flash", "0", hex(FLASH_SIZE), str(dest)], cwd=ROOT)
         if not rc and dest.stat().st_size != FLASH_SIZE:
             print(f"device: backup is {dest.stat().st_size} bytes, expected {FLASH_SIZE}", file=sys.stderr)
             rc = 1
