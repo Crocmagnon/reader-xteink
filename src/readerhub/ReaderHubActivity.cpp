@@ -15,6 +15,7 @@
 #include "CrossPointState.h"
 #include "HubSession.h"
 #include "MappedInputManager.h"
+#include "ReaderHooks.h"
 #include "SyncWorker.h"
 #include "WifiIndicator.h"
 #include "WifiManager.h"
@@ -851,7 +852,9 @@ std::string ReaderHubActivity::rowDocument(const int row) const {
 void ReaderHubActivity::onRowLongPress(const int index) {
   app.clearTapFlash();
   if (index < 0 || index >= listCount()) return;
-  const bool read = rows[index].status == Row::Read;
+  // A document being read can go either way.
+  const bool offerRead = rows[index].status != Row::Read;
+  const bool offerUnread = rows[index].status != Row::Unread;
   // The id, not the row: a sync may rebuild the rows while the options are shown.
   std::string doc, docTitle;
   {
@@ -862,11 +865,15 @@ void ReaderHubActivity::onRowLongPress(const int index) {
     docTitle = d.title;
   }
   {
-    const char* options[] = {tr(STR_OPEN), read ? tr(STR_RH_MARK_UNREAD) : tr(STR_RH_MARK_READ)};
+    const char* options[3] = {tr(STR_OPEN)};
+    int count = 1;
+    if (offerRead) options[count++] = tr(STR_RH_MARK_READ);
+    if (offerUnread) options[count++] = tr(STR_RH_MARK_UNREAD);
     RenderLock lock(*this);
-    optionPopup.show("", docTitle.c_str(), options, 2, 0, [this, doc, read](const int choice) {
+    optionPopup.show("", docTitle.c_str(), options, count, 0, [this, doc, offerRead](const int choice) {
       if (choice == 0) openDocument(doc);
-      if (choice == 1) setRead(doc, !read);
+      if (choice == 1) setRead(doc, offerRead);
+      if (choice == 2) setRead(doc, false);
     });
   }
   requestUpdate();
@@ -893,6 +900,7 @@ void ReaderHubActivity::openDocument(const std::string& id) {
 }
 
 void ReaderHubActivity::setRead(const std::string& id, const bool read) {
+  std::string path;  // unread: the book reopens at its start
   {
     RenderLock renderLock(*this);
     readerhub::HubLock lock;
@@ -900,6 +908,8 @@ void ReaderHubActivity::setRead(const std::string& id, const bool read) {
     const auto& docs = lock.client().manifest.documents;
     if (std::none_of(docs.begin(), docs.end(), [&](const auto& d) { return d.id == id; })) return;
     read ? lock.client().queueMarkRead(id) : lock.client().queueMarkUnread(id);
+    const auto held = lock.client().held.find(id);
+    if (!read && held != lock.client().held.end()) path = readerhub::filePath(id, held->second);
     if (lock.generation() == rowsGeneration) {
       for (Row& row : rows) {
         if (docs[row.index].id != id) continue;
@@ -914,6 +924,7 @@ void ReaderHubActivity::setRead(const std::string& id, const bool read) {
     LOG_INF("RHUB", "marked %s %s, %u queued, state %s", id.c_str(), read ? "read" : "unread",
             unsigned(lock.client().queue.size()), saved ? "saved" : "NOT saved");
   }
+  if (!path.empty()) readerhub::forgetReadingPosition(path);
   requestAutoSync(read ? "marked read" : "marked unread");
   requestUpdate();
 }
