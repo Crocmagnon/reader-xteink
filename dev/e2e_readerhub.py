@@ -122,6 +122,21 @@ def home_key_seed():
     return str(seed)
 
 
+def wake_on_screen(env, closed, seed):
+    """Sleep on the reader-hub screen, wake there without a sync; sleep from Home, nothing left for the next wake."""
+    sim("dev/scenarios/readerhub-wake-sleep.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
+    slept = ROOT / "dev/out/seed-wake"
+    shutil.rmtree(slept, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/out/sim/readerhub-wake-sleep/sd", slept)
+    log = sim("dev/scenarios/readerhub-wake.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", SIM_SD_SEED=str(slept))
+    assert "automatic sync:" not in log, "a sync started at the wake"
+    assert not (ROOT / "dev/out/sim/readerhub-wake/sd/.reader-hub/wake-screen").exists(), "wake file left after Home"
+    log = sim("dev/scenarios/readerhub-wake-back.txt", env, READER_HUB_URL=closed, SIM_SD_SEED=str(slept))
+    assert "woke on the reader-hub screen" not in log, "Back held, yet woke on the reader-hub screen"
+    assert not (ROOT / "dev/out/sim/readerhub-wake-back/sd/.reader-hub/wake-screen").exists(), "wake file left, Back held"
+    print("wake: the reader-hub screen, no sync; none after sleeping from Home or waking with Back held")
+
+
 def automatic(env):
     """reader-kobo's triggers, the pause and the Wi-Fi position."""
     try:
@@ -211,6 +226,7 @@ def e2e(env):
         closed = f"http://127.0.0.1:{s.getsockname()[1]}"  # bound, never listening: refused
         sim("dev/scenarios/readerhub-offline.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
         sim("dev/scenarios/readerhub-home.txt", env, READER_HUB_URL=closed, SIM_SD_SEED=home_key_seed())
+        wake_on_screen(env, closed, seed)
 
     sim("dev/scenarios/readerhub-nowifi.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail")
     log = sync_log("readerhub-nowifi")

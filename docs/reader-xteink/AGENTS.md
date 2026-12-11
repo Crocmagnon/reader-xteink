@@ -240,6 +240,11 @@ Home key: Settings, Controls, Home button gestures offers reader-hub for Tap, Do
 the list and view a document was opened from when it was (as Back from the reader); on the reader-hub screen it
 goes Home. The default Tap stays Home.
 
+Wake: a device that slept on the reader-hub screen wakes on it, in the same library or collection, without the
+sync of entering it (none starts at boot). The sleep path writes `/.reader-hub/wake-screen` (the view's group and
+library ids, one per line) and removes it when sleeping elsewhere; the boot reads and removes it
+(`readerhub::noteSleepScreen` and `openOnWake`). Holding Back at the wake goes Home, as for a book.
+
 Wi-Fi and syncs (design: `docs/superpowers/specs/2026-12-02-sync-wifi-design.md`). Outside upstream's network
 screens, the radio belongs to the Wi-Fi manager (`src/readerhub/WifiManager.cpp`, its rules host-tested in
 `lib/ReaderHub/WifiPolicy.h`). It has three positions, chosen from the Wi-Fi indicator on the reader-hub screen and
@@ -264,7 +269,10 @@ to use another clone or worktree):
   the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
   on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and
   port, the Home key's tap set to reader-hub in `dev/out/seed-home-key`: Home to the screen, from a document opened
-  from the list, under its text settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-browse`,
+  from the list, under its text settings, back to it, from one opened from Home to a fresh screen, from the screen Home),
+  `readerhub-wake-sleep` then `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there
+  without a sync, Back then sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes
+  Home and removes it), `readerhub-browse`,
   `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-wifi-popup`,
   `-always-off`, `-idle-off`, their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.

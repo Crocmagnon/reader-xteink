@@ -1,0 +1,5 @@
+# Wake after readerhub-wake-sleep.txt (SIM_SD_SEED = its SD, copied aside) with Back held: Home, and
+# dev/e2e_readerhub.py checks no wake file is left for a later boot.
+0:BACK:5000
+0:WAIT:Entering activity: Home
+2000:QUIT

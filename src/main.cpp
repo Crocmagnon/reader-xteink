@@ -55,10 +55,11 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
-#include "readerhub/OtaValidity.h"  // reader-hub
-#include "readerhub/ReaderHooks.h"  // reader-hub
-#include "readerhub/SyncWorker.h"   // reader-hub
-#include "readerhub/WifiManager.h"  // reader-hub
+#include "readerhub/OtaValidity.h"        // reader-hub
+#include "readerhub/ReaderHooks.h"        // reader-hub
+#include "readerhub/ReaderHubActivity.h"  // reader-hub
+#include "readerhub/SyncWorker.h"         // reader-hub
+#include "readerhub/WifiManager.h"        // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
 #include "util/PluginEvents.h"
@@ -586,6 +587,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
   readerhub::markFirmwareValid();   // reader-hub: a wake boots through the bootloader, which rolls back a pending image
   APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+  readerhub::noteSleepScreen(activityManager.currentName());  // reader-hub: wakes on its screen
 
   // Light off first: plugin delivery and Sync On Sleep below can hold the device
   // awake for a long time. SETTINGS.frontlightOn keeps the preference for wake.
@@ -937,6 +939,7 @@ void setup() {
   // Output polarity is resolved per render by ActivityManager (night mode
   // inverts only the reading surfaces), so nothing to restore here.
 
+  const bool sleptOnReaderHub = readerhub::takeWakeScreen();
   if (recoveryFirmwareMode) {
     // Skip normal home/reader routing: jump straight into the SD firmware picker.
     activityManager.replaceActivity(
@@ -959,6 +962,9 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
+  } else if (sleptOnReaderHub && !mappedInputManager.isPressed(MappedInputManager::Button::Back) &&
+             readerhub::openOnWake(renderer, mappedInputManager, needsWakeRefresh)) {
+    // reader-hub: it slept on its screen
   } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
              mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity

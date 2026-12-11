@@ -1,0 +1,20 @@
+# Sleep on the reader-hub screen, on part 1's SD of the end-to-end run with READER_HUB_URL on a closed port and
+# SIM_LANGUAGE=FR: Flux from the Library dropdown (Livres is the default view), then sleep. readerhub-wake.txt wakes on this run's SD.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:Entering activity: ReaderHub
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:SCREEN: .*Bibliothèque \|.*Tous \(\d+\) \|.*Livres \(\d+\)
+500:UP
+800:UP
+1100:UP
+1400:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Flux \|
+500:SLEEP
+0:WAIT:sleep sync( not due|: last sync|.*skipped)
+2000:QUIT
