@@ -13,17 +13,24 @@ namespace {
 uint32_t readLe32(const uint8_t* p) {
   return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
 }
+
+// Metadata objects exceed the stack budget: on the heap, freed once the percentage is computed.
+std::unique_ptr<Epub> epubMetadata(const std::string& path) {
+  auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!epub) LOG_ERR("PROG", "OOM: progress metadata");
+  return epub;
+}
+
+int percentAt(const Epub& epub, const int spine, const float fraction) {
+  return std::clamp(static_cast<int>(epub.calculateProgress(spine, fraction) * 100 + 0.5f), 0, 100);
+}
 }  // namespace
 
 int loadBookProgress(const std::string& path) {
   uint8_t data[10]{};
   if (FsHelpers::hasReflowableBookExtension(path)) {
-    // Metadata objects exceed the stack budget; only the featured book is loaded, once per entry.
-    auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
-    if (!epub) {
-      LOG_ERR("HOME", "OOM: progress metadata");
-      return -1;
-    }
+    const auto epub = epubMetadata(path);
+    if (!epub) return -1;
     HalFile file;
     if (!Storage.openFileForRead("HOME", epub->getCachePath() + "/progress.bin", file)) return -1;
     const int size = file.read(data, sizeof(data));
@@ -37,7 +44,7 @@ int loadBookProgress(const std::string& path) {
     if (spine == epub->getSpineItemsCount()) return 100;
     if (spine > epub->getSpineItemsCount()) return -1;
     const float fraction = total > 0 && page != UINT16_MAX ? std::clamp(float(page) / total, 0.0f, 1.0f) : 0;
-    return std::clamp(static_cast<int>(epub->calculateProgress(spine, fraction) * 100 + 0.5f), 0, 100);
+    return percentAt(*epub, spine, fraction);
   }
   if (FsHelpers::hasXtcExtension(path)) {
     auto xtc = makeUniqueNoThrow<Xtc>(path, "/.crosspoint");
@@ -56,4 +63,12 @@ int loadBookProgress(const std::string& path) {
     return xtc->calculateProgress(page);
   }
   return -1;
+}
+
+int epubProgressAt(const std::string& path, const int spine, const float fraction) {
+  if (!FsHelpers::hasReflowableBookExtension(path)) return -1;
+  const auto epub = epubMetadata(path);
+  if (!epub || !epub->load(false, true)) return -1;
+  if (spine < 0 || spine >= epub->getSpineItemsCount() || epub->getBookSize() == 0) return -1;
+  return percentAt(*epub, spine, std::clamp(fraction, 0.0f, 1.0f));
 }

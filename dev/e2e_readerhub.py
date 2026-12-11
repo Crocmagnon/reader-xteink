@@ -7,7 +7,7 @@
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
 """
-import contextlib, json, os, re, shutil, socket, subprocess, sys, time
+import contextlib, json, os, re, shutil, socket, subprocess, sys, time, uuid, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -221,6 +221,33 @@ def mark_new(env, seed):
     print(f"server: {BOOK} unread, at the start, after reopening it")
 
 
+def book_percent(spine, fraction):
+    """The percentage CrossPoint shows for that position in the stack's book (Epub::calculateProgress)."""
+    with zipfile.ZipFile(STACK / "run/books/three-stories/three-stories.epub") as z:
+        opf = z.read("OEBPS/content.opf").decode()
+        hrefs = dict(re.findall(r'<item id="([^"]+)" href="([^"]+)"', opf))
+        sizes = [z.getinfo("OEBPS/" + hrefs[i]).file_size for i in re.findall(r'<itemref idref="([^"]+)"', opf)]
+    return round((sum(sizes[:spine]) + fraction * sizes[spine]) * 100 / sum(sizes))
+
+
+def list_progress(env, seed):
+    """Another device moves the book; once synced, the list shows that position's percentage."""
+    d = manifest_doc(BOOK)
+    s = d["state"]
+    spine, fraction = 2, 0.5
+    update = {"id": str(uuid.uuid4()), "document_id": d["id"], "cycle": s["cycle"], "kind": "set_position",
+              "position": {"format": 1, "file": d["file"], "spine": spine, "fraction": fraction, "approximate": True},
+              "new_cycle_token": "", "base_rev": s["position_rev"], "prev_write_id": s["position_write_id"]}
+    stack.request("POST", env["READER_HUB_URL"] + "/api/v1/sync", env["READER_HUB_TOKEN"],
+                  {"updates": [update], "held": {}})
+    wait_for(lambda: manifest_doc(BOOK)["state"]["position"].get("spine") == spine, "the other device's position")
+    log = sim("dev/scenarios/readerhub-list-progress.txt", env, **seed)
+    shown = int(re.findall(r"Three Stories \| Reading (\d+)%", log)[-1])
+    expected = book_percent(spine, fraction)
+    assert shown == expected, f"list shows {shown}%, the other device's position is {expected}%"
+    print(f"list: {BOOK} at {shown}%, the other device's position")
+
+
 def e2e(env):
     reset()  # a previous run stopped half-way
     log = sim("dev/scenarios/readerhub-e2e.txt", env)
@@ -234,6 +261,7 @@ def e2e(env):
     assert pos["file"] == d["file"], "position written for another version"
 
     seed = {"SIM_SD_SEED": str(ROOT / "dev/out/sim/readerhub-e2e/sd")}
+    list_progress(env, seed)
     mark_new(env, seed)
     # From the card that knows the new cycle: part 1's would send mark_read in a stale cycle.
     sim("dev/scenarios/readerhub-e2e-read.txt", env, SIM_SD_SEED=str(ROOT / "dev/out/sim/readerhub-mark-new/sd"))
