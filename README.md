@@ -1,5 +1,7 @@
 # CrossPoint Reader
 
+> **About this fork.** This is `reader-xteink`, a fork of CrossPoint Reader that turns the Xteink X4 Pro into a client of [reader-hub](https://github.com/Crocmagnon/reader-hub). On top of upstream it adds a reader-hub client (library screen, reading-progress sync, background sync over Wi-Fi), firmware updates over the air through reader-hub with automatic rollback of a firmware that never paints its first screen, and a host simulator and an emulator for testing without a device. Fork conventions are in [`docs/reader-xteink/AGENTS.md`](docs/reader-xteink/AGENTS.md).
+
 [![Fund contributors](https://img.shields.io/badge/%F0%9F%91%91_Fund_contributors-royalty.dev-BB953A?style=for-the-badge&labelColor=1a1a1a)](https://app.royalty.dev/crosspoint-reader/crosspoint-reader)
 
 CrossPoint is open-source e-reader firmware - community-built, fully hackable, free forever. It's maintained by a growing community of developers and readers who believe your device should do what you want - not what a manufacturer decided for you.
