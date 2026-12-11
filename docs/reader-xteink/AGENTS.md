@@ -347,7 +347,7 @@ First time with the device:
 Going back: stock or previous firmware from the backup, in the toolchain shell:
 `mise run shell -- .venv/bin/python .cache/platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3
 --port /dev/ttyACM0 --no-stub write-flash 0 dev/out/device/flash-<timestamp>.bin` (an example: adjust the port and the file; this rewrites the whole
-flash, bootloader and partitions included, and the NVS: the device secret goes back to the backup's). To reinstall an official CrossPoint release instead, use the web
+flash, bootloader and partitions included, and the NVS: the current device secret is lost). To reinstall an official CrossPoint release instead, use the web
 flasher at https://crosspointreader.com/#flash-tools.
 
 Screenshots and input on the device (touch, keys) need a debug command designed in a later milestone; for
