@@ -66,6 +66,9 @@ void forgetReadingPosition(const std::string& path) {
   if (Storage.remove((epub->getCachePath() + "/progress.bin").c_str())) {
     LOG_INF(TAG, "reading position forgotten: %s", path.c_str());
   }
+  // The way back from a footnote the book was closed on (EpubReaderActivity::saveLinkStack).
+  const std::string links = epub->getCachePath() + "/links.bin";
+  if (Storage.exists(links.c_str())) Storage.remove(links.c_str());
 }
 
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
