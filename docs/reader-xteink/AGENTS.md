@@ -62,7 +62,9 @@ Outputs (screenshots, logs) go to the git-ignored `dev/out/`; downloads to `.cac
 The host simulator ([crosspoint-simulator](https://github.com/crosspoint-reader/crosspoint-simulator),
 pinned in `[env:simulator_x4pro]` of `platformio.ini`) compiles the firmware natively with an SDL2
 display, X4 Pro profile, 480x800 portrait. The native toolchain comes from `dev/shell.nix`; no host
-packages needed. The first build downloads the simulator library into `.pio/libdeps/`.
+packages needed. The first build downloads the simulator library into `.pio/libdeps/`. `dev/sim_compat.py` adds
+to that copy the HAL calls upstream firmware uses and the pinned simulator lacks; when a merge from upstream
+breaks the simulator build on a missing HAL member, add it there, and drop what a newer simulator pin covers.
 
 - `mise run sim-build`: build `.pio/build/simulator_x4pro/program` (about 1 min cold, the `sim` tasks
   run it first).
