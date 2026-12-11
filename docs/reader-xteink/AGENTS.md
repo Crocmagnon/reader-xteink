@@ -11,6 +11,12 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   handoff", integration on `develop`): subagents, one branch and one draft PR per task against `main`
   of `Crocmagnon/reader-xteink`, review fixes as separate commits, review then merge by the agent,
   hardware testing once the device is there.
+- Explicit exception to upstream's "Human ownership" ("Creating/amending local commits requires explicit human
+  approval", "Push only on an explicit human instruction to push", "Never open or close a PR"): on this fork,
+  agents create commits, push their own branches to `origin` and open draft PRs against `main` without asking.
+  Never push to `upstream`, never `--force` (only `--force-with-lease`), never push to `main` directly. Merging
+  follows Gabriel's rules: the lead session merges after an independent review, green CI and a test on the device.
+  Flashing a device needs Gabriel's agreement.
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.

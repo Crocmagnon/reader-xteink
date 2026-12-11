@@ -1,6 +1,11 @@
 > This is reader-xteink, a fork. Read `docs/reader-xteink/AGENTS.md` first: its fork rules override the
 > process sections below (Human ownership, Mandatory firmware handoff, integration on `develop`).
 >
+> Explicit exception to upstream's "Human ownership" (no commit, push or PR without approval): on this fork, agents
+> create commits, push their own branches to `origin` and open draft PRs against `main` without asking. Never to
+> `upstream`, never `--force` (only `--force-with-lease`), never directly to `main`. Merging and flashing a device
+> stay under Gabriel's rules (see `docs/reader-xteink/AGENTS.md`).
+>
 > Gabriel's test device is an Xteink X4 Pro (`env:x4pro`), not received yet: until then, test on the simulator and
 > the emulator (see `docs/reader-xteink/AGENTS.md`). It has a GT911 touch screen, plus only Left, Right and Power buttons (Home is a capacitive key). Design and test for
 > touch; do not assume a button-only device (that is the X4 Classic, `x4c`).
