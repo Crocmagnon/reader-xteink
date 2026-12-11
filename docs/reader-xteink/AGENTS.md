@@ -134,7 +134,7 @@ Scenarios (`dev/scenarios/`):
   Éteint during the boot join stops it within 1 s, then the radio goes off),
   `readerhub-idle-off.txt` (seeded `{"wifi": "on-demand", "wifi-idle-off": 0.05}`: the radio the entry's sync
   switched on goes off about 3 s after it, checked from the log's timestamps).
-- `readerhub-e2e.txt`, `readerhub-e2e-read.txt`, `readerhub-offline.txt`: the end-to-end journey, run by
+- `readerhub-e2e.txt`, `readerhub-mark-new.txt`, `readerhub-e2e-read.txt`, `readerhub-offline.txt`: the end-to-end journey, run by
   `mise run e2e-readerhub` (see "reader-hub client" below).
 - Positions and sleep (reader and sleep hooks), environment as `readerhub-sync`, without the group above:
   `readerhub-position.txt` (read into the second chapter of "Three Stories", Back queues `set_position`, Sync sends
@@ -260,7 +260,9 @@ to use another clone or worktree):
 - `mise run e2e-readerhub`: starts the stack if it is not running (and stops it at the end only then), then on the
   simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync
   sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
-  book `reading` at the device's spine and fraction), `readerhub-e2e-read` (on that SD: mark it read from the list,
+  book `reading` at the device's spine and fraction), `readerhub-mark-new` (on that SD: mark the book in progress
+  unread from the list, reopen and close it; the script checks closing queued no position and the server keeps it
+  unread at the start), `readerhub-e2e-read` (on `readerhub-mark-new`'s SD: mark it read from the list,
   the automatic sync that follows sends it; the server no longer lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL`
   on a closed port: "Serveur injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and
   port, the Home key's tap set to reader-hub in `dev/out/seed-home-key`: Home to the screen, from a document opened
