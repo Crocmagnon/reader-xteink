@@ -206,7 +206,7 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
     if (row.status == Row::Reading) {
       const std::string& version = client.held.at(d.id);
       const std::string path = readerhub::filePath(d.id, version);
-      // A position from another device replaces this device's at the next opening (takeJump), if it maps.
+      // A position from another device replaces this device's at the next opening (takeJump).
       const auto pending = client.positionToApply(d.id);
       int percent =
           pending && pending->file == version ? epubProgressAt(path, pending->spine, float(pending->fraction)) : -1;

@@ -23,8 +23,8 @@ reader-hub fraction is within the spine item, as CrossPoint's. Otherwise the row
 
 - `epubProgressAt(path, spine, fraction)` in `src/util/BookProgress.cpp`, beside `loadBookProgress`; both share the
   metadata load and the rounding.
-- A position that does not map (spine out of range, no metadata cache yet) falls back to `loadBookProgress`: that
-  is where the reader opens, since `takeJump` leaves such a position pending.
+- A position whose spine is out of range, or a book with no metadata cache yet, falls back to `loadBookProgress`:
+  with such a spine `takeJump` leaves the position pending and the reader opens at the local one.
 - No marker, no extra memory: the row already loads the book's metadata for `loadBookProgress`, once per row.
 
 ## Approaches
@@ -35,8 +35,11 @@ reader-hub fraction is within the spine item, as CrossPoint's. Otherwise the row
 
 ## Limits
 
-A document never opened on this device has no metadata cache (`book.bin`) and none is built for the list: its row
-shows "En cours" without a percentage, as before.
+- A document never opened on this device has no metadata cache (`book.bin`) and none is built for the list: its row
+  shows "En cours" without a percentage, as before.
+- `takeJump` also leaves the position pending when the chapter's visible text cannot be counted (an unreadable
+  chapter, `countVisibleText`). The row then shows the other device's percentage while the book opens at the local
+  position. Counting the text of each row's chapter to detect that is too costly for a corrupt-chapter case.
 
 ## Verification
 
