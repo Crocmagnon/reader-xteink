@@ -1,6 +1,7 @@
 #include "ReaderHubActivity.h"
 
 #include <Arduino.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryText.h>
 #include <Logging.h>
@@ -112,14 +113,16 @@ void ReaderHubActivity::onEnter() {
       lock.client().held = readerhub::reconcileHeldFiles(lock.client().manifest);
     }
   }
-  requestAutoSync(resume ? "back from a document" : "screen entered");
+  if (entry != Entry::Wake)
+    requestAutoSync(entry == Entry::BackFromDocument ? "back from a document" : "screen entered");
   followSync(/*force=*/true);
   UiListActivity::onEnter();
   app.on(ACTION_BAR, &ReaderHubActivity::barActionTrampoline, this);
   app.on(ACTION_BACK, &ReaderHubActivity::backActionTrampoline, this);
 
-  if (!resume) returnTo.query.clear();
-  show(returnTo.group, returnTo.library, returnTo.query, Slot::Sync, resume ? returnTo.document : std::string());
+  const bool back = entry == Entry::BackFromDocument;
+  if (!back) returnTo.query.clear();
+  show(returnTo.group, returnTo.library, returnTo.query, Slot::Sync, back ? returnTo.document : std::string());
 }
 
 // The view of those ids, else the first collection.
@@ -958,7 +961,8 @@ bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const st
   // Only the document opened from the list: one opened from Home, Recents or the Library goes Home.
   if (returnTo.path.empty() || bookPath != returnTo.path) return false;
   returnTo.path.clear();
-  auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput, /*resume=*/true);
+  auto activity =
+      makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput, ReaderHubActivity::Entry::BackFromDocument);
   if (!activity) return false;
   activityManager.replaceActivity(std::move(activity));
   return true;
@@ -980,6 +984,42 @@ bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager&
   } else {
     LOG_ERR("RHUB", "OOM: reader-hub screen");
   }
+  return true;
+}
+
+namespace {
+// Present when the device slept on the reader-hub screen: returnTo.group, then returnTo.library, one per line.
+std::string wakeScreenPath() { return std::string(DIR) + "/wake-screen"; }
+}  // namespace
+
+void noteSleepScreen(const std::string& screen) {
+  const std::string path = wakeScreenPath();
+  if (screen != "ReaderHub") {
+    if (Storage.exists(path.c_str())) Storage.remove(path.c_str());
+    return;
+  }
+  const bool saved = Storage.writeFile(path.c_str(), String((returnTo.group + "\n" + returnTo.library + "\n").c_str()));
+  LOG_INF("RHUB", "wake screen %s", saved ? "saved" : "NOT saved");
+}
+
+bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  const std::string path = wakeScreenPath();
+  if (!Storage.exists(path.c_str())) return false;
+  std::string view;
+  // Ids are short; an unreadable or cut file leaves the default view.
+  if (Storage.readFileToString("RHUB", path, 512, view)) {
+    const size_t first = view.find('\n');
+    const size_t second = first == std::string::npos ? std::string::npos : view.find('\n', first + 1);
+    if (second != std::string::npos) {
+      returnTo.group = view.substr(0, first);
+      returnTo.library = view.substr(first + 1, second - first - 1);
+    }
+  }
+  Storage.remove(path.c_str());
+  auto activity = makeUniqueNoThrow<ReaderHubActivity>(renderer, mappedInput, ReaderHubActivity::Entry::Wake);
+  if (!activity) return false;
+  LOG_INF("RHUB", "woke on the reader-hub screen");
+  activityManager.replaceActivity(std::move(activity));
   return true;
 }
 

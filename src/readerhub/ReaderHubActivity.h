@@ -21,9 +21,13 @@
 // meanwhile and follows the pass from the worker's snapshot. The Wi-Fi indicator opens the three positions.
 class ReaderHubActivity final : public UiListActivity {
  public:
-  // resume: back from a reader-hub document, show where it was opened from and select it.
-  ReaderHubActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool resume = false)
-      : UiListActivity("ReaderHub", renderer, mappedInput, /*wantsTouchLongPress=*/true), resume(resume) {}
+  enum class Entry : uint8_t {
+    Opened,            // from Home or another screen: syncs
+    BackFromDocument,  // shows where the document was opened from and selects it, syncs
+    Wake,              // the device slept on this screen: its view, no sync (none starts at boot)
+  };
+  ReaderHubActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Entry entry = Entry::Opened)
+      : UiListActivity("ReaderHub", renderer, mappedInput, /*wantsTouchLongPress=*/true), entry(entry) {}
 
   void onEnter() override;
 
@@ -104,7 +108,7 @@ class ReaderHubActivity final : public UiListActivity {
   // Under the render lock.
   void updateStatusLine();
 
-  const bool resume;
+  const Entry entry;
   bool syncing = false;                 // a pass ran at the last followSync()
   readerhub::worker::Snapshot shown{};  // the one the status line shows
   unsigned long lastCounterDraw = 0, lastProgressDraw = 0;
@@ -137,4 +141,9 @@ bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const st
 // The Home key's reader-hub action: Home from the reader-hub screen; elsewhere the reader-hub screen, the list a
 // document came from when it came from one. False when the key did not ask for it.
 bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager& mappedInput);
+// Sleep path: remembers whether the device sleeps on the reader-hub screen (screen: ActivityManager::currentName()),
+// with its view, on the card.
+void noteSleepScreen(const std::string& screen);
+// Boot: the reader-hub screen when the device slept on it, in that view. False otherwise.
+bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput);
 }  // namespace readerhub

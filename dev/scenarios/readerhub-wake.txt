@@ -1,0 +1,11 @@
+# Wake after readerhub-wake-sleep.txt (SIM_SD_SEED = its SD, copied aside): the reader-hub screen on Flux, without
+# the automatic sync of entering it (none starts at boot; dev/e2e_readerhub.py checks the log has none). Back goes
+# Home, then sleep there: the script checks the next wake would be Home (no wake file left).
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:SCREEN: .*reader-hub \| Flux \|
+500:SHOT
+800:BACK
+0:WAIT:Entering activity: Home
+500:SLEEP
+0:WAIT:sleep sync( not due|: last sync|.*skipped)
+2000:QUIT
