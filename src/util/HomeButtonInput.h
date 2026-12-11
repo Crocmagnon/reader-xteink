@@ -17,6 +17,7 @@ enum class HomeButtonAction : uint8_t {
   ToggleFrontlight,
   CreateClipping,
   FileBrowser,
+  ReaderHub,  // reader-hub: the reader-hub screen (src/readerhub/ReaderHubActivity.cpp)
   Count
 };
 

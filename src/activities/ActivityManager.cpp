@@ -30,6 +30,7 @@
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
+#include "readerhub/ReaderHubActivity.h"  // reader-hub
 #include "settings/OpdsServerListActivity.h"
 #include "settings/SettingsListActivity.h"
 #include "util/BmpViewerActivity.h"
@@ -139,6 +140,7 @@ void ActivityManager::loop() {
       goHome();
       return;
     }
+    if (readerhub::homeKeyAction(*currentActivity, renderer, mappedInput)) return;  // reader-hub
 
     // Tap-first control-center entry: a tap on the status-bar band of the
     // top-level tab screens opens it, mirroring the top-edge swipe (which some

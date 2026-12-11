@@ -113,6 +113,15 @@ def seeded(name, settings):
     return str(seed)
 
 
+def home_key_seed():
+    """Part 1's SD with the Home key's tap set to reader-hub (HomeButtonAction::ReaderHub), French UI."""
+    seed = ROOT / "dev/out/seed-home-key"
+    shutil.rmtree(seed, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/out/sim/readerhub-e2e/sd", seed)
+    (seed / ".crosspoint/settings.json").write_text(json.dumps({"language": "FR", "homeButtonTapAction": 13}))
+    return str(seed)
+
+
 def automatic(env):
     """reader-kobo's triggers, the pause and the Wi-Fi position."""
     try:
@@ -201,6 +210,7 @@ def e2e(env):
         s.bind(("127.0.0.1", 0))
         closed = f"http://127.0.0.1:{s.getsockname()[1]}"  # bound, never listening: refused
         sim("dev/scenarios/readerhub-offline.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
+        sim("dev/scenarios/readerhub-home.txt", env, READER_HUB_URL=closed, SIM_SD_SEED=home_key_seed())
 
     sim("dev/scenarios/readerhub-nowifi.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail")
     log = sync_log("readerhub-nowifi")
