@@ -393,6 +393,24 @@ TEST_F(ClientTest, OwnUnreadAdoptedSilently) {
   EXPECT_EQ(d().status, "unread");
 }
 
+TEST_F(ClientTest, UnreadMarkedDuringSyncIgnoresTheSentPosition) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueMarkUnread("d");  // marked while the position was in flight
+  ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "reading", 0.4, 4, sent[0])}}), sent).accepted);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(c.status("d"), "unread");
+}
+
+TEST_F(ClientTest, ForeignPositionWaitsForAQueuedUnread) {
+  reading();
+  c.queueMarkUnread("d");
+  ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}})).accepted);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+}
+
 TEST_F(ClientTest, RestoredServerRequeuesLocalPosition) {
   reading();
   d().lastWriteId = "w0";

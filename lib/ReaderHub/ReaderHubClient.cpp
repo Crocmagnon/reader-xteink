@@ -190,10 +190,11 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
 
     const AdoptedState& s = reply.states[i];
     DocState& d = docs[id];
-    bool statusQueued = false, positionQueued = false;
+    bool statusQueued = false, positionQueued = false, unreadQueued = false;
     for (const Update& u : queue) {
       if (u.documentId != id) continue;
       (isStatus(u) ? statusQueued : positionQueued) = true;
+      if (u.kind == Update::MarkUnread) unreadQueued = true;
     }
 
     if (!statusQueued) {
@@ -211,8 +212,9 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
         (nativeHere && (ownWrite || (!positionQueued && s.positionRev == d.positionRev)))) {
       d.positionRev = s.positionRev;
       toApply.erase(id);
-    } else if (!positionQueued) {
-      // Written elsewhere: the base advances once the position is applied (positionApplied).
+    } else if (!positionQueued && !unreadQueued) {
+      // Written elsewhere: the base advances once the position is applied (positionApplied). A queued unread
+      // restarts the position, so the server's, even our own write sent before it, is already stale.
       toApply[id] = PendingPosition{s.position, s.positionRev};
     }
 

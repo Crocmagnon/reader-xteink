@@ -6,6 +6,7 @@
 #include <Epub/Section.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
+#include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <TrustedTime.h>
@@ -53,6 +54,21 @@ std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
   // Only an applied position changes the state.
   if (jump && !lock.save()) LOG_ERR(TAG, "state NOT saved after applying a position");
   return jump;
+}
+
+void forgetReadingPosition(const std::string& path) {
+  // For the cache path only: nothing is read.
+  const auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!epub) {
+    LOG_ERR(TAG, "OOM: reading position of %s kept", path.c_str());
+    return;
+  }
+  if (Storage.remove((epub->getCachePath() + "/progress.bin").c_str())) {
+    LOG_INF(TAG, "reading position forgotten: %s", path.c_str());
+  }
+  // The way back from a footnote the book was closed on (EpubReaderActivity::saveLinkStack).
+  const std::string links = epub->getCachePath() + "/links.bin";
+  if (Storage.exists(links.c_str())) Storage.remove(links.c_str());
 }
 
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,

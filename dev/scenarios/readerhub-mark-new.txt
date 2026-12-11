@@ -1,0 +1,38 @@
+# End to end, after part 1 (SIM_SD_SEED=dev/out/sim/readerhub-e2e/sd): "Three Stories" is in progress. Mark it
+# unread from the list (the automatic sync sends mark_unread), reopen it, close it. dev/e2e_readerhub.py checks
+# that closing queued no position and that the server keeps it unread, at the start.
+0:WAIT:Entering activity: Home
+# Continue reading card, Browse Files, Library, reader-hub.
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*(Library|Bibliothèque) \|
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*Livres \|.*Three Stories
+500:DOWN
+800:DOWN
+1100:ENTER:1500
+0:WAIT:SCREEN: .*Mark as unread
+500:SHOT
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:marked \S+ unread, 1 queued, state saved
+0:WAIT:automatic sync: marked unread
+0:WAIT:sync outcome: ok
+500:SHOT
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+3000:SHOT
+3500:BACK
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:sync outcome: ok
+500:SHOT
+800:QUIT

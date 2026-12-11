@@ -203,6 +203,24 @@ def reset():
     wait_for(lambda: stack.hub_sync()["count"] == 7, "the stack's 7 documents back on the server")
 
 
+def mark_new(env, seed):
+    """The book in progress marked unread from the list stays unread once reopened and closed; a footnote's way back,
+    left by closing the book on a note, is forgotten too (Back then leaves the reader)."""
+    planted = ROOT / "dev/out/seed-mark-new"
+    shutil.rmtree(planted, ignore_errors=True)
+    shutil.copytree(seed["SIM_SD_SEED"], planted)
+    (progress,) = planted.glob(".crosspoint/epub_*/progress.bin")
+    # EpubReaderActivity::saveLinkStack: depth 1, back to spine 0 page 0.
+    (progress.parent / "links.bin").write_bytes(bytes([1, 0, 0, 0, 0]))
+    log = sim("dev/scenarios/readerhub-mark-new.txt", env, SIM_SD_SEED=str(planted))
+    reopened = log[log.index("Entering activity: EpubReader"):]
+    assert "closed: spine" not in reopened, "closing the reopened book queued a position"
+    d = wait_for(lambda: (d := manifest_doc(BOOK)) and d["state"]["status"] == "unread" and d, f"{BOOK} unread")
+    pos = d["state"]["position"]
+    assert pos.get("spine", 0) == 0 and pos.get("fraction", 0) == 0, pos
+    print(f"server: {BOOK} unread, at the start, after reopening it")
+
+
 def e2e(env):
     reset()  # a previous run stopped half-way
     log = sim("dev/scenarios/readerhub-e2e.txt", env)
@@ -216,7 +234,9 @@ def e2e(env):
     assert pos["file"] == d["file"], "position written for another version"
 
     seed = {"SIM_SD_SEED": str(ROOT / "dev/out/sim/readerhub-e2e/sd")}
-    sim("dev/scenarios/readerhub-e2e-read.txt", env, **seed)
+    mark_new(env, seed)
+    # From the card that knows the new cycle: part 1's would send mark_read in a stale cycle.
+    sim("dev/scenarios/readerhub-e2e-read.txt", env, SIM_SD_SEED=str(ROOT / "dev/out/sim/readerhub-mark-new/sd"))
     wait_for(lambda: manifest_doc(BOOK) is None, f"{BOOK} read on the server")
     wait_for(lambda: (bookorbit_book(BOOK)["readStatus"] or {}).get("status") == "read", "BookOrbit's book read")
     print(f"server: {BOOK} read (left the not-read libraries; BookOrbit says read)")
