@@ -325,8 +325,9 @@ in that order.
 ## Device
 
 The X4 Pro is here, and each flash needs Gabriel's agreement. `mise run flash` ran on it on 2026-12-11 (twice, the
-NVS and the device secret kept, sync working after); the backup was taken by hand on 2026-12-09 and
-`mise run backup-flash` is checked only for the "no device" path. Gabriel's hand-made backup is `~/x4pro-flash-backup-20261209.bin`, on his home desktop. Wrapper: `dev/device.py`. It looks for an
+NVS and the device secret kept, sync working after); the backup was taken by hand on 2026-12-09 (16 MB,
+`~/x4pro-flash-backup-20261209.bin` on Gabriel's home desktop) and `mise run backup-flash` is checked only for
+the "no device" path. Wrapper: `dev/device.py`. It looks for an
 Espressif USB Serial/JTAG port (VID 303a, `/dev/ttyACM*`)
 before calling pio or esptool; with none it exits non-zero with "no X4 Pro found on USB" and what to check.
 `PORT=/dev/ttyACM1 mise run <task>` overrides the detection. On Linux the user may need the `dialout` (or
