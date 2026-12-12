@@ -13,17 +13,17 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   hardware testing on the X4 Pro, with Gabriel's agreement for each flash.
 - Explicit exception to upstream's "Human ownership" ("Creating/amending local commits requires explicit human
   approval", "Push only on an explicit human instruction to push", "Never open or close a PR", "The human must
-  write PR descriptions", "Hardware testing ... is required before a PR is opened") and to `.agents/rules/git-workflow.md`
-  (push on explicit request to a destination given by the human, otherwise the `fork` remote; local commit on
-  approval): on this fork, agents create commits, push their own branches to `origin` (`Crocmagnon/reader-xteink`)
-  and open draft PRs against `main` without asking, and write a short factual PR description. A draft PR needs no
-  device test; for a change that touches the firmware or the device tooling, Gabriel's test on the X4 Pro comes
-  before the merge, while a docs-only PR is merged after its independent review. Never push to `upstream`, never `--force` (only
-  `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
-  "Merging upstream", which needs Gabriel's explicit order. Merging follows Gabriel's rules: the session that opened the PR merges
-  after an independent review and green CI, plus a test on the device when the change touches the firmware or the
-  device tooling. Flashing a device needs Gabriel's agreement. Version tags
-  need Gabriel's explicit order.
+  write PR descriptions", "Hardware testing ... is required before a PR is opened") and to
+  `.agents/rules/git-workflow.md` (push on explicit request to a destination given by the human, otherwise the
+  `fork` remote; local commit on approval): on this fork, agents create commits, push their own branches to
+  `origin` (`Crocmagnon/reader-xteink`) and open draft PRs against `main` without asking, and write a short factual
+  PR description. A draft PR needs no device test; for a change that touches the firmware or the device tooling,
+  Gabriel's test on the X4 Pro comes before the merge, while a docs-only PR is merged after its independent review.
+  Never push to `upstream`, never `--force` (only `--force-with-lease`), never push to `main` directly: the one
+  exception is the merge-commit fast-forward of "Merging upstream", which needs Gabriel's explicit order. Merging
+  follows Gabriel's rules: the main session that opened the PR merges (never a subagent it spawned), after an
+  independent review and green CI, plus a test on the device when the change touches the firmware or the device
+  tooling. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
@@ -326,7 +326,7 @@ in that order.
 
 The X4 Pro is here, and each flash needs Gabriel's agreement. `mise run flash` ran on it on 2026-12-11 (twice, the
 NVS and the device secret kept, sync working after); the backup was taken by hand on 2026-12-09 (16 MB,
-`~/x4pro-flash-backup-20261209.bin` on Gabriel's home desktop) and `mise run backup-flash` is checked only for
+`Archives/2026-12-09 - X4 Pro sauvegarde flash.bin` in Gabriel's pCloud) and `mise run backup-flash` is checked only for
 the "no device" path. Wrapper: `dev/device.py`. It looks for an
 Espressif USB Serial/JTAG port (VID 303a, `/dev/ttyACM*`)
 before calling pio or esptool; with none it exits non-zero with "no X4 Pro found on USB" and what to check.
