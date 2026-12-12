@@ -20,8 +20,8 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   device test; for a change that touches the firmware or the device tooling, Gabriel's test on the X4 Pro comes
   before the merge, while a docs-only PR is merged after its independent review. Never push to `upstream`, never `--force` (only
   `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
-  "Merging upstream", which needs Gabriel's explicit order. Merging follows Gabriel's rules: the main session that opened the PR merges (never a subagent it spawned),
-  after an independent review and green CI, plus a test on the device when the change touches the firmware or the
+  "Merging upstream", which needs Gabriel's explicit order. Merging follows Gabriel's rules: the main session that opened
+  the PR merges (never a subagent it spawned), after an independent review and green CI, plus a test on the device when the change touches the firmware or the
   device tooling. Flashing a device needs Gabriel's agreement. Version tags
   need Gabriel's explicit order.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
