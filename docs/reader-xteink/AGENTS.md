@@ -17,9 +17,9 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `.agents/rules/git-workflow.md` (push on explicit request to a destination given by the human, otherwise the
   `fork` remote; local commit on approval): on this fork, agents create commits, push their own branches to
   `origin` (`Crocmagnon/reader-xteink`) and open draft PRs against `main` without asking, and write a short factual
-  PR description. A draft PR needs no device test. Never push to `upstream`, never `--force` (only `--force-with-lease`), never push to `main` directly: the one
-  exception is the merge-commit fast-forward of "Merging upstream", which needs Gabriel's explicit order.
-  Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
+  PR description. A draft PR needs no device test. Never push to `upstream`, never `--force` (only
+  `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
+  "Merging upstream", which needs Gabriel's explicit order. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
 - Merging: the main session merges the PRs it opened without asking, never a subagent it spawned, after a passing
   independent review on the PR's head and green CI, plus Gabriel's test on the X4 Pro when the PR touches the
   firmware or the device tooling (docs or plans only: no test):
