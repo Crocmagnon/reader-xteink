@@ -24,6 +24,8 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   follows Gabriel's rules: the main session that opened the PR merges (never a subagent it spawned), after an
   independent review and green CI, plus a test on the device when the change touches the firmware or the device
   tooling. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
+- Gabriel does not read this fork's code: a PR is validated by the independent review and, when it touches the
+  firmware or the device tooling, his test on the X4 Pro. The report says exactly what was verified and what was not.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
