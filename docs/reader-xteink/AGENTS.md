@@ -17,13 +17,14 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `.agents/rules/git-workflow.md` (push on explicit request to a destination given by the human, otherwise the
   `fork` remote; local commit on approval): on this fork, agents create commits, push their own branches to
   `origin` (`Crocmagnon/reader-xteink`) and open draft PRs against `main` without asking, and write a short factual
-  PR description. A draft PR needs no device test; for a change that touches the firmware or the device tooling,
-  Gabriel's test on the X4 Pro comes before the merge, while a docs-only PR is merged after its independent review.
-  Never push to `upstream`, never `--force` (only `--force-with-lease`), never push to `main` directly: the one
-  exception is the merge-commit fast-forward of "Merging upstream", which needs Gabriel's explicit order. Merging
-  follows Gabriel's rules: the main session that opened the PR merges (never a subagent it spawned), after an
-  independent review and green CI, plus a test on the device when the change touches the firmware or the device
-  tooling. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
+  PR description. A draft PR needs no device test. Never push to `upstream`, never `--force` (only
+  `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
+  "Merging upstream", which needs Gabriel's explicit order. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
+- Merging: the main session merges the PRs it opened without asking, never a subagent it spawned, after a passing
+  independent review on the PR's head and green CI, plus Gabriel's test on the X4 Pro when the PR touches the
+  firmware or the device tooling (docs or plans only: no test):
+  `gh pr merge <n> --repo Crocmagnon/reader-xteink --squash --match-head-commit <reviewed sha>`. Gabriel does not
+  read this fork's code: the report says exactly what was verified and what was not.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
