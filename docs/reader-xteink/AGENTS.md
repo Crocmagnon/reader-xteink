@@ -21,9 +21,9 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
   "Merging upstream", which needs Gabriel's explicit order. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
 - Merging: the main session merges the PRs it opened without asking, never a subagent it spawned, after a passing
-  independent review on the PR's head and green CI, plus Gabriel's test on the X4 Pro when the PR touches the
+  independent review on the PR's head (later commits that only change `state.md` keep it) and green CI, plus Gabriel's test on the X4 Pro when the PR touches the
   firmware or the device tooling (docs or plans only: no test):
-  `gh pr merge <n> --repo Crocmagnon/reader-xteink --squash --match-head-commit <reviewed sha>`. Gabriel does not
+  `gh pr merge <n> --repo Crocmagnon/reader-xteink --squash --match-head-commit <head sha>`, where `<head sha>` is the reviewed SHA or, when commits came after it, the current head once `git diff --name-only <reviewed sha> <head sha>` lists only `state.md`. Gabriel does not
   read this fork's code: the report says exactly what was verified and what was not.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
