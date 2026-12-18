@@ -1,6 +1,6 @@
 """PlatformIO pre-script for [env:simulator_x4pro]: adds the HAL calls the pinned crosspoint-simulator lacks.
 
-Upstream firmware gained these with the 2026-12-11 merge; crosspoint-simulator (pinned in platformio.ini) has
+Upstream firmware gained these with the 2026-12-11 and 2026-12-18 merges; crosspoint-simulator (pinned in platformio.ini) has
 no stub for them yet. Each patch edits the downloaded library in .pio/libdeps once (it checks its own text first).
 An anchor that is not found stops the build: the simulator changed, so drop the patch it now covers, and drop this
 script once none is left.
@@ -28,6 +28,13 @@ PATCHES = [
         "  void imageGrayLevels(uint8_t levels[4]) const {\n"
         "    levels[0] = 0;\n    levels[1] = 85;\n    levels[2] = 170;\n    levels[3] = 255;\n  }\n"
         "  void refreshVcom() {}\n",
+        False,
+    ),
+    (
+        "HalDisplay.h",
+        "  void displayWindow(int x, int y, int w, int h);\n",
+        "  void displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool) {\n"
+        "    displayWindow(int(x), int(y), int(w), int(h));\n  }\n",
         False,
     ),
     (
