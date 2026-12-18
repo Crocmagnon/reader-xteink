@@ -9,7 +9,7 @@
 - [ ] CI green
 - [x] Flashed on the X4 Pro (2026-12-18, 7daf4471, backup `dev/out/device/flash-20261218-215427.bin` in the
   worktree): boots to Home, version line OK
-- [ ] Gabriel's test on the X4 Pro (3 checks in PR #58's description)
+- [x] Gabriel's test on the X4 Pro: the 3 checks OK (2026-12-18); PR marked ready, label removed
 - [ ] Land: `git push origin <merge>:main` fast-forward, only on Gabriel's explicit order (docs/reader-xteink/AGENTS.md, "Merging upstream")
 
 **Next step**: CI on the draft PR, independent review, e2e-readerhub; then the device test when Gabriel plugs the X4 Pro back.
@@ -42,7 +42,8 @@ Branch `chore/merge-upstream-2026-12-18`, worktree `../reader-xteink-upstream-me
 
 ## Pour l'utilisateur, non lu
 
-- Device flashed with the merge: waiting for Gabriel's 3 checks (PR #58 description). The backup lives in the
-  worktree's `dev/out/device/`: copy it out before removing the worktree.
+- Waiting for Gabriel's explicit order to fast-forward `main` to the PR head (merge 445cc939 + simulator fix
+  4d26f8a5 + state.md commits; CI green on 4d26f8a5). The backup lives in the worktree's `dev/out/device/`: copy
+  it out before removing the worktree.
 - Answered: what automated tests back an upstream merge (CI unit tests and builds, simulator and emulator
   smoke, reader-hub and OTA e2e; not covered: real display, touch, device memory).
