@@ -2,7 +2,8 @@
 
 - [x] Merge `upstream/develop` (326ab3e6, 19 commits) on `chore/merge-upstream-2026-12-18` (2026-12-18, ab752976)
 - [x] `mise run build` passes (2026-12-18, after renaming `needsWakeRefresh` to upstream's `cleanInitialHome` in `main.cpp`'s reader-hub wake call, folded into the merge commit 445cc939)
-- [ ] Draft PR against `main`, CI green
+- [x] Draft PR against `main`: https://github.com/Crocmagnon/reader-xteink/pull/58 (label `à tester`), `smoke-emu` PASS on 445cc939
+- [ ] CI green
 - [ ] Independent review (Opus, relecture skill)
 - [ ] Gabriel's test on the X4 Pro (flash with his agreement)
 - [ ] Land: `git push origin <merge>:main` fast-forward, only on Gabriel's explicit order (docs/reader-xteink/AGENTS.md, "Merging upstream")
@@ -27,11 +28,15 @@ Branch `chore/merge-upstream-2026-12-18`, worktree `../reader-xteink-upstream-me
 
 ## En cours
 
-- Next: `mise run smoke-emu`, push, draft PR, then `mise run e2e-readerhub`.
+- Opus reviewer subagent on 445cc939 (relecture skill). Fix what it finds in scope (separate commits). If
+  `ListAgents` no longer lists it and it never reported, relaunch with the same brief (merge resolution only).
+- `mise run e2e-readerhub` (log `dev/out/e2e-readerhub.log`, uses reader-hub's local stack). Relaunch the same.
 - Told the session "Module Crosspoint plutôt qu'un fork" (PR #57, waits for this merge on main) to expect a
   message once the merge is on main: send it then.
 
 ## Pour l'utilisateur, non lu
 
+- Device: unplugged before anything was written (backup stopped, no flash). When it is back, ask before
+  backup + flash, then the 3 checks in PR #58's description.
 - Answered: what automated tests back an upstream merge (CI unit tests and builds, simulator and emulator
   smoke, reader-hub and OTA e2e; not covered: real display, touch, device memory).
