@@ -148,6 +148,6 @@ void noteSleepScreen(const std::string& screen);
 // removes the record, so no later boot reopens it.
 bool takeWakeScreen();
 // The reader-hub screen in the view takeWakeScreen() restored. cleanRefresh: its first paint clears the sleep image
-// (main.cpp's needsWakeRefresh, as Home's). False when it could not be opened.
+// (main.cpp's cleanInitialHome, as Home's). False when it could not be opened.
 bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput, bool cleanRefresh);
 }  // namespace readerhub
