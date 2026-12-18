@@ -3,8 +3,10 @@
 - [x] Merge `upstream/develop` (326ab3e6, 19 commits) on `chore/merge-upstream-2026-12-18` (2026-12-18, ab752976)
 - [x] `mise run build` passes (2026-12-18, after renaming `needsWakeRefresh` to upstream's `cleanInitialHome` in `main.cpp`'s reader-hub wake call, folded into the merge commit 445cc939)
 - [x] Draft PR against `main`: https://github.com/Crocmagnon/reader-xteink/pull/58 (label `à tester`), `smoke-emu` PASS on 445cc939
+- [x] Review of 445cc939 (Opus): firmware merge clean; found the simulator build broken (upstream's 5-arg
+  `displayWindow`), fixed in 4d26f8a5; `sim-build`, `smoke-sim`, `e2e-readerhub` PASS on 4d26f8a5
+- [ ] Re-review of 445cc939..4d26f8a5
 - [ ] CI green
-- [ ] Independent review (Opus, relecture skill)
 - [ ] Gabriel's test on the X4 Pro (flash with his agreement)
 - [ ] Land: `git push origin <merge>:main` fast-forward, only on Gabriel's explicit order (docs/reader-xteink/AGENTS.md, "Merging upstream")
 
@@ -19,6 +21,8 @@
   reopens on its last page" (a jump's spine is always < count, so it is a no-op after a jump).
 
 **Later**:
+- Reader-hub list: a book closed on its last page is now saved as end of book (upstream), so its row reads
+  "Reading 100%" while the hub has not marked it read (mark_read still only from the end screen). Reviewer: cosmetic.
 - `epubProgressAt` could use `BookMetadataCache::readProgressSizes` like upstream and cap at 99 (list percentage
   for a remote position can read 100% on the last page while Home reads 99%).
 - `readerClosing` gets `atEnd = isAtEndOfBook()`: a finished book now reopens on its last page, not the end screen,
@@ -28,9 +32,10 @@ Branch `chore/merge-upstream-2026-12-18`, worktree `../reader-xteink-upstream-me
 
 ## En cours
 
-- Opus reviewer subagent on 445cc939 (relecture skill). Fix what it finds in scope (separate commits). If
-  `ListAgents` no longer lists it and it never reported, relaunch with the same brief (merge resolution only).
-- `mise run e2e-readerhub` (log `dev/out/e2e-readerhub.log`, uses reader-hub's local stack). Relaunch the same.
+- Opus re-reviewer on 445cc939..4d26f8a5 (sim_compat fix). If `ListAgents` no longer lists it and it never
+  reported, relaunch with the same brief.
+- CI on PR #58 (was pending, queued). `gh pr checks 58`.
+- Sim builds: use `-j 4` (`mise run pio -- run -e simulator_x4pro -j 4`); the default parallelism hits the 4G cap.
 - Told the session "Module Crosspoint plutôt qu'un fork" (PR #57, waits for this merge on main) to expect a
   message once the merge is on main: send it then.
 
