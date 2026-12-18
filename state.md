@@ -5,7 +5,7 @@
 - [x] Draft PR against `main`: https://github.com/Crocmagnon/reader-xteink/pull/58 (label `à tester`), `smoke-emu` PASS on 445cc939
 - [x] Review of 445cc939 (Opus): firmware merge clean; found the simulator build broken (upstream's 5-arg
   `displayWindow`), fixed in 4d26f8a5; `sim-build`, `smoke-sim`, `e2e-readerhub` PASS on 4d26f8a5
-- [ ] Re-review of 445cc939..4d26f8a5
+- [x] Re-review of 445cc939..4d26f8a5 (Opus): fusionnable, no defect (2026-12-18)
 - [ ] CI green
 - [ ] Gabriel's test on the X4 Pro (flash with his agreement)
 - [ ] Land: `git push origin <merge>:main` fast-forward, only on Gabriel's explicit order (docs/reader-xteink/AGENTS.md, "Merging upstream")
@@ -32,9 +32,8 @@ Branch `chore/merge-upstream-2026-12-18`, worktree `../reader-xteink-upstream-me
 
 ## En cours
 
-- Opus re-reviewer on 445cc939..4d26f8a5 (sim_compat fix). If `ListAgents` no longer lists it and it never
-  reported, relaunch with the same brief.
-- CI on PR #58 (was pending, queued). `gh pr checks 58`.
+- CI on PR #58: clang-format, cppcheck, unit tests pass; the 10 builds wait for a runner. `gh pr checks 58 --watch`
+  in background; on green, `gh pr ready 58`; on red, read the failing job's log.
 - Sim builds: use `-j 4` (`mise run pio -- run -e simulator_x4pro -j 4`); the default parallelism hits the 4G cap.
 - Told the session "Module Crosspoint plutôt qu'un fork" (PR #57, waits for this merge on main) to expect a
   message once the merge is on main: send it then.
