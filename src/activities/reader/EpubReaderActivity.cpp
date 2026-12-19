@@ -3494,22 +3494,15 @@ void EpubReaderActivity::followLink(const std::string& href) {
 }
 
 void EpubReaderActivity::showNotePopup(std::vector<std::unique_ptr<Page>> notePages) {
+  // Without the reader's page the popup still opens, over a blank screen.
   auto page = section ? section->loadPage(section->currentPage) : nullptr;
-  if (!page) {
-    LOG_ERR("NOTE", "No reader page to put the note popup over");
-    return;
-  }
-  int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
-  renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
-                                   &orientedMarginLeft);
-  orientedMarginTop += SETTINGS.screenMargin;
-  orientedMarginLeft += SETTINGS.screenMargin;
+  if (!page) LOG_ERR("NOTE", "No reader page to put the note popup over");
   auto popup =
       notePages.empty()
-          ? makeUniqueNoThrow<FootnotePopupActivity>(renderer, mappedInput, std::move(page), orientedMarginLeft,
-                                                     orientedMarginTop, StrId::STR_NOTE_UNAVAILABLE)
-          : makeUniqueNoThrow<FootnotePopupActivity>(renderer, mappedInput, std::move(page), orientedMarginLeft,
-                                                     orientedMarginTop, std::move(notePages));
+          ? makeUniqueNoThrow<FootnotePopupActivity>(renderer, mappedInput, std::move(page), currentPageLinkMarginLeft,
+                                                     currentPageLinkMarginTop, StrId::STR_NOTE_UNAVAILABLE)
+          : makeUniqueNoThrow<FootnotePopupActivity>(renderer, mappedInput, std::move(page), currentPageLinkMarginLeft,
+                                                     currentPageLinkMarginTop, std::move(notePages));
   if (!popup) {
     LOG_ERR("NOTE", "OOM: FootnotePopupActivity");
     return;
