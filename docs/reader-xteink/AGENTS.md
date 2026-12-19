@@ -475,14 +475,15 @@ would replay those commits as conflicts. GitHub then marks the PR merged. This p
 
 After the merge, check that no deleted file came back: upstream may add a file at a deleted path without any
 conflict. `git ls-files .github/FUNDING.yml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md` must print
-nothing; `git rm` what it lists (amend the merge commit if it is already created, `git commit --amend`).
+nothing; `git rm -f <path>` what it lists (`-f`: in a conflicted merge the file upstream just added is staged,
+and plain `git rm` refuses; the content removed is upstream's) (amend the merge commit if it is already created, `git commit --amend`).
 
 Resolving conflicts, by file:
 
 - `README.md`: keep ours (`git checkout --ours README.md && git add README.md`). Then look at upstream's change
   (`git diff <merge-base> upstream/develop -- README.md`) only to see whether it makes a claim of our README wrong.
 - `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md` (modify/delete): keep the
-  deletion (`git rm <path>`).
+  deletion (`git rm -f <path>`).
 - `AGENTS.md` (`CLAUDE.md` is a symlink to it): keep our top block (the quoted lines before `# CrossPoint Reader
   agent guide`) and take upstream's changes below it.
 - `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
@@ -491,7 +492,8 @@ Resolving conflicts, by file:
   normally do not conflict); `reader-xteink-release.yml` is ours.
 - `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
   `python3 scripts/gen_i18n.py lib/I18n/translations lib/I18n/` (see `.agents/rules/generated-files-cache.md`,
-  "Translation workflow").
+  "Translation workflow"). This only checks that the merged YAML generates: the generated files are git-ignored
+  and the build regenerates them, so there is nothing to commit.
 - Anything else (fork code in `src/`, `lib/`, `test/` meeting upstream changes): resolve by hand, then build
   (`mise run build`, `mise run sim-build`) and run `mise run smoke-sim` and `mise run smoke-emu`. CI runs the unit
   tests on the PR.
