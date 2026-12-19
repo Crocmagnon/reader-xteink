@@ -1,6 +1,6 @@
 # CI compile cache trial (PR #66)
 
-Branch `ci/build-cache` (main clone), from `main`; PR https://github.com/Crocmagnon/reader-xteink/pull/66 (draft,
+Branch `ci/build-cache` (main clone), rebased on `main` 3ffab728; PR https://github.com/Crocmagnon/reader-xteink/pull/66 (draft,
 base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/cache v4 → v6, Node 20 deprecation),
 3c116bee (cache all of `.pio/build`, key `pio-build-v2-…`), all pushed; the state.md commit is local only.
 
@@ -23,10 +23,14 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
       byte-identical firmware. Re-review of 0a4dad7f: mergeable
 - [x] c505cfe1: CI on push to `main`, ADR `docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`, AGENTS.md
 - [x] Re-review of c505cfe1: mergeable after doc fixes (ADRs contradicted on ci.yml merge rules) → 1c75a68d, 941a23e4
-- [ ] Re-review of 941a23e4, green CI on it, then `gh pr ready 66` and ask Gabriel to merge
+- [x] Re-review of 941a23e4: mergeable
+- [x] Rebased onto main (3ffab728, Renovate #67) on Gabriel's request; AGENTS.md merge rule conflict resolved
+      (digest-pinned `uses:` + our trigger/cache step). d0524c0e pins every action of ci.yml and
+      reader-xteink-release.yml by commit digest (`# vX.Y.Z`, same commits as the current major tags)
+- [ ] Re-review of d0524c0e, green CI on it, then `gh pr ready 66` and ask Gabriel to merge
 - [x] Review of 221707f8 (Opus): no stale-firmware risk found; blocker = cache size (repo Actions cache at 10.0 of 10 GiB)
 
-**Next step**: re-review verdict on 941a23e4 and its CI; then `gh pr ready 66` and ask Gabriel to merge (merge
+**Next step**: re-review verdict on d0524c0e and its CI; then `gh pr ready 66` and ask Gabriel to merge (merge
 rule in `docs/reader-xteink/AGENTS.md`: independent review on the head + green CI; CI-only, no device test).
 
 **Decisions** (Gabriel, 2026-12-19): trial approved; run CI on push to `main` if the cache helps; actions/cache v6;
@@ -49,8 +53,8 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Opus reviewer "Review CI cache fix" re-reviewing 941a23e4 (SendMessage sent). Fix in-scope findings.
-- CI on 941a23e4 (push): should restore v4 and compile ~0 (no source change).
+- Opus reviewer "Review CI cache fix" re-reviewing d0524c0e (rebase + pins, SendMessage sent). Fix in-scope findings.
+- CI on d0524c0e (push): should restore v4 and compile ~0 (no source change).
 
 ## Pour l'utilisateur, non lu
 
