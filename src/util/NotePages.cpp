@@ -77,6 +77,7 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
   const std::string imageBasePath = epub ? noteImageBasePath(epub->getCachePath(), imageKey) : std::string();
 
   bool ok = false;
+  bool lowMemory = false;
   const char* limitReason = nullptr;
   size_t retainedElements = 0;
   {
@@ -113,6 +114,7 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
         /*imageRendering=*/epub ? SETTINGS.imageRendering : static_cast<uint8_t>(2));
     if (!parser) {
       LOG_ERR("NOTE", "OOM: ChapterHtmlSlimParser");
+      lowMemory = true;
     } else {
       parser->setTextSpacing(SETTINGS.getCharacterSpacing(), SETTINGS.wordSpacing);
       parser->setParagraphIndentSpaces(SETTINGS.paragraphIndentSpaces);
@@ -121,7 +123,7 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
   }
   Storage.remove(TMP_NOTE_PATH);
 
-  if (limitReason) {
+  if (limitReason || lowMemory) {
     pagesOut.clear();
     return NotePagesStatus::LowMemory;
   }
