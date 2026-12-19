@@ -37,7 +37,7 @@ Pre-flight (2026-12-19) :
 Ruling: tâche 3, extraire `std::string noteImageBasePath(const std::string& cachePath, const std::string& imageKey)` et tester cette fonction — le test du plan est flou avec un Epub nul — coût si faux : un test de plus à réécrire.
 Ruling: tâche 3, la duplication du réglage du dictionnaire est acceptée — le design interdit de modifier `DictHtmlPages.cpp` (diff upstream) — coût si faux : ~60 lignes à factoriser plus tard.
 
-Branche `feat/62-footnote-popup` (clone principal), poussée sur `origin`, pas encore de PR. Design commité en 4584bad3.
+Branche `feat/62-footnote-popup` (clone principal, pas de worktree), poussée sur `origin`. La PR brouillon « feat: footnotes in a popup » vers `main` est ouverte par l'implémenteur de la tâche 1 (vérifier avec `gh pr list --head feat/62-footnote-popup`).
 
 ## Coordination
 
@@ -46,9 +46,16 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Sous-agents (skill subagent-driven-development, espace `.superpowers/sdd/2026-12-19-footnote-popup-plan/`, briefs et rapports
-  `task-N-*.md`). Tâche 1 : implémenteur Sonnet, BASE bacb4e05. Relancer une tâche seulement si `ListAgents` ne liste
-  plus son agent et qu'il n'a jamais rendu compte ; sinon `SendMessage`.
+- Implémenteur Sonnet de la tâche 1 (sous-agent lancé le 2026-12-19, description « Implement Task 1: note markup »),
+  BASE 46484242. Brief `.superpowers/sdd/2026-12-19-footnote-popup-plan/task-1-brief.md`, rapport attendu dans
+  `task-1-report.md` du même dossier. À son retour : `bash <skill>/scripts/review-package <plan> 46484242 HEAD`, puis
+  relecteur de tâche (`task-reviewer-prompt.md` du skill subagent-driven-development, modèle Opus ou Sonnet selon le
+  diff) avec brief, rapport, package et les Global Constraints du plan ; boucle de correction selon
+  `references/fix-loop.md` (corrections en commits séparés, par le même implémenteur via `SendMessage`). Puis tâches 2
+  à 4 (`scripts/task-brief <plan> N`), un implémenteur à la fois, et la relecture finale de toute la branche
+  (`references/final-review.md`, Opus, skill `relecture`, verdict avec SHA). Il ne modifie pas `state.md`.
+  S'il a disparu : `ListAgents` ; s'il n'y est plus et n'a jamais rendu compte, lire `task-1-report.md` et `git log`,
+  puis relancer la tâche 1 avec le même brief.
 
 ## Pour l'utilisateur, non lu
 
