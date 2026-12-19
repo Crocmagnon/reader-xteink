@@ -25,8 +25,8 @@ Two PlatformIO details decide what must be cached (pioarduino platformio-core 6.
   (about 130 MB) and the next one restores the latest.
 - `CI (build)` also runs on push to `main`, so that PRs (which can restore their base branch's caches) start
   from a warm cache.
-- `actions/cache` moves from v4 to v6 (v4 runs on the deprecated Node 20). On upstream merges, an action version
-  (`uses:`) keeps the newer side, so a merge never downgrades an action.
+- `actions/cache` moves from v4 to v6 (v4 runs on the deprecated Node 20). Like every action of the fork's
+  workflows, it is pinned by commit digest, the version in a comment, and Renovate keeps it current.
 
 Measured on PR #66 (same commit, run 50497129824): cold, 833 objects compiled and a 3m53s build step; warm, 0
 compiled, 52 s, the cache restored in 2 s, and a byte-identical firmware.
@@ -52,6 +52,6 @@ compiled, 52 s, the cache restored in 2 s, and a byte-identical firmware.
 - Each push adds a cache entry of about 130 MB; GitHub evicts the least recently used past 10 GiB, and entries
   unused for 7 days.
 - Changing the Python version of `setup-python` changes the signature file name: one full rebuild.
-- On upstream merges, the `push` trigger line, this cache step and the newer action versions are ours (see
+- On upstream merges, the `push` trigger line, this cache step and the digest-pinned `uses:` lines are ours (see
   `docs/reader-xteink/AGENTS.md`, "Merging upstream"). This narrows the "take theirs" rule for `ci.yml` of
   `2026-12-19-fork-identity-files.md`.

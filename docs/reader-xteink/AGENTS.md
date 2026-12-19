@@ -36,7 +36,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
   `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Also ours in `ci.yml`
   (`docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`): the `push` trigger on `main`, the `Cache PlatformIO
-  build output` step and action versions newer than upstream's. Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  build output` step, and the digest-pinned `uses:` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and on push to `main`,
