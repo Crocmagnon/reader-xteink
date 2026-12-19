@@ -29,7 +29,10 @@ void LinkMenuActivity::activateIndex(const int index) {
       LOG_ERR("LINK", "OOM: QrDisplayActivity");
       return;
     }
-    startActivityForResult(std::move(qr), [this](const ActivityResult&) { finish(); });
+    startActivityForResult(std::move(qr), [this](const ActivityResult& qrResult) {
+      // Back returns to this menu; a tap on the code or Confirm closes it too.
+      if (!qrResult.isCancelled) finish();
+    });
     return;
   }
   if (!readerhub::saveLink(url)) {

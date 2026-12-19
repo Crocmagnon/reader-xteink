@@ -6,6 +6,7 @@
 
 #include "activities/Activity.h"
 
+// Finishes with a cancelled result on Back (button or header arrow), with none on a tap or Confirm.
 class QrDisplayActivity final : public Activity {
  public:
   // caption: drawn under the code, wrapped on up to three lines; nothing when empty.

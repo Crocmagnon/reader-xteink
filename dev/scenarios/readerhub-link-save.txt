@@ -18,8 +18,15 @@
 800:ENTER
 0:WAIT:Entering activity: QrDisplay
 500:SHOT
-800:BACK
+# Back (the header arrow here) returns to the menu; a tap on the code closes both.
+800:TAP:30,30
+0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
+500:SHOT
+800:ENTER
+0:WAIT:Entering activity: QrDisplay
+800:TAP:240,400
 0:WAIT:SCREEN: Links \| Read \| the \| orchard
+500:SHOT
 # Add to Readeck: the notice shows, the page stays.
 500:TAP:250,98
 0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
