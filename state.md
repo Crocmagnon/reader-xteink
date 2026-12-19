@@ -14,12 +14,15 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
 - [x] Diagnosis (Opus): `platformio.ini:3` `build_cache_dir = .cache` puts the SCons signature db
       (`.sconsign313.dblite`) and CacheDir in `.cache`, not cached → everything out of date. Fix 221707f8 (cache
       `.cache` too, key `pio-build-v3-…`), pushed 2026-12-19
-- [ ] Measure run 50495808636 (cold v3) then its same-SHA rerun (warm): expect ~0 `Compiling`
+- [x] Run 50495808636: cold 833 compiled, build step 4m36s, cache saved; warm rerun 0 compiled, build step 53s,
+      build cache 243 MB restored in 2s (≈ 2× .pio/build: `.cache` duplicates every object, grows forever;
+      local clone's `.cache` is 22 GB)
+- [ ] If Gabriel agrees: cache only `.pio/build` + `.cache/.sconsign*.dblite` (bounded size), measure cold + warm
 - [ ] Independent review of 221707f8 (Opus, running)
 - [ ] If the cache works: also run ci.yml on push to `main` (approved by Gabriel, after measurements), document the
       ci.yml cache step in `docs/reader-xteink/AGENTS.md` and the 2026-12-19 fork-identity ADR; review; merge
 
-**Next step**: read the measurement and the review (see « En cours »). If warm ≈ 0 compiles: add CI on push to
+**Next step**: Gabriel's answer on the sconsign-only variant, and the review (see « En cours »). Then: add CI on push to
 `main`, document the cache step in `docs/reader-xteink/AGENTS.md` and the fork-identity ADR, re-review, ask
 Gabriel to merge. Later: `.cache` grows unbounded (SCons never prunes CacheDir); bump the key prefix if too big. Ruled out: `scripts/git_branch.py` (the version define applies only to files containing
 `CROSSPOINT_VERSION`, and a rerun has the same SHA); checkout (runs before the cache restore). Candidates: where
@@ -48,12 +51,13 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Background script `scratchpad/measure.py 50495808636`: waits for the cold run, `gh run rerun`s it, prints
-  `Compiling`/`Retrieved` counts, cache lines, step times for both. Relaunch if lost:
-  `python3 -I <scratchpad>/measure.py 50495808636` (it reruns: skip the rerun if already done).
 - Opus reviewer "Review CI cache fix" on SHA 221707f8 (relecture format). Fix in-scope findings, then send the new
   SHA to the same reviewer.
 
 ## Pour l'utilisateur, non lu
 
-- Cause found: `build_cache_dir = .cache` (upstream #1769) keeps SCons signatures outside `.pio/build`; fix pushed, being measured and reviewed.
+- Question: limit the CI cache to `.pio/build` + `.cache/.sconsign*.dblite` instead of all of `.cache`? Context:
+  SCons never prunes its CacheDir (local `.cache` = 22 GB); caching all of `.cache` grows the archive every
+  commit (already 243 MB vs 124 MB), toward GitHub's 10 GB limit. The signatures alone suffice since the
+  objects are in `.pio/build`. Recommended: yes, then one more cold + warm measurement (~15 min of CI).
+- Optional: delete the local clone's 22 GB `.cache` (regenerable; next local build is a full one). Not done.
