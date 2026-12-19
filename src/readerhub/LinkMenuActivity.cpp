@@ -33,7 +33,7 @@ void LinkMenuActivity::activateIndex(const int index) {
     return;
   }
   if (!readerhub::saveLink(url)) {
-    LOG_ERR("LINK", "not saved, reader-hub not configured or its state unusable: %s", title.c_str());
+    LOG_ERR("LINK", "link not saved: %s", title.c_str());
     finish();
     return;
   }
