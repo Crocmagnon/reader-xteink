@@ -144,15 +144,11 @@ void FootnotePopupActivity::turnPage(const int delta) {
 
 void FootnotePopupActivity::loop() {
   using Button = MappedInputManager::Button;
-  const auto front = ReaderUtils::getFrontPageTurnButtons(mappedInput);
-  // The reader turns pages on press or on release depending on the long-press setting; closing on the same edge
-  // leaves it no release of ours to act on after the popup is gone.
-  const bool usePress = SETTINGS.longPressButtonBehavior == SETTINGS.OFF;
-  const auto triggered = [&](const Button button) {
-    return usePress ? mappedInput.wasPressed(button) : mappedInput.wasReleased(button);
-  };
-  const bool next = triggered(Button::PageForward) || triggered(front.next);
-  const bool prev = triggered(Button::PageBack) || triggered(front.previous);
+  // The reader's own page-turn triggers (buttons, Home key, power click, tilt), on the same press or release edge:
+  // closing on that edge leaves the reader no release of ours to act on after the popup is gone.
+  const auto turn = ReaderUtils::detectPageTurn(mappedInput);
+  const bool next = turn.next;
+  const bool prev = turn.prev;
   const bool back = mappedInput.wasReleased(Button::Back);
 
   int touchX = 0;
