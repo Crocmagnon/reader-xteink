@@ -134,14 +134,15 @@ jobs:
         uses: actions/cache@v6
         with:
           # All of .pio/build: without project.checksum there, PlatformIO wipes the build dir.
-          # .cache (build_cache_dir in platformio.ini) holds the SCons signatures: without
-          # them, everything is recompiled.
+          # The SCons signatures live in .cache (build_cache_dir in platformio.ini): without them,
+          # everything is recompiled. The rest of .cache copies every object ever built and is
+          # never pruned, so it stays out.
           path: |
             .pio/build
-            .cache
+            .cache/.sconsign*.dblite
           # The sha makes every run save its own output; the next run restores the latest one.
-          key: pio-build-v3-${{ runner.os }}-${{ matrix.env }}-${{ github.sha }}
-          restore-keys: pio-build-v3-${{ runner.os }}-${{ matrix.env }}-
+          key: pio-build-v4-${{ runner.os }}-${{ matrix.env }}-${{ github.sha }}
+          restore-keys: pio-build-v4-${{ runner.os }}-${{ matrix.env }}-
 
       - name: Pin pioarduino core inside the platform penv
         run: |
