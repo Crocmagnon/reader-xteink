@@ -10,9 +10,9 @@ skill), fixes as separate commits. No `progress.md` ledger: this file is the sta
 
 **Next step**: retest 2 (2026-12-19, code 79ee0893, CI green on 52232fd7): all OK (title « Lien », URL 3 lines,
 notice fits) except one change: on the QR screen, the header back arrow (and Back) must return to the link menu, a
-tap on the QR closes everything (back to the page); the reader's « Show page as QR » unchanged. **Sonnet implementer
-running** (background, report appended to `device-fix-report.md`, scenario extended). On its report: Opus review of
-the new commit, ask Gabriel to agree to flash (approval per flash), retest 3, push, CI, `gh pr ready 63`, merge per
+tap on the QR closes everything (back to the page); the reader's « Show page as QR » unchanged. Done: aabe4e2a (e2e PASS with both paths;
+shot-4 menu after arrow, shot-5 page after QR tap, checked). **Opus review running** (background) on
+52232fd7..aabe4e2a. Then ask Gabriel to agree to flash (approval per flash), retest 3, push, CI, `gh pr ready 63`, merge per
 docs/reader-xteink/AGENTS.md. If lost: `ListAgents`; else relaunch with this change.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
