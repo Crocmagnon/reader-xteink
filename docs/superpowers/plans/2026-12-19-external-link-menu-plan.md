@@ -158,19 +158,19 @@ reader-hub's local stack for the end-to-end check.
 - Produces: `LinkMenuActivity(GfxRenderer&, MappedInputManager&, std::string url)`; `QrDisplayActivity` gains a
   constructor argument `std::string caption = ""` drawn under the code, truncated to the width.
 
-- [ ] **Step 1:** Tap routing: in the link-tap branch, `isWebLink(link->href)` → start `LinkMenuActivity` for
+- [x] **Step 1:** Tap routing: in the link-tap branch, `isWebLink(link->href)` → start `LinkMenuActivity` for
   result (back to the same page after), else `navigateToHref` as today.
-- [ ] **Step 2:** `LinkMenuActivity`: header = the URL truncated with an ellipsis; items « Afficher le QR code »
+- [x] **Step 2:** `LinkMenuActivity`: header = the URL truncated with an ellipsis; items « Afficher le QR code »
   (opens `QrDisplayActivity` with the URL as payload and caption; closing it returns to the page) and, only when
   `hubConfigured()`, « Ajouter à Readeck » (`saveLink`, then a short `STR_LINK_KEPT` notice, back to the page).
   Built from the shared list/popup UI the reader already uses (see `EpubReaderFootnoteSelectActivity`), touch and
   buttons; Back closes.
-- [ ] **Step 3:** Simulator scenario `readerhub-link-save.txt`: open `links-test.epub`, tap the web link, the menu
+- [x] **Step 3:** Simulator scenario `readerhub-link-save.txt`: open `links-test.epub`, tap the web link, the menu
   shows (`WAIT:SCREEN: .*Readeck`), open the QR (screenshot), back, tap again, « Ajouter à Readeck », the notice
   shows, back home, the reader-hub screen syncs; then check the bookmark exists in the stack's Readeck
   (`stack.py`), and that tapping the internal link still navigates. Run it against the local stack.
-- [ ] **Step 4:** `mise run build`, the scenario passes, `ctest` all green, clang-format clean.
-- [ ] **Step 5: Commit** `feat(reader): link menu with QR code and Add to Readeck`.
+- [x] **Step 4:** `mise run build`, the scenario passes, `ctest` all green, clang-format clean.
+- [x] **Step 5: Commit** `feat(reader): link menu with QR code and Add to Readeck`.
 
 ### Finish
 
