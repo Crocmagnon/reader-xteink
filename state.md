@@ -22,10 +22,11 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
 - [x] Run 50497129824: cold 833 compiled, 3m53s, 131 MB saved; warm 0 compiled, 52s, 125 MB restored in 2s,
       byte-identical firmware. Re-review of 0a4dad7f: mergeable
 - [x] c505cfe1: CI on push to `main`, ADR `docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`, AGENTS.md
-- [ ] Re-review of c505cfe1 (same Opus reviewer), green CI on it, then ask Gabriel to merge (PR ready)
+- [x] Re-review of c505cfe1: mergeable after doc fixes (ADRs contradicted on ci.yml merge rules) → 1c75a68d, 941a23e4
+- [ ] Re-review of 941a23e4, green CI on it, then `gh pr ready 66` and ask Gabriel to merge
 - [x] Review of 221707f8 (Opus): no stale-firmware risk found; blocker = cache size (repo Actions cache at 10.0 of 10 GiB)
 
-**Next step**: re-review verdict on c505cfe1 and its CI; then `gh pr ready 66` and ask Gabriel to merge (merge
+**Next step**: re-review verdict on 941a23e4 and its CI; then `gh pr ready 66` and ask Gabriel to merge (merge
 rule in `docs/reader-xteink/AGENTS.md`: independent review on the head + green CI; CI-only, no device test).
 
 **Decisions** (Gabriel, 2026-12-19): trial approved; run CI on push to `main` if the cache helps; actions/cache v6;
@@ -48,8 +49,8 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Opus reviewer "Review CI cache fix" re-reviewing c505cfe1 (SendMessage sent). Fix in-scope findings.
-- CI run on c505cfe1 (push): should restore v4 and compile ~0 (no source change).
+- Opus reviewer "Review CI cache fix" re-reviewing 941a23e4 (SendMessage sent). Fix in-scope findings.
+- CI on 941a23e4 (push): should restore v4 and compile ~0 (no source change).
 
 ## Pour l'utilisateur, non lu
 
