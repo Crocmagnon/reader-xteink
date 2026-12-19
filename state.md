@@ -10,7 +10,11 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : tâche 2, re-relecture de la correction 1/5 (6d32d2f5) par un relecteur Opus ; puis tâches 3 et 4, relecture finale de la branche.
+**Next step** : relecture de la tâche 3 (mise en page de la note, commit 369a5f25) par un relecteur Opus ; puis tâche 4, relecture finale de la branche.
+
+Tâche 3 : implémentée le 2026-12-19 (369a5f25), 1480/1480 tests hôte ; vrai `extractNote` → `buildNotePages` testé. Réserves : stubs de test ajoutés (`Storage.noteTempPath`, `Epub::getCachePath`, `SETTINGS.imageRendering`), chemin images (Epub non nul) sans test hôte.
+
+Tâche 2 : correction 1/5 (6d32d2f5) re-relue par Opus le 2026-12-19 : les 4 constats ADDRESSED, aucun nouveau Critical/Important. Tâche 2 terminée.
 
 Tâche 2 : implémentée le 2026-12-19 (92cc31d9), 1471/1471 tests hôte, ASan/UBSan propres. Réserves : erreur de parse avant la cible → `Unreadable` (cas non prévu par le plan) ; cppcheck non installé. « Stack smashing » sous `mise run shell` signalé par l'implémenteur : non reproduit ; sous nix, `ChapterHtmlSlimParserTest` existant ne compile pas non plus (`expat.h` introuvable), donc problème préexistant de l'environnement nix, pas de la tâche 2 ; la CI compile sur l'hôte (`ci.yml:225`).
 
@@ -26,6 +30,11 @@ Mineurs reportés à la relecture finale (elle trie ceux à corriger avant merge
 - Tâche 2 : pas de sortie anticipée quand la cible est trouvée dans une capture déjà trop grosse.
 - Tâche 2 : tests manquants : note à cheval sur une frontière de 1 Ko (sortie exacte), cap exactement à `maxBytes`, note imbriquée ; `contains(out, "1")` trivial.
 - Tâche 2 : deux copies du switch d'échappement ; ajout octet par octet lent.
+- Tâche 2 : `reserve` de ~16,4 Ko d'un bloc sans test de mémoire préalable : un échec fait planter (pas d'exceptions) au lieu du message court du design ; à couvrir par la barrière mémoire de la tâche 4 ou un test du plus gros bloc libre avant `reserve`.
+- Tâche 2 : chemin d'erreur de lecture SD sans test (stub `HalFile` sans injection d'erreur).
+- Tâche 2 : sans DOCTYPE à sous-ensemble externe (`<!DOCTYPE html>` EPUB3), `&nbsp;` est une erreur de parse → `Unreadable` (« Note indisponible ») ; vérifier ce que fait le parseur de chapitre dans ce cas : si lui l'accepte, c'est à corriger avant merge.
+- Tâche 2 : une note imbriquée dans la note capturée garde son `epub:type`/`role` → masquée dans la fenêtre (« Plus tard »).
+- Tâche 2 : entité HTML inconnue dans une valeur d'attribut perdue (comme le parseur de chapitre).
 - Tâche 1 : drapeau `sup` idempotent, pas de champ de profondeur : accepté par le relecteur.
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
@@ -62,16 +71,16 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Re-relecteur Opus de la tâche 2, correction 1/5 (sous-agent lancé le 2026-12-19, description « Re-review Task 2 fix
-  round 1 »), sur 92cc31d9..6d32d2f5, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-92cc31d9..6d32d2f5.diff`.
-  Correction 6d32d2f5 : entités, erreur de lecture (sans test), `reserve` + `swap`, `epub:type`/`role` retirés ;
-  16/16 NoteExtractor, 1473/1473 hôte. À son retour : tout ADDRESSED sans nouveau Critical/Important → tâche 3
-  (`bash <skill>/scripts/task-brief <plan> 3`, skill subagent-driven-development de superpowers 7.0.2, gabarit
-  `implementer-prompt.md`, implémenteur Sonnet qui committe et pousse ; lui donner les rulings tâche 3 ci-dessus) ;
-  sinon correction 2/5 via `SendMessage` à l'implémenteur de la tâche 2 (« Implement Task 2: note extractor »), puis
-  `review-package <plan> 6d32d2f5 HEAD` et re-relecture. Constats hors périmètre → liste des mineurs. Ensuite tâche 4
-  et relecture finale (`references/final-review.md`, Opus, skill `relecture`, verdict avec SHA, liste des mineurs).
-  S'il a disparu sans rendre compte : relancer la re-relecture avec le même paquet.
+- Relecteur Opus de la tâche 3 (sous-agent lancé le 2026-12-19, description « Review Task 3 (spec + quality) »), sur
+  150e6632..369a5f25, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-150e6632..369a5f25.diff`. À son
+  retour : mineurs ajoutés à la liste ; Critical/Important → boucle `references/fix-loop.md` du skill
+  subagent-driven-development (superpowers 7.0.2) : implémenteur de la tâche 3 (« Implement Task 3: note layout »)
+  relancé via `SendMessage`, commits séparés, puis `review-package <plan> 369a5f25 HEAD` et `re-review-prompt.md`.
+  Ensuite tâche 4 (`bash <skill>/scripts/task-brief <plan> 4`, gabarit `implementer-prompt.md`, implémenteur Sonnet
+  qui committe et pousse ; lui signaler : barrière mémoire avant `extractNote` (le `reserve` de ~16 Ko), mineurs qui
+  le concernent), sa relecture, puis cppcheck/build firmware par moi et relecture finale (`references/final-review.md`,
+  Opus, skill `relecture`, verdict avec SHA, liste des mineurs). S'il a disparu sans rendre compte : relancer la
+  relecture avec le même paquet.
 
 ## Pour l'utilisateur, non lu
 
