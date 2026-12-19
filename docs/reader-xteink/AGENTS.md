@@ -31,7 +31,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
+  `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
   `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Do not touch `src/`, `lib/`, `freeink-sdk/`,
@@ -41,6 +41,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
+- Renovate (`renovate.json`) updates the actions of `ci.yml` and `reader-xteink-release.yml` monthly, and nothing else.
 
 ## Commands
 

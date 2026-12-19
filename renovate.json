@@ -1,0 +1,9 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "schedule:monthly"],
+  "enabledManagers": ["github-actions"],
+  "includePaths": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/reader-xteink-release.yml"
+  ]
+}
