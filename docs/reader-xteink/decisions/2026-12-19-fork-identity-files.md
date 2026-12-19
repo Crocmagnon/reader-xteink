@@ -52,5 +52,5 @@ Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS
   deletion. Upstream may also add a file at a deleted path with no conflict (it did for the issue templates and
   `FUNDING.yml`), so the merge procedure checks for them with `git ls-files`.
 - Each new upstream board conflicts on the build matrix: keep our `x4pro` entry. Other upstream changes to
-  `ci.yml`: take theirs.
+  `ci.yml`: take theirs, except the parts listed in `2026-12-19-ci-build-cache.md`.
 - Upstream's README changes, such as new reader features, are not reflected. Our README links to upstream instead.

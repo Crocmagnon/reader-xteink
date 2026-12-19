@@ -34,10 +34,15 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
-  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Also ours in `ci.yml`
+  (`docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`): the `push` trigger on `main`, the `Cache PlatformIO
+  build output` step, and the digest-pinned `uses:` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
-- CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and must be green. PR titles
+- CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and on push to `main`,
+  and must be green. The build job caches its compile output (`.pio/build` and the SCons signatures in
+  `.cache/.sconsign*.dblite`), so a warm build takes about a minute; a change to `platformio.ini` or an added or
+  removed source file rebuilds everything once. PR titles
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
@@ -490,8 +495,8 @@ Resolving conflicts, by file:
 - `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
   keep both sides (our `/dev/out/` line).
 - `.github/workflows/ci.yml`: in the build matrix keep our single `x4pro` entry (a new upstream board is a
-  conflict there); on `uses:` lines keep our digest-pinned version (Renovate keeps it current); take upstream's
-  version of every other hunk.
+  conflict there); keep `main` in the `push` trigger and our `Cache PlatformIO build output` step; on `uses:`
+  lines keep our digest-pinned version (Renovate keeps it current); take upstream's version of every other hunk.
 - Other `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
   normally do not conflict); `reader-xteink-release.yml` is ours.
 - `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
