@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Writes dev/sd/footnotes.epub: an EPUB 3 with every kind of note reference the footnote popup handles.
-
-Run from anywhere: python3 dev/make_footnotes_epub.py. Needs Pillow for the note image.
+"""Makes the SD seed of the footnotes scenario: a copy of dev/sd/ plus footnotes.epub, an EPUB 3 with every kind of
+note reference the footnote popup handles, in dev/out/seed-footnotes/. Not kept in dev/sd/, whose single book the
+other scenarios assume. Run by `mise run sim-footnotes`; needs Pillow for the note image.
 """
+import shutil
 import io
 import zipfile
 from pathlib import Path
 
 from PIL import Image
 
-OUT = Path(__file__).resolve().parent / "sd" / "footnotes.epub"
+ROOT = Path(__file__).resolve().parent.parent
+SEED = ROOT / "dev/out/seed-footnotes"
+OUT = SEED / "footnotes.epub"
 
 HEAD = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n'
         '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">'
@@ -97,7 +100,8 @@ def jpeg() -> bytes:
 
 
 def main() -> None:
-    OUT.parent.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(SEED, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/sd", SEED)
     with zipfile.ZipFile(OUT, "w") as z:
         z.writestr(zipfile.ZipInfo("mimetype", (2026, 12, 19, 0, 0, 0)), "application/epub+zip")
         for name, data in [

@@ -1,5 +1,5 @@
 # Footnote popup: tap each kind of note reference and check the popup, then close it.
-# dev/sd/footnotes.epub comes from dev/make_footnotes_epub.py. Times are ms since the last matched WAIT.
+# Run with `mise run sim-footnotes`: its SD holds footnotes.epub (dev/make_footnotes_epub.py) next to the test book. Times are ms since the last matched WAIT.
 # The popup shows the reader page (its text is in the screen text) with the note over it; the page is still the
 # reader's afterwards, checked by its status bar "1/1" on return.
 0:WAIT:Entering activity: Home

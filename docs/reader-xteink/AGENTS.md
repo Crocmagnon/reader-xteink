@@ -110,8 +110,9 @@ Scenarios (`dev/scenarios/`):
 
 - `boot.txt`: reach Home, then the Library, Settings and its System page, a screenshot of each (their headers).
 - `fail.txt`: waits for a line that never comes, to see the failure report.
-- `smoke.txt`: open the test EPUB from `dev/sd/` (the second entry, after `footnotes.epub`), turn a page, two screenshots.
-- `footnotes.txt`: the footnote popup on `dev/sd/footnotes.epub` (made by `dev/make_footnotes_epub.py`, needs Pillow): a note in
+- `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
+- `footnotes.txt`: the footnote popup; run it with `mise run sim-footnotes` (a seed SD of `dev/sd/` plus `footnotes.epub`
+  made by `dev/make_footnotes_epub.py`, needs Pillow; the book is not kept in `dev/sd/`): a note in
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
   that still jumps, and the hidden notes page.
 - `opds.txt`: OPDS browser on the local catalogue.
@@ -300,7 +301,7 @@ to use another clone or worktree):
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
-  is not kept in `dev/sd/`, whose entries `smoke` counts), and runs two scenarios. `readerhub-link-landscape`, on a
+  is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a
   copy of that card set to landscape (`orientation` 1): a tap on a web link shows the QR code, the URL and the button
   on the 800x480 screen, Back closes it. `readerhub-link-save`: a tap on a web link opens the link screen at once (QR
   code, the URL under it and an "Add to Readeck" button; Back, the header arrow or a tap elsewhere return to the page),
