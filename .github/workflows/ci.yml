@@ -133,10 +133,11 @@ jobs:
       - name: Cache PlatformIO build output
         uses: actions/cache@v6
         with:
-          path: .pio/build/${{ matrix.env }}
+          path: .pio/build
+          # All of .pio/build: without project.checksum there, PlatformIO wipes the build dir.
           # The sha makes every run save its own output; the next run restores the latest one.
-          key: pio-build-v1-${{ runner.os }}-${{ matrix.env }}-${{ github.sha }}
-          restore-keys: pio-build-v1-${{ runner.os }}-${{ matrix.env }}-
+          key: pio-build-v2-${{ runner.os }}-${{ matrix.env }}-${{ github.sha }}
+          restore-keys: pio-build-v2-${{ runner.os }}-${{ matrix.env }}-
 
       - name: Pin pioarduino core inside the platform penv
         run: |
