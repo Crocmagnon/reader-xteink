@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 
 #include "Persistence.h"
 #include "Storage.h"
@@ -34,6 +36,7 @@ class HubSession {
   LoadResult loaded = LoadResult::Missing;
   bool stateLoaded = false;
   uint32_t generation = 0;
+  std::string saveRefusal;  // not persisted: shown once by the reader-hub screen
 };
 
 HubSession& hub();
@@ -58,6 +61,9 @@ class HubLock {
   // Changes each time a sync replaces the manifest: indexes into manifest.documents taken before are stale.
   uint32_t generation() const { return s.generation; }
   void noteAdoption() { s.generation++; }
+  // The text of the first save the server refused in the last sync, once; empty when there is none.
+  void setSaveRefusal(std::string text) { s.saveRefusal = std::move(text); }
+  std::string takeSaveRefusal() { return std::exchange(s.saveRefusal, std::string()); }
 
  private:
   HubSession& s;

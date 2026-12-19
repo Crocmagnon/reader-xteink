@@ -2,6 +2,7 @@
 
 #include <HalMemory.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <SecureHttpClient.h>
@@ -148,10 +149,12 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
   // Marks the queue sent: from here a failure leaves the updates queued, resent next time.
   std::vector<std::string> sentIds;
   std::string body;
+  size_t savesSent = 0;
   {
     HubLock lock(session);
     [[maybe_unused]] PsramFirst psram;
     body = lock.client().buildRequest(sentIds);
+    savesSent = lock.client().saves.size();
   }
   beginRequest(*http, config, "/api/v1/sync", capped(HTTP_TIMEOUT_MS, deadline));
   http->addHeader("Content-Type", "application/json");
@@ -165,7 +168,8 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
         return true;
       },
       stop);
-  LOG_INF(TAG, "sync request: HTTP %d, %u updates sent", code, unsigned(sentIds.size()));
+  LOG_INF(TAG, "sync request: HTTP %d, %u updates sent, %u links to save", code, unsigned(sentIds.size()),
+          unsigned(savesSent));
   if (code == 401 || code == 403) return SyncOutcome::TokenRefused;
   if (code != 200 || !http->responseComplete()) return stop() ? SyncOutcome::Stopped : SyncOutcome::Unreachable;
   if (!reader->accepted()) {
@@ -187,6 +191,12 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
       reader.reset();
     }
     lock.noteAdoption();
+    for (const SaveResult& refusal : result.refused)
+      LOG_ERR(TAG, "save refused %s: %s", refusal.id.c_str(), refusal.error.c_str());
+    if (!result.refused.empty()) {
+      const std::string& error = result.refused.front().error;
+      lock.setSaveRefusal(error.empty() ? tr(STR_RH_UNKNOWN_ERROR) : error);
+    }
     LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
             unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
     SyncStatus& status = lock.status();

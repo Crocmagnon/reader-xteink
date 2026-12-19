@@ -399,7 +399,11 @@ void ReaderHubActivity::updateStatusLine() {
     }
     return nullptr;
   }();
-  if (failure) {
+  const std::string refusal = lock.takeSaveRefusal();
+  if (!refusal.empty()) {
+    snprintf(line, sizeof(line), tr(STR_RH_SAVE_REFUSED), refusal.c_str());
+    statusLine = line;
+  } else if (failure) {
     statusLine = failure;
   } else if (status.lastSyncTime > 0 && status.lastSyncTime < MIN_PLAUSIBLE_EPOCH) {
     statusLine = tr(STR_RH_SYNCED);

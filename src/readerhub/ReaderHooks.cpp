@@ -119,6 +119,21 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
           saved ? "saved" : "NOT saved", countedAt - start, millis() - start);
 }
 
+bool hubConfigured() {
+  hub().reload();
+  HubLock lock;
+  return lock.config().has_value();
+}
+
+bool saveLink(const std::string& url) {
+  HubLock lock;
+  if (!lock.config() || !lock.usable()) return false;
+  if (!lock.client().queueSave(url)) return true;  // already queued
+  const bool saved = lock.save();
+  LOG_INF(TAG, "link queued to save, state %s", saved ? "saved" : "NOT saved");
+  return saved;
+}
+
 bool syncOnSleep(const std::string& sleepBook) {
   std::string open, version;
   std::set<std::string> protectedDocs;
