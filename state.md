@@ -8,7 +8,7 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: wait for the final-review fixes (Sonnet implementer, background), then a re-review covering them, CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
+**Next step**: wait for the Opus re-review of the final-review fixes (background), CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
 merge after his device test.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
@@ -34,15 +34,13 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 - Task 3 complete (c6ec474e..270391c6; re-review of fix round 1 clean on 270391c6).
 - Task 4 complete (30bbe61b..b2f586ab; re-review of fix round 1 clean on b2f586ab, one minor left: failed-save
   LOG_ERR claims « not configured or state unusable » even when only the state write failed).
-- Final whole-branch review on b2f586ab: « fusionnable après retouches ». **Fix implementer running** (Sonnet,
-  background, report `final-fix-report.md`): (1, Important) save refusals not written to sync.log (SyncRunner.cpp
-  193-195, LOG_ERR only; lost at deep sleep after a sleep sync); (2) web link >= 256 B underlined but not tappable
-  (ChapterHtmlSlimParser.cpp 2244-2274), reproducer first; (3) failed-save logs tell the cases apart; (4)
-  `hubConfigured()` loads the whole state via reload(): read only config.json if an existing helper allows; (5) spec
-  « Later »: sleep-sync refusal not shown after wake; server without saver → queue resent and grows. Other deferred
-  minors judged non-blocking. On its report: review package 2113996e..HEAD, Opus re-review (relecture skill, verdict
-  with SHA) of those 5 findings on the new head; then CI, `gh pr ready`, label `à tester`. If lost: `ListAgents`; if
-  not listed and no new commit, relaunch a fresh Sonnet with these 5 findings.
+- Final whole-branch review on b2f586ab: « fusionnable après retouches ». Fixes done (pushed): 239369e3 (long web link plain text,
+  reproducer), bb839de8 (refusals in sync.log), 6c558e89 (save logs per case; `hubConfigured()` reads only
+  config.json, `saveLink` reloads first), fc1ef66e (spec Later + rollback decision); ctest 1445/1445, build OK,
+  e2e-linkmenu PASS. **Opus re-review running** (background) on 2113996e..fc1ef66e (package
+  `review-2113996e..fc1ef66e.diff`). If clean: CI green on the PR head, `gh pr ready 63`, label `à tester` with the
+  spec's device check + « sync before flashing an older firmware », then ask Gabriel to agree to flash. If findings:
+  fix round by Sonnet, re-review. If lost: relaunch it (relecture skill, 5 findings, package).
 - Deferred minors for the final review: Task 1, a grid table holding a web link now falls back to stacked layout
   (as with internal links; link ids are block-relative); Task 1, code written before tests (RED shown by revert);
   Task 2, `writeState` comment (Persistence.h ~250) omits saves; truncation test has no saves; no in-memory cap on
@@ -57,6 +55,5 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 ## Pour l'utilisateur, non lu
 
 - Implementation done on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63, all four tasks reviewed; the
-  final review asked for fixes (main one: a link refused by Readeck must be written in `sync.log`, otherwise a refusal
-  during the sleep sync leaves no trace); being fixed.
+  final review's fixes done (refusals now in `sync.log`), in re-review.
 - Later, he will be asked to agree to a flash of the X4 Pro and to test (spec "Verification on the X4 Pro").
