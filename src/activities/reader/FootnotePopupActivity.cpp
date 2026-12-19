@@ -93,6 +93,10 @@ void FootnotePopupActivity::boxRect(int& x, int& y, int& width, int& height) con
 
 void FootnotePopupActivity::render(RenderLock&&) {
   renderer.clearScreen();
+  ImageBlock::clearRenderFailures();
+  struct PxcSlotGuard {
+    ~PxcSlotGuard() { ImageBlock::releaseRenderCache(); }
+  } pxcSlotGuard;
   // The reader's own render of the page cannot be relied on to be in the framebuffer: laying out the note may have
   // borrowed it.
   if (readerPage) readerPage->render(renderer, SETTINGS.getReaderFontId(), readerMarginLeft, readerMarginTop);
