@@ -14,8 +14,9 @@ wraps up to 3 lines: all popups), feb78f4e (URL up to 3 lines in the menu band u
 screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). Opus review on feb78f4e: « fusionnable », minors only
 (URL band 5 px under the header line; empty title; drawPopup wrap is an upstream diff, generic, accepted). CI: runs
 were all queued behind obsolete runs (each push starts 13 jobs); cancelled the obsolete ones, the head run
-50471245502 (5ed18585) runs, watched in background (`gh run watch`). Waiting for Gabriel: agreement to reflash (code
-feb78f4e) and his choices: 3 URL lines vs 2; empty menu title vs « Lien ». After his retest: `gh pr ready 63`, merge
+50471245502 (5ed18585) runs, watched in background (`gh run watch`). Gabriel: 3 URL lines OK (2026-12-19). He asked for a side-by-side image of the menu, empty title vs « Lien »:
+Sonnet subagent renders it (background, temporary uncommitted code change, reverted after) into
+`dev/out/sim/compare-menu-title/compare.png`; show it to him, apply his choice, then ask to reflash. After his retest: `gh pr ready 63`, merge
 per docs/reader-xteink/AGENTS.md.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
