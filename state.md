@@ -8,20 +8,12 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: device test 1 (2026-12-19, Gabriel): QR and save work; to fix: URL too truncated (show at least two
-lines, in the menu and under the QR), « Lien gardé » notice overflows the screen left and right. Fixed (pushed): faa0a12f (`BaseTheme::drawPopup`
-wraps up to 3 lines: all popups), feb78f4e (URL up to 3 lines in the menu band under an empty header and under the QR);
-screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). Opus review on feb78f4e: « fusionnable », minors only
-(URL band 5 px under the header line; empty title; drawPopup wrap is an upstream diff, generic, accepted). CI: runs
-were all queued behind obsolete runs (each push starts 13 jobs); cancelled the obsolete ones, the head run
-50471245502 (5ed18585) runs, watched in background (`gh run watch`). Gabriel: 3 URL lines OK (2026-12-19). He asked for a side-by-side image of the menu, empty title vs « Lien »:
-image ready (`dev/out/sim/compare-menu-title/compare.png`), shown; he chose « Lien » (2026-12-19). **Sonnet implementer running** (background): new string
-(FR « Lien » / EN « Link ») as menu title, small gap above the URL band, cppcheck fix `BaseTheme.cpp:833`
-useStlAlgorithm; screenshots `dev/out/sim/readerhub-link-save/shot-2.png`, `dev/out/sim/menu-title-final/menu-fr.png`.
-Done: 6c52d0c0 (cppcheck), 7cf44120 (STR_LINK_MENU_TITLE), 79ee0893 (title + gap); FR screenshot checked. Opus review
-of feb78f4e..79ee0893: « fusionnable », no finding. Flashed 2026-12-19 (code 79ee0893) for retest 2; pushed; CI run 50474616857 on 52232fd7, then flash (Gabriel agreed
-2026-12-19, device plugged in: « ok pour flash après choix »; does not carry over a /clear, ask again then). After his retest: `gh pr ready 63`, merge
-per docs/reader-xteink/AGENTS.md.
+**Next step**: retest 2 (2026-12-19, code 79ee0893, CI green on 52232fd7): all OK (title « Lien », URL 3 lines,
+notice fits) except one change: on the QR screen, the header back arrow (and Back) must return to the link menu, a
+tap on the QR closes everything (back to the page); the reader's « Show page as QR » unchanged. **Sonnet implementer
+running** (background, report appended to `device-fix-report.md`, scenario extended). On its report: Opus review of
+the new commit, ask Gabriel to agree to flash (approval per flash), retest 3, push, CI, `gh pr ready 63`, merge per
+docs/reader-xteink/AGENTS.md. If lost: `ListAgents`; else relaunch with this change.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
 existing link mechanism; save queue in the reader-hub client state; no sync started from the reader (memory rule
