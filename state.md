@@ -10,7 +10,9 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : tâche 1 (balisage des notes, notes masquées, appels en exposant) : implémenteur Sonnet lancé ; puis relecture de tâche, tâches 2 à 4, relecture finale de la branche.
+**Next step** : relecture de la tâche 1 (balisage des notes, notes masquées, appels en exposant), commit f001e9bc, relecteur Opus lancé ; puis boucle de correction si besoin, tâches 2 à 4, relecture finale de la branche.
+
+Tâche 1 : implémentée le 2026-12-19 (f001e9bc), PR brouillon https://github.com/Crocmagnon/reader-xteink/pull/77. Réserves de l'implémenteur : drapeau `sup` idempotent, donc les deux tests « NotRaisedTwice » passent trivialement ; cppcheck et build firmware non lancés (à faire avant la relecture finale).
 
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
@@ -46,16 +48,15 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Implémenteur Sonnet de la tâche 1 (sous-agent lancé le 2026-12-19, description « Implement Task 1: note markup »),
-  BASE 46484242. Brief `.superpowers/sdd/2026-12-19-footnote-popup-plan/task-1-brief.md`, rapport attendu dans
-  `task-1-report.md` du même dossier. À son retour : `bash <skill>/scripts/review-package <plan> 46484242 HEAD`, puis
-  relecteur de tâche (`task-reviewer-prompt.md` du skill subagent-driven-development, modèle Opus ou Sonnet selon le
-  diff) avec brief, rapport, package et les Global Constraints du plan ; boucle de correction selon
-  `references/fix-loop.md` (corrections en commits séparés, par le même implémenteur via `SendMessage`). Puis tâches 2
-  à 4 (`scripts/task-brief <plan> N`), un implémenteur à la fois, et la relecture finale de toute la branche
-  (`references/final-review.md`, Opus, skill `relecture`, verdict avec SHA). Il ne modifie pas `state.md`.
-  S'il a disparu : `ListAgents` ; s'il n'y est plus et n'a jamais rendu compte, lire `task-1-report.md` et `git log`,
-  puis relancer la tâche 1 avec le même brief.
+- Relecteur Opus de la tâche 1 (sous-agent lancé le 2026-12-19, description « Review Task 1 (spec + quality) »), sur
+  46484242..f001e9bc, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-46484242..f001e9bc.diff`. À son
+  retour : mineurs notés ici pour la relecture finale ; Critical/Important → boucle de `references/fix-loop.md` du
+  skill subagent-driven-development (corrections en commits séparés par l'implémenteur de la tâche 1, `SendMessage`
+  à son id s'il est listé, sinon nouvel implémenteur avec brief + `task-1-report.md` + constats ; puis re-relecture
+  `re-review-prompt.md` sur `review-package <plan> f001e9bc HEAD`). Puis tâches 2 à 4 (`scripts/task-brief <plan> N`),
+  un implémenteur Sonnet à la fois, relecture de chaque tâche, et la relecture finale de toute la branche
+  (`references/final-review.md`, Opus, skill `relecture`, verdict avec SHA). S'il a disparu sans rendre compte
+  (`ListAgents`) : relancer la relecture avec le même paquet.
 
 ## Pour l'utilisateur, non lu
 
