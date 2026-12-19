@@ -1,0 +1,46 @@
+# Link menu: SIM_SD_SEED = a copy of dev/sd/ with links-test.epub (dev/e2e_linkmenu.py makes it for the stack's articles
+# URL and checks the bookmark in Readeck); READER_HUB_URL and READER_HUB_TOKEN from the stack's run/env.
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*SD card \| links-test
+500:ENTER
+0:WAIT:SCREEN: Links \| Read \| the \| orchard
+# A web link opens the menu, not a jump; the QR code, then back to the page.
+500:TAP:250,98
+0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
+500:SHOT
+800:ENTER
+0:WAIT:Entering activity: QrDisplay
+500:SHOT
+800:BACK
+0:WAIT:SCREEN: Links \| Read \| the \| orchard
+# Add to Readeck: the notice shows, the page stays.
+500:TAP:250,98
+0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
+500:DOWN
+800:ENTER
+0:WAIT:link queued to save, state saved
+0:WAIT:SCREEN: .*Link kept
+500:SHOT
+# A second link, to a page that does not exist (Readeck still accepts it).
+2800:TAP:80,272
+0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
+500:DOWN
+800:ENTER
+0:WAIT:link queued to save, state saved
+# An internal link still jumps.
+3000:TAP:360,150
+0:WAIT:SCREEN: .*Second \| chapter
+500:SHOT
+# Home, then the reader-hub screen: entering it syncs and sends the queued links.
+800:HOME
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:sync request: HTTP 200, 0 updates sent, 2 links to save
+0:WAIT:sync outcome: ok
+500:SHOT
+800:QUIT

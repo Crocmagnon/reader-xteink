@@ -2,13 +2,16 @@
 #include <I18n.h>
 
 #include <string>
+#include <utility>
 
 #include "activities/Activity.h"
 
 class QrDisplayActivity final : public Activity {
  public:
-  explicit QrDisplayActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& textPayload)
-      : Activity("QrDisplay", renderer, mappedInput), textPayload(textPayload) {}
+  // caption: drawn under the code, truncated to the screen width; nothing when empty.
+  explicit QrDisplayActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& textPayload,
+                             std::string caption = "")
+      : Activity("QrDisplay", renderer, mappedInput), textPayload(textPayload), caption(std::move(caption)) {}
 
   void onEnter() override;
   void onExit() override;
@@ -17,4 +20,5 @@ class QrDisplayActivity final : public Activity {
 
  private:
   std::string textPayload;
+  std::string caption;
 };

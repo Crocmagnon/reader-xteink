@@ -287,6 +287,12 @@ to use another clone or worktree):
   `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`, `-wifi-off`, `-wifi-popup`,
   `-always-off`, `-idle-off`, their `sync.log` checked). It puts
   the server back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
+- `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
+  `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
+  is not kept in `dev/sd/`, where `smoke` wants a single book), and runs `readerhub-link-save`: a tap on a web link opens
+  the link menu (QR code with the URL under it, back to the page), "Add to Readeck" shows the notice, a second link is
+  queued, a tap on an internal link still jumps; the reader-hub screen's sync sends both and the script checks both
+  bookmarks in Readeck. The "save refused" status line is not covered: the stack's Readeck accepts any URL.
 - `mise run emu-readerhub`: the same journey on the real binary in eink-qemu, from the card `readerhub-e2e` made
   (`dev/emu-steps/readerhub.txt`: open, read, close, resume, the same EPUB outside reader-hub for comparison, mark
   read, sync with heap readings), then `readerhub-sleep.txt` (that card with its last sync aged two hours: Power,
