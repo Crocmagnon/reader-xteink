@@ -3529,6 +3529,14 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     return false;
   }
 
+  // Inflate, extraction and layout use the shared font cache and may borrow the framebuffer, as in the chapter build.
+  // The lock is released before the popup is pushed.
+  RenderLock lock;
+  const auto showPopup = [this, &lock](std::vector<std::unique_ptr<Page>> notePages) {
+    lock.unlock();
+    showNotePopup(std::move(notePages));
+  };
+
   // extractNote reserves one block of MAX_NOTE_BYTES up front; the margin covers the XML parser's own buffers, taken
   // while that block is held. Without that room it only classifies the target (maxBytes 0 reserves nothing), so an
   // ordinary link still jumps.
@@ -3555,7 +3563,7 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     if (!streamed) {
       Storage.remove(tmpPath.c_str());
       LOG_ERR("NOTE", "%s: cannot inflate %s", href.c_str(), spineHref.c_str());
-      showNotePopup({});
+      showPopup({});
       return true;
     }
     if (Storage.rename(tmpPath.c_str(), htmlPath.c_str())) {
@@ -3576,12 +3584,12 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
   if (lowHeap) {
     LOG_ERR("NOTE", "%s: low heap for note extraction (largest block %u)", href.c_str(),
             static_cast<unsigned>(ESP.getMaxAllocHeap()));
-    showNotePopup({});
+    showPopup({});
     return true;
   }
   if (extracted != NoteExtractStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), noteExtractStatusName(extracted));
-    showNotePopup({});
+    showPopup({});
     return true;
   }
 
@@ -3597,12 +3605,12 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
       buildNotePages(renderer, epub, std::move(xhtml), spineHref, imageKey, viewportWidth, viewportHeight, notePages);
   if (built != NotePagesStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), notePagesStatusName(built));
-    showNotePopup({});
+    showPopup({});
     return true;
   }
   LOG_INF("NOTE", "%s: opening note popup (%u bytes, %u pages)", href.c_str(), static_cast<unsigned>(xhtmlBytes),
           static_cast<unsigned>(notePages.size()));
-  showNotePopup(std::move(notePages));
+  showPopup(std::move(notePages));
   return true;
 }
 
