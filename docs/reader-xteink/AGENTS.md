@@ -33,9 +33,8 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
   `docs/superpowers/`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
-  (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` and
-  `.github/PULL_REQUEST_TEMPLATE.md` (rewritten), `.github/FUNDING.yml` and `.github/ISSUE_TEMPLATE/` (deleted),
-  and our own workflow `.github/workflows/reader-xteink-release.yml`. Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
+  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and our own workflow `.github/workflows/reader-xteink-release.yml`. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, 10 builds, unit tests) runs on every PR and must be green. PR titles
@@ -478,8 +477,8 @@ Resolving conflicts, by file:
 
 - `README.md`: keep ours (`git checkout --ours README.md && git add README.md`). Then look at upstream's change
   (`git diff <merge-base> upstream/develop -- README.md`) only to see whether it makes a claim of our README wrong.
-- `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*` (modify/delete): keep the deletion (`git rm <path>`).
-- `.github/PULL_REQUEST_TEMPLATE.md`: keep ours.
+- `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md` (modify/delete): keep the
+  deletion (`git rm <path>`).
 - `AGENTS.md` (`CLAUDE.md` is a symlink to it): keep our top block (the quoted lines before `# CrossPoint Reader
   agent guide`) and take upstream's changes below it.
 - `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:

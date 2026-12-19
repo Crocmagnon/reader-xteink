@@ -12,7 +12,7 @@ measured on `upstream/develop` (commits in the last 6 months, in the last 3 in p
 - `README.md`: 22 (11)
 - `.github/FUNDING.yml`: 0 (last change May 2026)
 - `.github/ISSUE_TEMPLATE/`: 4 (0)
-- `.github/PULL_REQUEST_TEMPLATE.md`: 1
+- `.github/PULL_REQUEST_TEMPLATE.md`: 1 (6 months)
 - `.github/workflows/release.yml` and `release_candidate.yml`: about 14 each
 - `USER_GUIDE.md`: 60
 
@@ -22,9 +22,8 @@ Relax the rule for these files:
 
 - `README.md` is ours, rewritten: what the fork is and adds, the target device, a quick start, links to upstream
   for reader features.
-- `.github/FUNDING.yml` and `.github/ISSUE_TEMPLATE/` are deleted. Blank issues then work by default; issues here
-  are written by Gabriel or agents.
-- `.github/PULL_REQUEST_TEMPLATE.md` is ours: summary, verification, device test.
+- `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` are deleted. Blank
+  issues then work by default; issues and PR descriptions here are written by Gabriel or agents.
 - The GitHub repository description and homepage are the fork's.
 
 Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS.md`, "Merging upstream".
@@ -44,6 +43,6 @@ Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS
 ## Consequences
 
 - `README.md` conflicts on most upstream merges; we keep ours.
-- The deleted files give modify/delete conflicts when upstream changes them (rare: 0 to 4 commits in 6 months);
+- The deleted files (the PR template changes about once in 6 months) give modify/delete conflicts when upstream changes them (rare: 0 to 4 commits in 6 months);
   we keep the deletion.
 - Upstream's README changes, such as new reader features, are not reflected. Our README links to upstream instead.
