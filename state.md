@@ -8,10 +8,12 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: Gabriel tests on the X4 Pro (flashed 2026-12-19 from c6a72d8e, at his request; label `à tester` +
-test steps comment on PR #63); meanwhile CI (background `gh pr checks 63 --watch`): when green, `gh pr ready 63`;
-after his test passes, merge per docs/reader-xteink/AGENTS.md (squash, --match-head-commit), then CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
-merge after his device test.
+**Next step**: device test 1 (2026-12-19, Gabriel): QR and save work; to fix: URL too truncated (show at least two
+lines, in the menu and under the QR), « Lien gardé » notice overflows the screen left and right. **Sonnet fix
+implementer running** (background, report `device-fix-report.md`, simulator screenshots). On its report: Opus review
+of d5b1c57c..HEAD (relecture skill, verdict with SHA), then CI, ask Gabriel to agree to a new flash, his retest, then
+`gh pr ready 63` and merge per docs/reader-xteink/AGENTS.md. If lost: `ListAgents`; else relaunch with this feedback.
+CI on c6a72d8e also watched in background (`gh pr checks 63 --watch`).
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
 existing link mechanism; save queue in the reader-hub client state; no sync started from the reader (memory rule
