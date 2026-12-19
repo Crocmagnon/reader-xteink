@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Link menu end to end on the simulator against reader-hub's local stack (READER_HUB_REPO, default
-~/Projects/github.com/Crocmagnon/reader-hub): tap a web link in a book, the menu offers the QR code and
+"""Link screen end to end on the simulator against reader-hub's local stack (READER_HUB_REPO, default
+~/Projects/github.com/Crocmagnon/reader-hub): tap a web link in a book, the screen shows the QR code and
 "Add to Readeck", the link is queued, the next sync saves it, the bookmark exists in the stack's Readeck.
   mise run e2e-linkmenu
 Starts the stack if it is not running and stops it at the end only then.

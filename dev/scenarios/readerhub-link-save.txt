@@ -1,45 +1,39 @@
-# Link menu: SIM_SD_SEED = a copy of dev/sd/ with links-test.epub (dev/e2e_linkmenu.py makes it for the stack's articles
+# Link screen: SIM_SD_SEED = a copy of dev/sd/ with links-test.epub (dev/e2e_linkmenu.py makes it for the stack's articles
 # URL and checks the bookmark in Readeck); READER_HUB_URL and READER_HUB_TOKEN from the stack's run/env.
 0:WAIT:Entering activity: Home
 500:ENTER
 0:WAIT:SCREEN: .*SD card \| links-test
 500:ENTER
 0:WAIT:SCREEN: Links \| Read \| the \| orchard
-# Back from the menu closes it with nothing saved and no notice (the driver checks the log).
+# A web link opens the QR code and the button at once, not a jump. Back closes it with nothing saved and no notice (the
+# driver checks the log).
 500:TAP:250,98
-0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
-500:BACK
+0:WAIT:SCREEN: .*Add to Readeck
+500:SHOT
+800:BACK
 0:WAIT:SCREEN: Links \| Read \| the \| orchard
 2000:SHOT
-# A web link opens the menu, not a jump; the QR code, then back to the page.
+# The header arrow closes it too, and so does a tap on the code.
 2500:TAP:250,98
-0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
-500:SHOT
-800:ENTER
-0:WAIT:Entering activity: QrDisplay
-500:SHOT
-# Back (the header arrow here) returns to the menu; a tap on the code closes both.
+0:WAIT:SCREEN: .*Add to Readeck
 800:TAP:30,30
-0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
-500:SHOT
-800:ENTER
-0:WAIT:Entering activity: QrDisplay
-800:TAP:240,400
+0:WAIT:SCREEN: Links \| Read \| the \| orchard
+500:TAP:250,98
+0:WAIT:SCREEN: .*Add to Readeck
+800:TAP:240,300
 0:WAIT:SCREEN: Links \| Read \| the \| orchard
 500:SHOT
 # Add to Readeck: the notice shows, the page stays.
 500:TAP:250,98
-0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
-500:DOWN
-800:ENTER
+0:WAIT:SCREEN: .*Add to Readeck
+500:TAP:240,665
 0:WAIT:link queued to save, state saved
 0:WAIT:SCREEN: .*Link kept
 500:SHOT
 # A second link, to a page that does not exist (Readeck still accepts it).
 2800:TAP:80,272
-0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
-500:DOWN
-800:ENTER
+0:WAIT:SCREEN: .*Add to Readeck
+500:TAP:240,665
 0:WAIT:link queued to save, state saved
 # An internal link still jumps.
 3000:TAP:360,150

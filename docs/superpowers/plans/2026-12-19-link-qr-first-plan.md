@@ -12,15 +12,15 @@
 
 ## Task 1: the QR-first link screen
 
-- [ ] Replace the menu with a screen: header « Lien », QR (full width as in `QrDisplayActivity`, placed right under
+- [x] Replace the menu with a screen: header « Lien », QR (full width as in `QrDisplayActivity`, placed right under
   the header), URL up to 3 lines under it, « Ajouter à Readeck » button under the URL when `hubConfigured()`.
-- [ ] Button tap → `saveLink`, `LinkSavedResult` on success, finish; tap elsewhere, Confirm or Back → finish with no
+- [x] Button tap → `saveLink`, `LinkSavedResult` on success, finish; tap elsewhere, Confirm or Back → finish with no
   result.
-- [ ] Revert `QrDisplayActivity.{h,cpp}` to their state before PR #63 (`git show 369d112d:<path>`); drop
+- [x] Revert `QrDisplayActivity.{h,cpp}` to their state before PR #63 (`git show 369d112d:<path>`); drop
   `STR_LINK_SHOW_QR` if unused, regenerate i18n.
-- [ ] Update `dev/scenarios/readerhub-link-save.txt` and `dev/e2e_linkmenu.py` (QR shows at once; tap on QR and
+- [x] Update `dev/scenarios/readerhub-link-save.txt` and `dev/e2e_linkmenu.py` (QR shows at once; tap on QR and
   Back return to the page with no notice; button saves), `mise run e2e-linkmenu` PASS, screenshots checked.
-- [ ] x4pro build, `ctest`, clang-format, cppcheck.
+- [x] x4pro build, `ctest`, clang-format, cppcheck.
 
 ## Later
 

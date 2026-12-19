@@ -62,7 +62,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
-#include "readerhub/LinkMenuActivity.h"
+#include "readerhub/LinkQrActivity.h"
 #include "readerhub/ReaderHooks.h"  // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
@@ -773,9 +773,9 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
 }
 
 void EpubReaderActivity::openLinkMenu(const std::string& url) {
-  auto menu = makeUniqueNoThrow<LinkMenuActivity>(renderer, mappedInput, url);
+  auto menu = makeUniqueNoThrow<LinkQrActivity>(renderer, mappedInput, url);
   if (!menu) {
-    LOG_ERR("ERA", "OOM: LinkMenuActivity");
+    LOG_ERR("ERA", "OOM: LinkQrActivity");
     return;
   }
   startActivityForResult(std::move(menu), [this](const ActivityResult& result) {
