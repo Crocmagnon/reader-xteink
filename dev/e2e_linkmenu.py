@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Link menu end to end on the simulator against reader-hub's local stack (READER_HUB_REPO, default
-~/Projects/github.com/Crocmagnon/reader-hub): tap a web link in a book, the menu offers the QR code and
+"""Link screen end to end on the simulator against reader-hub's local stack (READER_HUB_REPO, default
+~/Projects/github.com/Crocmagnon/reader-hub): tap a web link in a book, the screen shows the QR code and
 "Add to Readeck", the link is queued, the next sync saves it, the bookmark exists in the stack's Readeck.
   mise run e2e-linkmenu
 Starts the stack if it is not running and stops it at the end only then.
@@ -70,6 +70,12 @@ def run(env):
     shutil.rmtree(seed, ignore_errors=True)
     shutil.copytree(ROOT / "dev/sd", seed)
     make_epub(seed / "links-test.epub", web, dead)
+    landscape = ROOT / "dev/out/seed-linkmenu-landscape"
+    shutil.rmtree(landscape, ignore_errors=True)
+    shutil.copytree(seed, landscape)
+    (landscape / ".crosspoint").mkdir(exist_ok=True)
+    (landscape / ".crosspoint/settings.json").write_text(json.dumps({"orientation": 1}))
+    hub.sim("dev/scenarios/readerhub-link-landscape.txt", env, SIM_SD_SEED=str(landscape))
     readeck = stack.readeck_from_env(env)
     hub.sim("dev/scenarios/readerhub-link-save.txt", env, SIM_SD_SEED=str(seed))
     log = (seed.parent / "sim/readerhub-link-save/log.txt").read_text()

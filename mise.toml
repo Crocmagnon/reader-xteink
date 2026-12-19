@@ -86,7 +86,7 @@ depends = ["sim-build"]
 run = "python3 dev/e2e_readerhub.py sim"
 
 [tasks.e2e-linkmenu]
-description = "Link menu on the simulator against reader-hub's local stack (started if needed): QR code, Add to Readeck, bookmark checked"
+description = "Link screen on the simulator (portrait and landscape) against reader-hub's local stack (started if needed): QR code, Add to Readeck, bookmark checked"
 depends = ["sim-build"]
 run = "python3 dev/e2e_linkmenu.py"
 
