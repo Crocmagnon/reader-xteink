@@ -9,11 +9,11 @@ Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus re
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
 **Next step**: device test 1 (2026-12-19, Gabriel): QR and save work; to fix: URL too truncated (show at least two
-lines, in the menu and under the QR), « Lien gardé » notice overflows the screen left and right. **Sonnet fix
-implementer running** (background, report `device-fix-report.md`, simulator screenshots). On its report: Opus review
-of d5b1c57c..HEAD (relecture skill, verdict with SHA), then CI, ask Gabriel to agree to a new flash, his retest, then
-`gh pr ready 63` and merge per docs/reader-xteink/AGENTS.md. If lost: `ListAgents`; else relaunch with this feedback.
-CI on c6a72d8e also watched in background (`gh pr checks 63 --watch`).
+lines, in the menu and under the QR), « Lien gardé » notice overflows the screen left and right. Fixed (pushed): faa0a12f (`BaseTheme::drawPopup`
+wraps up to 3 lines: all popups), feb78f4e (URL up to 3 lines in the menu band under an empty header and under the QR);
+screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). **Opus review running** (background)
+on d1525f85..feb78f4e. Then: fixes if any, CI, ask Gabriel to agree to a new flash, his retest, `gh pr ready 63`, merge
+per docs/reader-xteink/AGENTS.md. Open choices for Gabriel: 3 lines vs 2; empty menu title vs « Lien ».
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
 existing link mechanism; save queue in the reader-hub client state; no sync started from the reader (memory rule
