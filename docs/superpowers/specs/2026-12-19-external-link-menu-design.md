@@ -87,7 +87,8 @@ Everything stays in the fork; an upstream contribution of the generic part (web 
 
 Open a book with web links: they are underlined; tapping one shows the menu; the QR scans on a phone to the right
 URL; « Ajouter à Readeck », leave the book, the reader-hub screen syncs and the article appears in Readeck. An
-internal link and the footnote list still work as before.
+internal link and the footnote list still work as before. Before flashing an older firmware afterwards, sync
+first (see Rollback).
 
 ## Later
 
@@ -97,3 +98,4 @@ internal link and the footnote list still work as before.
 - Show the number of links waiting on the reader-hub screen.
 - A save refusal received during the sleep sync is only in `sync.log`: it is not persisted, so not shown on screen after wake.
 - A reader-hub server without a saver returns no result for saves, so the queue is resent and grows at each sync (no cap).
+- A refusal text with a line break, from the server, would break a line of `sync.log` (written as is).
