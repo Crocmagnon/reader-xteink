@@ -8,7 +8,7 @@
 
 class QrDisplayActivity final : public Activity {
  public:
-  // caption: drawn under the code, truncated to the screen width; nothing when empty.
+  // caption: drawn under the code, wrapped on up to three lines; nothing when empty.
   explicit QrDisplayActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& textPayload,
                              std::string caption = "", StrId title = StrId::STR_DISPLAY_QR)
       : Activity("QrDisplay", renderer, mappedInput),
