@@ -490,7 +490,8 @@ Resolving conflicts, by file:
 - `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
   keep both sides (our `/dev/out/` line).
 - `.github/workflows/ci.yml`: in the build matrix keep our single `x4pro` entry (a new upstream board is a
-  conflict there); take upstream's version of every other hunk.
+  conflict there); on `uses:` lines keep our digest-pinned version (Renovate keeps it current); take upstream's
+  version of every other hunk.
 - Other `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
   normally do not conflict); `reader-xteink-release.yml` is ours.
 - `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
