@@ -1067,8 +1067,8 @@ void EpubReaderActivity::loop() {
       const auto* link = EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
                                                       currentPageLinkMarginTop);
       if (link) {
-        followLink(link->href);
         haptic_feedback::touchAction();
+        followLink(link->href);
         return;
       }
     }
