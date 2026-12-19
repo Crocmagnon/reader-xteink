@@ -8,7 +8,7 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: wait for the Opus re-review of the final-review fixes (background), CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
+**Next step**: wait for CI on c6a72d8e (background `gh pr checks 63 --watch`), then CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
 merge after his device test.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
@@ -37,10 +37,12 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 - Final whole-branch review on b2f586ab: « fusionnable après retouches ». Fixes done (pushed): 239369e3 (long web link plain text,
   reproducer), bb839de8 (refusals in sync.log), 6c558e89 (save logs per case; `hubConfigured()` reads only
   config.json, `saveLink` reloads first), fc1ef66e (spec Later + rollback decision); ctest 1445/1445, build OK,
-  e2e-linkmenu PASS. **Opus re-review running** (background) on 2113996e..fc1ef66e (package
-  `review-2113996e..fc1ef66e.diff`). If clean: CI green on the PR head, `gh pr ready 63`, label `à tester` with the
-  spec's device check + « sync before flashing an older firmware », then ask Gabriel to agree to flash. If findings:
-  fix round by Sonnet, re-review. If lost: relaunch it (relecture skill, 5 findings, package).
+  e2e-linkmenu PASS. Re-review on fc1ef66e: all 5 fixed, one doc
+  retouch (spec Rollback pointed to a device-check line that did not exist): fixed in c6a72d8e (device check says
+  sync before a rollback; Later line: a server refusal text with a line break would break a `sync.log` line), docs
+  only, not re-reviewed (two lines). **CI running** on c6a72d8e (`gh pr checks 63 --watch` in background; relaunch the
+  same if lost). If green: `gh pr ready 63`, label `à tester` with the spec's « Verification on the X4 Pro » (+ sync
+  before a rollback, + the refusal line was never seen), then ask Gabriel to agree to flash. If red: diagnose.
 - Deferred minors for the final review: Task 1, a grid table holding a web link now falls back to stacked layout
   (as with internal links; link ids are block-relative); Task 1, code written before tests (RED shown by revert);
   Task 2, `writeState` comment (Persistence.h ~250) omits saves; truncation test has no saves; no in-memory cap on
@@ -55,5 +57,5 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 ## Pour l'utilisateur, non lu
 
 - Implementation done on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63, all four tasks reviewed; the
-  final review's fixes done (refusals now in `sync.log`), in re-review.
+  final review's fixes done and re-reviewed (refusals now in `sync.log`); CI running.
 - Later, he will be asked to agree to a flash of the X4 Pro and to test (spec "Verification on the X4 Pro").
