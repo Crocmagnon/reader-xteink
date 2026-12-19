@@ -10,7 +10,9 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : relecture de la tâche 4 (fenêtre de note, commit 9a690c21) par un relecteur Opus ; puis relecture finale de la branche, label `à tester`, essai de Gabriel sur la X4 Pro.
+**Next step** : tâche 4, re-relecture de la correction 1/5 (9bf30285..f6fa3420) par un relecteur Opus ; puis relecture finale de la branche, label `à tester`, essai de Gabriel sur la X4 Pro.
+
+Tâche 4, correction 1 (2026-12-19) : 9bf30285 (`footnotes.epub` hors de `dev/sd/`, `mise run sim-footnotes`), 5895f0b6 (décompression promue en `html/<N>.html`), 5aa61a04 (logs), f6fa3420 (`ReaderUtils::detectPageTurn`). smoke-emu, sim footnotes/smoke/boot OK, build x4pro OK, 1480 tests hôte. Home/Power/inclinaison non essayés au simulateur.
 
 Tâche 4 : implémentée le 2026-12-19 (9a690c21), description de la PR #77 réécrite. Scénarios footnotes, smoke, boot OK (footnotes rouge puis vert) ; build x4pro OK (RAM 34,8 %, flash 84,2 %) ; 1480 tests hôte. Réserves : `dev/emu-steps/smoke.txt` touche la première entrée, désormais footnotes.epub (émulateur non lancé) ; note longue ~450 octets au lieu de ~2500 ; rafraîchissement plein écran ; fichier du spine non caché ré-extrait à chaque toucher ; rien sur matériel.
 `&nbsp;` avec `<!DOCTYPE html>` : le chapitre lui-même ne s'ouvre pas (« undefined entity ») et la note donne « Note indisponible » : comportement cohérent et préexistant, le mineur correspondant de la tâche 2 est clos (pas de correction).
@@ -42,6 +44,11 @@ Mineurs reportés à la relecture finale (elle trie ceux à corriger avant merge
 - Tâche 3 : `SETTINGS.imageRendering` passé sans la conversion 3 → 0 du lecteur (`CrossPointSettings.cpp:371`) ; sans effet aujourd'hui.
 - Tâche 3 : échec d'allocation du parseur rapporté `LayoutFailed` au lieu de `LowMemory`.
 - Tâche 3 : pas de test hôte du chemin images (Epub non nul) ni des plafonds 64 pages / 512 éléments.
+- Tâche 4 : sous mémoire basse (ou échec de décompression), un lien interne ordinaire `fichier#id` affiche « Note indisponible » au lieu de sauter (la barrière passe avant de savoir si la cible est une note) : à accepter (« Plus tard » / ADR) ou repli sur le saut.
+- Tâche 4 : largeur de la boîte = zone visible, texte aux marges du lecteur à l'intérieur (lecture raisonnable de la contrainte « pleine largeur moins les marges ») : à confirmer.
+- Tâche 4 : assertions du scénario : les WAIT de la fenêtre pourraient matcher la page du lecteur si le masquage régressait (attendre `Entering activity: FootnotePopup`) ; pas de test du toucher dans la boîte, de Left en première page, du mode message.
+- Tâche 4 : rafraîchissement plein écran FAST_REFRESH, page relue sans passe d'anticrénelage gris, sans surlignages ni barre d'état pendant la fenêtre : à juger sur la X4 Pro (propreté après fermeture).
+- Tâche 4 : `PADDING_Y` utilisé comme marge horizontale du message ; générateur EPUB dépendant de Pillow (JPEG non reproductible) ; section libérée → rien affiché (latent).
 - Tâche 1 : drapeau `sup` idempotent, pas de champ de profondeur : accepté par le relecteur.
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
@@ -67,6 +74,7 @@ Pre-flight (2026-12-19) :
 
 Ruling: tâche 3, extraire `std::string noteImageBasePath(const std::string& cachePath, const std::string& imageKey)` et tester cette fonction — le test du plan est flou avec un Epub nul — coût si faux : un test de plus à réécrire.
 Ruling (2026-12-19) : tâche 2, la note extraite garde `epub:type="footnote"` et la tâche 3 la met en page avec `ChapterHtmlSlimParser`, qui la masque depuis la tâche 1 → fenêtre vide. L'extracteur retire `epub:type` et `role` de la balise de la note elle-même (code neuf, pas de drapeau dans le parseur upstream) ; marqueurs imbriqués dans la note → « Plus tard ». Coût si faux : une note imbriquée masquée dans la fenêtre. Tâche 3 : son test doit utiliser une vraie `aside epub:type="footnote"` passée par `extractNote`, pas une `aside` nue.
+Ruling (2026-12-19) : tâche 4, deux mineurs entrent dans la correction 1 : logs `NOTE` pour les liens web et sans fragment ; la fenêtre réutilise la détection de tour de page du lecteur (touche Home « page suivante » de la X4 Pro, Power, inclinaison). Coût si faux : un commit de plus.
 Ruling: tâche 3, la duplication du réglage du dictionnaire est acceptée — le design interdit de modifier `DictHtmlPages.cpp` (diff upstream) — coût si faux : ~60 lignes à factoriser plus tard.
 
 Branche `feat/62-footnote-popup` (clone principal, pas de worktree), poussée sur `origin`. La PR brouillon « feat: footnotes in a popup » vers `main` est ouverte par l'implémenteur de la tâche 1 (vérifier avec `gh pr list --head feat/62-footnote-popup`).
@@ -78,14 +86,15 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Relecteur Opus de la tâche 4 (sous-agent lancé le 2026-12-19, description « Review Task 4 (spec + quality) »), sur
-  96f17092..9a690c21, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-96f17092..9a690c21.diff`. À son
-  retour : mineurs ajoutés à la liste ; Critical/Important → boucle `references/fix-loop.md` du skill
-  subagent-driven-development (superpowers 7.0.2) : implémenteur de la tâche 4 (« Implement Task 4: popup and hook »)
-  relancé via `SendMessage`, commits séparés, puis `review-package <plan> 9a690c21 HEAD` et `re-review-prompt.md`.
-  Ensuite relecture finale de toute la branche 46484242..HEAD (`references/final-review.md`, Opus, skill `relecture`,
-  verdict avec SHA, liste des mineurs), puis label `à tester` sur la PR #77 (quoi essayer sur la X4 Pro), cocher le
-  plan. S'il a disparu sans rendre compte : relancer la relecture avec le même paquet.
+- Re-relecteur Opus de la tâche 4, correction 1/5 (sous-agent lancé le 2026-12-19, description « Re-review Task 4 fix
+  round 1 »), sur 9a690c21..f6fa3420, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-9a690c21..f6fa3420.diff`.
+  À son retour : tout ADDRESSED sans nouveau Critical/Important → relecture finale de toute la branche 46484242..HEAD
+  (`references/final-review.md` du skill subagent-driven-development, superpowers 7.0.2 ; Opus ; skill `relecture` ;
+  verdict avec SHA ; liste des mineurs ci-dessus), puis label `à tester` sur la PR #77 (quoi essayer sur la X4 Pro :
+  toucher un appel, fenêtre en bas, pages, Home « page suivante », image, fermeture, propreté de l'écran), cocher le
+  plan. Sinon correction 2/5 via `SendMessage` à l'implémenteur de la tâche 4 (« Implement Task 4: popup and hook »),
+  puis `review-package <plan> f6fa3420 HEAD` et re-relecture. S'il a disparu sans rendre compte : relancer la
+  re-relecture avec le même paquet.
 
 ## Pour l'utilisateur, non lu
 
