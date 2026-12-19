@@ -2233,8 +2233,6 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   }
 
   // Detect <a href="..."> links: internal ones (footnotes, cross-references) and web ones (tappable, never footnotes)
-  // Note: <aside epub:type="footnote"> elements are rendered as normal content
-  // without special handling. Links pointing to them are collected as footnotes.
   if (strcmp(name, "a") == 0) {
     const char* href = getAttribute(atts, "href");
 
