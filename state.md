@@ -8,7 +8,7 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: wait for the final whole-branch review (Opus, background), fix what it finds, CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
+**Next step**: wait for the final-review fixes (Sonnet implementer, background), then a re-review covering them, CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
 merge after his device test.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
@@ -32,10 +32,15 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 - Task 3 complete (c6ec474e..270391c6; re-review of fix round 1 clean on 270391c6).
 - Task 4 complete (30bbe61b..b2f586ab; re-review of fix round 1 clean on b2f586ab, one minor left: failed-save
   LOG_ERR claims « not configured or state unusable » even when only the state write failed).
-- **Final whole-branch review running** (Opus, background) on 369d112d (merge-base origin/main)..b2f586ab, package
-  `review-369d112d..b2f586ab.diff`, given the deferred minors below to classify. On its report: fixes as separate
-  commits by a Sonnet implementer, then a re-review covering the fixes on the new head; then CI green, `gh pr ready`,
-  label `à tester`, ask Gabriel to flash. If lost: relaunch it (relecture skill, spec, plan, package, minors).
+- Final whole-branch review on b2f586ab: « fusionnable après retouches ». **Fix implementer running** (Sonnet,
+  background, report `final-fix-report.md`): (1, Important) save refusals not written to sync.log (SyncRunner.cpp
+  193-195, LOG_ERR only; lost at deep sleep after a sleep sync); (2) web link >= 256 B underlined but not tappable
+  (ChapterHtmlSlimParser.cpp 2244-2274), reproducer first; (3) failed-save logs tell the cases apart; (4)
+  `hubConfigured()` loads the whole state via reload(): read only config.json if an existing helper allows; (5) spec
+  « Later »: sleep-sync refusal not shown after wake; server without saver → queue resent and grows. Other deferred
+  minors judged non-blocking. On its report: review package 2113996e..HEAD, Opus re-review (relecture skill, verdict
+  with SHA) of those 5 findings on the new head; then CI, `gh pr ready`, label `à tester`. If lost: `ListAgents`; if
+  not listed and no new commit, relaunch a fresh Sonnet with these 5 findings.
 - Deferred minors for the final review: Task 1, a grid table holding a web link now falls back to stacked layout
   (as with internal links; link ids are block-relative); Task 1, code written before tests (RED shown by revert);
   Task 2, `writeState` comment (Persistence.h ~250) omits saves; truncation test has no saves; no in-memory cap on
@@ -49,8 +54,14 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 
 ## Pour l'utilisateur, non lu
 
-- Implementation in progress on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63: parser (web links)
-  and save queue done and reviewed; device wiring done and reviewed; link menu (last step) implemented, done and reviewed (the Back bug, « Lien gardé » shown with nothing saved, is fixed); final review of the whole branch running. The review found the « Ajout à Readeck refusé »
-  message would be erased almost at once (sync downloading files, or screen entered after a background/sleep
-  sync); fix: taken only once the running sync ends, kept until the next status change.
+- **Question (needs an answer before the merge):** firmware rollback. The client state moves from format 2 to
+  format 3 (the save queue). The new firmware reads format 2 fine; but if he reflashes an older firmware after
+  this one, the old firmware sees format 3 as « wrong version », sets the state file aside, and the reading
+  positions waiting to be sent to reader-hub are lost (the hub keeps what it already received). Options: (a) accept,
+  and the `à tester` issue says « sync before flashing an older firmware » (recommended: rollbacks are rare and a
+  sync first empties the queue); (b) keep format 2 and add the saves as an optional field, only if the old parser
+  ignores unknown fields (to check; more risk of a silent loss of saves instead).
+- Implementation done on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63, all four tasks reviewed; the
+  final review asked for fixes (main one: a link refused by Readeck must be written in `sync.log`, otherwise a refusal
+  during the sleep sync leaves no trace); being fixed.
 - Later, he will be asked to agree to a flash of the X4 Pro and to test (spec "Verification on the X4 Pro").
