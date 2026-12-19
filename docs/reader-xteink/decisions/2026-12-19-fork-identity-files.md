@@ -14,6 +14,7 @@ measured on `upstream/develop` (commits in the last 6 months, in the last 3 in p
 - `.github/ISSUE_TEMPLATE/`: 4 (0)
 - `.github/PULL_REQUEST_TEMPLATE.md`: 1 (0)
 - `.github/workflows/release.yml` and `release_candidate.yml`: about 14 each
+- `.github/workflows/ci.yml`: 18 (11), 5 of them adding a board since September
 - `USER_GUIDE.md`: 60
 
 ## Decision
@@ -25,6 +26,8 @@ Relax the rule for these files:
 - `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` are deleted. Blank
   issues then work by default; issues and PR descriptions here are written by Gabriel or agents.
 - The GitHub repository description and homepage are the fork's.
+- The build matrix of `.github/workflows/ci.yml` is reduced to `x4pro`: Gabriel flashes only the X4 Pro, and the
+  other nine builds cost about 10 minutes of CI per PR. clang-format, cppcheck and unit tests are unchanged.
 
 Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS.md`, "Merging upstream".
 
@@ -37,6 +40,8 @@ Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS
   mean hand-merging their edits, instead of a trivial "keep ours".
 - **Rewrite `USER_GUIDE.md` and `docs/`.** They describe upstream's firmware, which is still valid here, and they
   change the most (`USER_GUIDE.md`: 60 commits in 6 months).
+- **Disable `ci.yml` and write our own workflow.** No conflicts, but we would silently miss upstream's changes to
+  clang-format, cppcheck and the unit tests.
 - **Change only the GitHub settings.** The README and the templates would still present the repository as
   CrossPoint.
 
@@ -46,4 +51,6 @@ Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS
 - The deleted files give modify/delete conflicts when upstream changes them (rare: 0 to 4 commits in 6 months); we keep the
   deletion. Upstream may also add a file at a deleted path with no conflict (it did for the issue templates and
   `FUNDING.yml`), so the merge procedure checks for them with `git ls-files`.
+- Each new upstream board conflicts on the build matrix: keep our `x4pro` entry. Other upstream changes to
+  `ci.yml`: take theirs.
 - Upstream's README changes, such as new reader features, are not reflected. Our README links to upstream instead.

@@ -16,7 +16,7 @@ Everything else is CrossPoint's firmware: EPUB reader, file formats, web server,
 
 ## Target device
 
-The Xteink X4 Pro (`env:x4pro`, touch screen). Other boards still build in CI but are not tested here.
+The Xteink X4 Pro (`env:x4pro`, touch screen). Other boards are neither built in CI nor tested here; they may still build locally with `pio`.
 
 ## Quick start
 

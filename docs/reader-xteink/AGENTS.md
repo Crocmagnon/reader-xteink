@@ -34,10 +34,10 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `docs/superpowers/`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
-  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted). Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
-- CI (`CI (build)`: clang-format, cppcheck, 10 builds, unit tests) runs on every PR and must be green. PR titles
+- CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and must be green. PR titles
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
@@ -488,7 +488,9 @@ Resolving conflicts, by file:
   agent guide`) and take upstream's changes below it.
 - `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
   keep both sides (our `/dev/out/` line).
-- `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
+- `.github/workflows/ci.yml`: in the build matrix keep our single `x4pro` entry (a new upstream board is a
+  conflict there); take upstream's version of every other hunk.
+- Other `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
   normally do not conflict); `reader-xteink-release.yml` is ours.
 - `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
   `python3 scripts/gen_i18n.py lib/I18n/translations lib/I18n/` (see `.agents/rules/generated-files-cache.md`,
