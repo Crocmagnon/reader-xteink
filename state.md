@@ -43,9 +43,8 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
   by the next sync's refusal; Task 3 has no host test (logic is firmware-only);
   Task 3, the refusal line hides a later « Wi-Fi off » / « not configured » line until the next pass (could be cleared
   on the Wi-Fi popup path), and a Wi-Fi join with no sync clears it (`running()` vs `syncing()`, accepted).
-- Reader-hub local stack: subagents start it only if down and stop it only if they started it. 2026-12-19: session
-  « Issue 120 » (worktree ../reader-hub-i18n) holds it ~20 min; it will message us after down.sh; the Task 4
-  implementer was told to wait for it (BLOCKED after 40 min).
+- Reader-hub local stack: subagents start it only if down and stop it only if they started it. Issue 120's session used it and
+  released it (down.sh) on 2026-12-19; the Task 4 implementer was told it is free.
 
 ## Pour l'utilisateur, non lu
 
