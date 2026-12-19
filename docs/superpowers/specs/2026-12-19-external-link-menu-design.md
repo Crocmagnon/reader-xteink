@@ -67,6 +67,9 @@ Everything stays in the fork; an upstream contribution of the generic part (web 
   wrong link.
 - `SECTION_FILE_VERSION` is bumped so cached chapters are rebuilt and their web links appear.
 - Strings in French and English through the translation workflow.
+- **Rollback** (2026-12-19, Gabriel): an older firmware reads the format-3 client state as wrong version and sets it
+  aside, losing queued positions and saves not yet sent; accepted. The device check says to sync before flashing an
+  older firmware.
 
 ## Left to the builder
 
@@ -92,3 +95,5 @@ internal link and the footnote list still work as before.
 - Web links in XTC books, if the format ever carries them.
 - Offer an upstream PR for web links and the QR menu.
 - Show the number of links waiting on the reader-hub screen.
+- A save refusal received during the sleep sync is only in `sync.log`: it is not persisted, so not shown on screen after wake.
+- A reader-hub server without a saver returns no result for saves, so the queue is resent and grows at each sync (no cap).
