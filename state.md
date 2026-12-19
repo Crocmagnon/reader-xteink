@@ -34,7 +34,7 @@ Rien. Builder check rendu et trié (design non commité, clone principal, `main`
 
 ## Pour l'utilisateur, non lu
 
-- Plan à relire : lien de l'artifact dans la dernière réponse (titre « reader-xteink: docs/superpowers/plans/2026-12-19-footnote-popup-plan.md »).
+- Plan à relire : https://claude.ai/artifact/SuTJZsuKhXz3nCHGeQ9CCL.
   Question : exécution par sous-agents (un implémenteur Sonnet par tâche, une relecture par tâche, puis relecture
   de toute la branche ; recommandé) ou dans la session (moins cher, une seule relecture à la fin).
 - Design approuvé : artifact https://claude.ai/artifact/PwYRJCMDvzeaNRXXoFLA86, à supprimer une fois la PR fusionnée.
