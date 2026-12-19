@@ -236,6 +236,11 @@ class EpubReaderActivity final : public ReaderActivity {
   void updateBookmarkFlag();
 
   void navigateToHref(const std::string& href, bool savePosition = false);
+  // Shows the note `href` points to in a popup, or the "Note unavailable" message when it cannot be built. False
+  // when the target is not a note (or cannot be resolved): the caller jumps instead.
+  bool openNotePopup(const std::string& href);
+  void showNotePopup(std::vector<std::unique_ptr<Page>> notePages);
+  void followLink(const std::string& href);
   void openLinkMenu(const std::string& url);
   void restoreSavedPosition();
 
