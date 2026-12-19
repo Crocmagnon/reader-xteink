@@ -19,19 +19,14 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
       local clone's `.cache` is 22 GB)
 - [x] Variant (a) approved by Gabriel: cache only `.pio/build` + `.cache/.sconsign*.dblite`, key v4, 0a4dad7f
       pushed. Dead caches deleted on his order (PR #68 ×3, pio-build-v1 ×2, v2); 4 left, ~4.9 GB
-- [ ] Measure run 50497129824 (cold v4) + same-SHA rerun (warm); re-review of 0a4dad7f
+- [x] Run 50497129824: cold 833 compiled, 3m53s, 131 MB saved; warm 0 compiled, 52s, 125 MB restored in 2s,
+      byte-identical firmware. Re-review of 0a4dad7f: mergeable
+- [x] c505cfe1: CI on push to `main`, ADR `docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`, AGENTS.md
+- [ ] Re-review of c505cfe1 (same Opus reviewer), green CI on it, then ask Gabriel to merge (PR ready)
 - [x] Review of 221707f8 (Opus): no stale-firmware risk found; blocker = cache size (repo Actions cache at 10.0 of 10 GiB)
-- [ ] If the cache works: also run ci.yml on push to `main` (approved by Gabriel, after measurements), document the
-      ci.yml cache step in `docs/reader-xteink/AGENTS.md` and the 2026-12-19 fork-identity ADR; review; merge
 
-**Next step**: read the v4 measurement and the re-review (see « En cours »). If warm ≈ 0 compiles and verdict passes: add CI on push to
-`main`, document the cache step in `docs/reader-xteink/AGENTS.md` and the fork-identity ADR, re-review, ask
-Gabriel to merge. Later: `.cache` grows unbounded (SCons never prunes CacheDir); bump the key prefix if too big. Ruled out: `scripts/git_branch.py` (the version define applies only to files containing
-`CROSSPOINT_VERSION`, and a rerun has the same SHA); checkout (runs before the cache restore). Candidates: where
-SCons keeps its `.sconsign` signature database; `pre:` scripts in `platformio.ini` (`patch_*`,
-`share_builtin_tables.py`, `build_html.py`, `gen_i18n.py`) rewriting framework/library sources each build; the
-"Pin pioarduino core" step reinstalling packages. If the diagnosis gets costly: drop the trial, keep only the
-actions/cache v6 bump (as its own small PR).
+**Next step**: re-review verdict on c505cfe1 and its CI; then `gh pr ready 66` and ask Gabriel to merge (merge
+rule in `docs/reader-xteink/AGENTS.md`: independent review on the head + green CI; CI-only, no device test).
 
 **Decisions** (Gabriel, 2026-12-19): trial approved; run CI on push to `main` if the cache helps; actions/cache v6;
 cppcheck keeps its strictness (`--check-level=exhaustive`). `-j 4` dropped: `pio check` runs cppcheck once per
@@ -53,10 +48,9 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Background `python3 -I <scratchpad>/measure.py 50497129824`: cold, then `gh run rerun`, then warm counts. If lost,
-  relaunch it (skip the rerun if attempt 2 exists).
-- Opus reviewer "Review CI cache fix" re-reviewing 0a4dad7f (SendMessage sent). Fix in-scope findings.
+- Opus reviewer "Review CI cache fix" re-reviewing c505cfe1 (SendMessage sent). Fix in-scope findings.
+- CI run on c505cfe1 (push): should restore v4 and compile ~0 (no source change).
 
 ## Pour l'utilisateur, non lu
 
-- Optional: delete the local clone's 22 GB `.cache` (regenerable; next local build is a full one). Not done.
+- Correction: local `.cache` = 12 GB PlatformIO toolchain + 168 MB eink-qemu + 11 GB SCons objects (hex dirs `00/`…`FF/`). Only the hex dirs are safe to delete. Not done.
