@@ -12,7 +12,8 @@ skill), fixes as separate commits. No `progress.md` ledger: this file is the sta
 notice fits) except one change: on the QR screen, the header back arrow (and Back) must return to the link menu, a
 tap on the QR closes everything (back to the page); the reader's « Show page as QR » unchanged. Done: aabe4e2a (e2e PASS with both paths;
 shot-4 menu after arrow, shot-5 page after QR tap, checked). Opus review on aabe4e2a: « fusionnable »,
-minors left (scenario does not press the Back button, header comment omits the swipe). Pushed, CI. Then ask Gabriel to agree to flash (approval per flash), retest 3, push, CI, `gh pr ready 63`, merge per
+minors left (scenario does not press the Back button, header comment omits the swipe). CI green on fbfe9c60. Flashed 2026-12-19 (aabe4e2a) for retest 3. Then retest 3 (Back button, swipe, Confirm on the
+QR screen too), push, CI, `gh pr ready 63`, merge per
 docs/reader-xteink/AGENTS.md. If lost: `ListAgents`; else relaunch with this change.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
