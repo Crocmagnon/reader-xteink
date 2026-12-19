@@ -15,10 +15,10 @@ screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). O
 (URL band 5 px under the header line; empty title; drawPopup wrap is an upstream diff, generic, accepted). CI: runs
 were all queued behind obsolete runs (each push starts 13 jobs); cancelled the obsolete ones, the head run
 50471245502 (5ed18585) runs, watched in background (`gh run watch`). Gabriel: 3 URL lines OK (2026-12-19). He asked for a side-by-side image of the menu, empty title vs « Lien »:
-image ready (`dev/out/sim/compare-menu-title/compare.png`), shown; waiting for his choice (my recommendation:
-« Lien », new string FR « Lien » / EN « Link », `STR_LINK` is « [lien] »; plus a small gap above the URL band).
-CI on 5ed18585: all green except cppcheck `BaseTheme.cpp:833` useStlAlgorithm (std::accumulate): fix in the same
-round. Then review, push, apply his choice, then flash (Gabriel agreed
+image ready (`dev/out/sim/compare-menu-title/compare.png`), shown; he chose « Lien » (2026-12-19). **Sonnet implementer running** (background): new string
+(FR « Lien » / EN « Link ») as menu title, small gap above the URL band, cppcheck fix `BaseTheme.cpp:833`
+useStlAlgorithm; screenshots `dev/out/sim/readerhub-link-save/shot-2.png`, `dev/out/sim/menu-title-final/menu-fr.png`.
+On its report: Opus review of 3af421b1..HEAD, push, CI, then flash (Gabriel agreed
 2026-12-19, device plugged in: « ok pour flash après choix »; does not carry over a /clear, ask again then). After his retest: `gh pr ready 63`, merge
 per docs/reader-xteink/AGENTS.md.
 
