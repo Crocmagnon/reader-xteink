@@ -190,8 +190,10 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
       reader.reset();
     }
     lock.noteAdoption();
-    for (const SaveResult& refusal : result.refused)
+    for (const SaveResult& refusal : result.refused) {
       LOG_ERR(TAG, "save refused %s: %s", refusal.id.c_str(), refusal.error.c_str());
+      appendSyncLog(syncLogLine(localNow(), "save refused " + refusal.id + ": " + refusal.error));
+    }
     if (!result.refused.empty()) lock.setSaveRefusal(result.refused.front().error);
     LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
             unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
