@@ -399,10 +399,17 @@ void ReaderHubActivity::updateStatusLine() {
     }
     return nullptr;
   }();
-  const std::string refusal = lock.takeSaveRefusal();
-  if (!refusal.empty()) {
-    snprintf(line, sizeof(line), tr(STR_RH_SAVE_REFUSED), refusal.c_str());
-    statusLine = line;
+  // Taken only once a pass has ended, so a running pass does not consume it; kept until the next pass starts.
+  if (syncing) {
+    refusalLine.clear();
+  } else if (const auto refusal = lock.takeSaveRefusal()) {
+    char text[96];
+    snprintf(text, sizeof(text), tr(STR_RH_SAVE_REFUSED),
+             refusal->empty() ? tr(STR_RH_UNKNOWN_ERROR) : refusal->c_str());
+    refusalLine = text;
+  }
+  if (!refusalLine.empty()) {
+    statusLine = refusalLine;
   } else if (failure) {
     statusLine = failure;
   } else if (status.lastSyncTime > 0 && status.lastSyncTime < MIN_PLAUSIBLE_EPOCH) {

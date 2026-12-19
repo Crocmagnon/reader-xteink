@@ -36,7 +36,7 @@ class HubSession {
   LoadResult loaded = LoadResult::Missing;
   bool stateLoaded = false;
   uint32_t generation = 0;
-  std::string saveRefusal;  // not persisted: shown once by the reader-hub screen
+  std::optional<std::string> saveRefusal;  // not persisted: the first refusal text (maybe empty), shown once
 };
 
 HubSession& hub();
@@ -61,9 +61,9 @@ class HubLock {
   // Changes each time a sync replaces the manifest: indexes into manifest.documents taken before are stale.
   uint32_t generation() const { return s.generation; }
   void noteAdoption() { s.generation++; }
-  // The text of the first save the server refused in the last sync, once; empty when there is none.
+  // The text of the first save the server refused in the last sync (empty if it gave none), once.
   void setSaveRefusal(std::string text) { s.saveRefusal = std::move(text); }
-  std::string takeSaveRefusal() { return std::exchange(s.saveRefusal, std::string()); }
+  std::optional<std::string> takeSaveRefusal() { return std::exchange(s.saveRefusal, std::nullopt); }
 
  private:
   HubSession& s;

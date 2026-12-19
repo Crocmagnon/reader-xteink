@@ -41,9 +41,9 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
 // True when /.reader-hub/config.json is present and valid (re-read at each call).
 bool hubConfigured();
 
-// Queues a link to save to Readeck and saves the state at once: one short HubLock and one small write, no sync and no
-// Wi-Fi. True when the link is queued, also when it already was; false when reader-hub is not configured or the state
-// cannot be used or saved.
+// Queues a link to save to Readeck and saves the state at once: one short HubLock and a rewrite of the state file (as
+// readerClosing does), no sync and no Wi-Fi. True when the link is queued, also when it already was; false when
+// reader-hub is not configured or the state cannot be used or saved.
 bool saveLink(const std::string& url);
 
 // The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncDue), the battery

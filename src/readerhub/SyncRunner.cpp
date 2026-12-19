@@ -2,7 +2,6 @@
 
 #include <HalMemory.h>
 #include <HalStorage.h>
-#include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <SecureHttpClient.h>
@@ -193,10 +192,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     lock.noteAdoption();
     for (const SaveResult& refusal : result.refused)
       LOG_ERR(TAG, "save refused %s: %s", refusal.id.c_str(), refusal.error.c_str());
-    if (!result.refused.empty()) {
-      const std::string& error = result.refused.front().error;
-      lock.setSaveRefusal(error.empty() ? tr(STR_RH_UNKNOWN_ERROR) : error);
-    }
+    if (!result.refused.empty()) lock.setSaveRefusal(result.refused.front().error);
     LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
             unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
     SyncStatus& status = lock.status();
