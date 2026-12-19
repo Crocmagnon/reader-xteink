@@ -2230,7 +2230,8 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
   if (strcmp(name, "a") == 0) {
     const char* href = getAttribute(atts, "href");
 
-    const bool isWeb = isWebLink(href);
+    // A web link too long for a link target stays plain text: no underline, not tappable.
+    const bool isWeb = isWebLink(href) && strnlen(href, FOOTNOTE_HREF_LEN) < FOOTNOTE_HREF_LEN;
     bool isInternalLink = isInternalEpubLink(href);
 
     // Special case: javascript:void(0) links with data attributes

@@ -2991,6 +2991,15 @@ class ChapterWebLinkTest : public ChapterBlockDecorationTest {
     }
     return false;
   }
+  bool isUnderlined(const char* word) {
+    for (const auto* element : elementsWithTag(TAG_PageLine)) {
+      const auto& block = *static_cast<const PageLine*>(element)->getBlock();
+      for (uint16_t i = 0; i < block.wordCount(); ++i) {
+        if (strcmp(block.wordText(i), word) == 0) return (block.wordStyle(i) & EpdFontFamily::UNDERLINE) != 0;
+      }
+    }
+    return false;
+  }
 };
 
 TEST_F(ChapterWebLinkTest, WebLinkBecomesPageLink) {
@@ -3020,7 +3029,8 @@ TEST_F(ChapterWebLinkTest, WebLinkTooLongStaysText) {
   link(href, "this");
   EXPECT_TRUE(allLinks().empty());
   EXPECT_EQ(footnoteCount(), 0u);
-  EXPECT_TRUE(hasText("this"));
+  EXPECT_TRUE(hasText("this."));  // plain text: no style change splits it from the full stop
+  EXPECT_FALSE(isUnderlined("this."));
 }
 
 TEST_F(ChapterWebLinkTest, WebLinkAcrossBlocksKeepsTarget) {
