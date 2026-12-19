@@ -119,6 +119,32 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
           saved ? "saved" : "NOT saved", countedAt - start, millis() - start);
 }
 
+bool hubConfigured() { return loadConfig().has_value(); }
+
+bool saveLink(const std::string& url) {
+  hub().reload();  // the state is needed to queue: load it now, not when the menu opens
+  HubLock lock;
+  if (!lock.config()) {
+    LOG_ERR(TAG, "link not queued: reader-hub not configured");
+    return false;
+  }
+  if (!lock.usable()) {
+    LOG_ERR(TAG, "link not queued: client state unusable");
+    return false;
+  }
+  if (!lock.client().queueSave(url)) {
+    LOG_INF(TAG, "link already queued");
+    return true;
+  }
+  const bool saved = lock.save();
+  if (saved) {
+    LOG_INF(TAG, "link queued to save, state saved");
+  } else {
+    LOG_ERR(TAG, "link queued to save, but the state was NOT saved");
+  }
+  return saved;
+}
+
 bool syncOnSleep(const std::string& sleepBook) {
   std::string open, version;
   std::set<std::string> protectedDocs;

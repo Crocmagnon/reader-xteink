@@ -78,13 +78,16 @@ struct FootnoteResult {
   std::string href;
 };
 
+// A web link was queued for Readeck; any other end of the link menu carries no result.
+struct LinkSavedResult {};
+
 struct FilePathResult {
   std::string path;
 };
 
-using ResultVariant =
-    std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult, IntervalResult,
-                 PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult, FootnoteResult, FilePathResult>;
+using ResultVariant = std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult,
+                                   IntervalResult, PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult,
+                                   FootnoteResult, LinkSavedResult, FilePathResult>;
 
 struct ActivityResult {
   bool isCancelled = false;

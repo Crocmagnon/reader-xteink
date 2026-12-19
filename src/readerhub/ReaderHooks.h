@@ -38,6 +38,14 @@ void forgetReadingPosition(const std::string& path);
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
                    bool atEnd);
 
+// True when /.reader-hub/config.json is present and valid (re-read at each call).
+bool hubConfigured();
+
+// Queues a link to save to Readeck and saves the state at once: one short HubLock and a rewrite of the state file (as
+// readerClosing does), no sync and no Wi-Fi. True when the link is queued, also when it already was; false when
+// reader-hub is not configured or the state cannot be used or saved.
+bool saveLink(const std::string& url);
+
 // The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncDue), the battery
 // not low and a saved network joins, one sync with a 60 s ceiling, join included. Any key stops it at
 // once; returns true then (the user is waking the device). sleepBook (the book open at sleep, or "")

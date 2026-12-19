@@ -40,6 +40,7 @@ struct ApplyResult {
   bool accepted = false;                                       // false: nothing changed
   std::vector<std::pair<std::string, std::string>> downloads;  // document id, file version
   std::vector<std::string> deletes;                            // documents whose files to remove
+  std::vector<SaveResult> refused;                             // the replied saves the server refused (ok false)
 };
 
 // Returns a fresh UUID v4 (the hardware RNG on the device).
@@ -54,6 +55,8 @@ class ReaderHubClient {
   void queueSetPosition(const std::string& doc, const Position& position);
   void queueMarkRead(const std::string& doc);
   void queueMarkUnread(const std::string& doc);
+  // Queues a link to save to Readeck; false, nothing added, when that URL is already queued.
+  bool queueSave(const std::string& url);
 
   // The request body for the whole queue; sentIds receives the IDs it carries.
   std::string buildRequest(std::vector<std::string>& sentIds);
@@ -82,6 +85,7 @@ class ReaderHubClient {
   std::string status(const std::string& doc) const;
 
   std::vector<Update> queue;
+  std::vector<SaveRequest> saves;
   std::map<std::string, DocState> docs;
   std::map<std::string, PendingPosition> toApply;
   Manifest manifest;

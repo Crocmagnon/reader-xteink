@@ -29,7 +29,7 @@ TEST(Position, OffsetFromFractionClamps) {
   EXPECT_EQ(offsetFromFraction(0.256, 100), 25u);
 }
 
-TEST(Wire, EmptyRequest) { EXPECT_EQ(encodeSyncRequest({}, {}), R"({"updates":[],"held":{},"saves":[]})"); }
+TEST(Wire, EmptyRequest) { EXPECT_EQ(encodeSyncRequest({}, {}, {}), R"({"updates":[],"held":{},"saves":[]})"); }
 
 TEST(Wire, SetPositionWithCycleNumber) {
   Update u;
@@ -40,11 +40,17 @@ TEST(Wire, SetPositionWithCycleNumber) {
   u.newCycleToken = "";
   u.baseRev = 5;
   u.prevWriteId = "w0";
-  EXPECT_EQ(encodeSyncRequest({u}, {{"d1", "v1"}, {"d2", "v9"}}),
+  EXPECT_EQ(encodeSyncRequest({u}, {{"d1", "v1"}, {"d2", "v9"}}, {}),
             R"({"updates":[{"id":"u1","document_id":"d1","cycle":2,"kind":"set_position",)"
             R"("position":{"format":1,"file":"v1","spine":3,"fraction":0.25,"approximate":true},)"
             R"("new_cycle_token":"","base_rev":5,"prev_write_id":"w0"}],)"
             R"("held":{"d1":"v1","d2":"v9"},"saves":[]})");
+}
+
+TEST(Wire, SavesAreEncodedAndEscaped) {
+  EXPECT_EQ(encodeSyncRequest({}, {}, {{"s1", "https://e.com/a"}, {"s2", "https://e.com/\"q\\"}}),
+            R"({"updates":[],"held":{},"saves":[{"id":"s1","url":"https://e.com/a"},)"
+            R"({"id":"s2","url":"https://e.com/\"q\\"}]})");
 }
 
 TEST(Wire, CycleTokenReplacesCycle) {
@@ -55,7 +61,7 @@ TEST(Wire, CycleTokenReplacesCycle) {
   u.cycleToken = "tok";
   u.kind = Update::MarkRead;
   u.newCycleToken = "new";
-  const std::string json = encodeSyncRequest({u}, {});
+  const std::string json = encodeSyncRequest({u}, {}, {});
   EXPECT_NE(json.find(R"("cycle_token":"tok")"), std::string::npos);
   EXPECT_EQ(json.find(R"("cycle":)"), std::string::npos);
   EXPECT_NE(json.find(R"("kind":"mark_read","position":null,"new_cycle_token":"new")"), std::string::npos);
@@ -64,11 +70,11 @@ TEST(Wire, CycleTokenReplacesCycle) {
 TEST(Wire, MarkUnreadKind) {
   Update u;
   u.kind = Update::MarkUnread;
-  EXPECT_NE(encodeSyncRequest({u}, {}).find(R"("kind":"mark_unread")"), std::string::npos);
+  EXPECT_NE(encodeSyncRequest({u}, {}, {}).find(R"("kind":"mark_unread")"), std::string::npos);
 }
 
 TEST(Wire, EscapesStrings) {
-  EXPECT_EQ(encodeSyncRequest({}, {{"a\"b\\c\n\t\x01 é", "v"}}),
+  EXPECT_EQ(encodeSyncRequest({}, {{"a\"b\\c\n\t\x01 é", "v"}}, {}),
             "{\"updates\":[],\"held\":{\"a\\\"b\\\\c\\n\\t\\u0001 é\":\"v\"},\"saves\":[]}");
 }
 
@@ -78,7 +84,7 @@ TEST(Wire, NonFiniteFractionStaysValidJson) {
     Update u;
     u.cycle = 1;
     u.position = Position{1, "v", 0, f, true};
-    const std::string json = encodeSyncRequest({u}, {});
+    const std::string json = encodeSyncRequest({u}, {}, {});
     EXPECT_EQ(json.find("nan"), std::string::npos);
     EXPECT_EQ(json.find("inf"), std::string::npos);
     EXPECT_NE(json.find(R"("fraction":0,)"), std::string::npos) << f;
@@ -86,7 +92,7 @@ TEST(Wire, NonFiniteFractionStaysValidJson) {
   Update u;
   u.cycle = 1;
   u.position = Position{1, "v", 0, 1.5, true};
-  EXPECT_NE(encodeSyncRequest({u}, {}).find(R"("fraction":1,)"), std::string::npos);
+  EXPECT_NE(encodeSyncRequest({u}, {}, {}).find(R"("fraction":1,)"), std::string::npos);
 }
 
 TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {

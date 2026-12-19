@@ -169,6 +169,82 @@ TEST_F(ClientTest, BuildRequestCarriesQueueAndHeld) {
   EXPECT_NE(body.find(R"("held":{"d":"v1"})"), std::string::npos);
 }
 
+// --- Saves ---
+
+namespace {
+std::string repliedSaves(const std::string& savesJson) {
+  std::string json = reply({});
+  const size_t at = json.find(R"("saves":[])");
+  json.replace(at, 10, "\"saves\":" + savesJson);
+  return json;
+}
+}  // namespace
+
+TEST_F(ClientTest, QueueSaveAddsEntry) {
+  EXPECT_TRUE(c.queueSave("https://e.com/a"));
+  ASSERT_EQ(c.saves.size(), 1u);
+  EXPECT_EQ(c.saves[0].url, "https://e.com/a");
+  EXPECT_FALSE(c.saves[0].id.empty());
+}
+
+TEST_F(ClientTest, SameUrlQueuedOnce) {
+  EXPECT_TRUE(c.queueSave("https://e.com/a"));
+  EXPECT_FALSE(c.queueSave("https://e.com/a"));
+  EXPECT_EQ(c.saves.size(), 1u);
+}
+
+TEST_F(ClientTest, RequestCarriesSaves) {
+  std::vector<std::string> sent;
+  EXPECT_NE(c.buildRequest(sent).find(R"("saves":[])"), std::string::npos);
+  c.queueSave("https://e.com/a");
+  EXPECT_NE(c.buildRequest(sent).find(R"("saves":[{"id":")" + c.saves[0].id + R"(","url":"https://e.com/a"}])"),
+            std::string::npos);
+  c.saves.clear();
+  c.queueSave("https://e.com/\"x\\");
+  EXPECT_NE(c.buildRequest(sent).find(R"("url":"https://e.com/\"x\\"})"), std::string::npos);
+}
+
+TEST_F(ClientTest, ReplySavesParsed) {
+  ManifestReader r;
+  feed(r, repliedSaves(
+              R"([{"id":"a","ok":true},{"id":"b","ok":false,"error":"Readeck non configuré"},{"id":"c","ok":false}])"));
+  ASSERT_TRUE(r.accepted());
+  ASSERT_EQ(r.saves.size(), 3u);
+  EXPECT_EQ(r.saves[0].id, "a");
+  EXPECT_TRUE(r.saves[0].ok);
+  EXPECT_EQ(r.saves[1].id, "b");
+  EXPECT_FALSE(r.saves[1].ok);
+  EXPECT_EQ(r.saves[1].error, "Readeck non configuré");
+  EXPECT_FALSE(r.saves[2].ok);
+  EXPECT_TRUE(r.saves[2].error.empty());
+}
+
+TEST_F(ClientTest, AcceptedReplyDropsAnsweredSaves) {
+  c.queueSave("https://e.com/a");
+  c.queueSave("https://e.com/b");
+  c.queueSave("https://e.com/d");
+  const std::string a = c.saves[0].id, b = c.saves[1].id, dd = c.saves[2].id;
+  const ApplyResult r = applyJson(
+      c, repliedSaves(R"([{"id":")" + a + R"(","ok":true},{"id":")" + b + R"(","ok":false,"error":"nope"}])"));
+  ASSERT_TRUE(r.accepted);
+  ASSERT_EQ(c.saves.size(), 1u);
+  EXPECT_EQ(c.saves[0].id, dd);
+  ASSERT_EQ(r.refused.size(), 1u);
+  EXPECT_EQ(r.refused[0].id, b);
+  EXPECT_EQ(r.refused[0].error, "nope");
+}
+
+TEST_F(ClientTest, RejectedReplyKeepsSaves) {
+  c.queueSave("https://e.com/a");
+  const std::string id = c.saves[0].id;
+  std::string json = reply({}, {}, -1, false);
+  json.replace(json.find(R"("saves":[])"), 10, R"("saves":[{"id":")" + id + R"(","ok":true}])");
+  const ApplyResult r = applyJson(c, json);
+  EXPECT_FALSE(r.accepted);
+  ASSERT_EQ(c.saves.size(), 1u);
+  EXPECT_TRUE(r.refused.empty());
+}
+
 TEST_F(ClientTest, MarkReadQueuedOnce) {
   reading();
   c.queueMarkRead("d");

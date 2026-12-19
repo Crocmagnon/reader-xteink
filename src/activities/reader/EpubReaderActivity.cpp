@@ -2,6 +2,7 @@
 
 #include <BlePageTurner.h>
 #include <Epub/Page.h>
+#include <Epub/WebLink.h>
 #include <Epub/blocks/TextBlock.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
@@ -61,6 +62,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/LinkMenuActivity.h"
 #include "readerhub/ReaderHooks.h"  // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
@@ -766,6 +768,22 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
     }
     const auto& footnoteResult = std::get<FootnoteResult>(result.data);
     navigateToHref(footnoteResult.href, true);
+    requestUpdate();
+  });
+}
+
+void EpubReaderActivity::openLinkMenu(const std::string& url) {
+  auto menu = makeUniqueNoThrow<LinkMenuActivity>(renderer, mappedInput, url);
+  if (!menu) {
+    LOG_ERR("ERA", "OOM: LinkMenuActivity");
+    return;
+  }
+  startActivityForResult(std::move(menu), [this](const ActivityResult& result) {
+    if (std::holds_alternative<LinkSavedResult>(result.data)) {
+      clippingMessage = StrId::STR_LINK_KEPT;
+      showClippingMessage = true;
+      clippingMessageTime = millis();
+    }
     requestUpdate();
   });
 }
@@ -3470,6 +3488,12 @@ void EpubReaderActivity::activateMoreRow(int row) {
 
 void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const bool savePosition) {
   if (!epub) return;
+
+  // resolveHrefToSpineIndex matches file names only: a web URL must never reach it.
+  if (isWebLink(hrefStr.c_str())) {
+    openLinkMenu(hrefStr);
+    return;
+  }
 
   std::string anchor;
   const auto hashPos = hrefStr.find('#');

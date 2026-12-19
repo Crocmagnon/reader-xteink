@@ -111,6 +111,34 @@ TEST(Persistence, ReadsVersionOneState) {
   EXPECT_EQ(b.manifest, a.manifest);
 }
 
+TEST(Persistence, SavesRoundTrip) {
+  ReaderHubClient a = filled(), b(seqId, nullptr);
+  a.saves = {{"s1", "https://e.com/a"}, {"s2", "https://e.com/b?x=\xc3\xa9"}};
+  SyncStatus st;
+  ASSERT_EQ(load(save(a, {}), b, st), StateLoad::Ok);
+  EXPECT_EQ(b.saves, a.saves);
+}
+
+// Written by the version 2 writer, before the saves were added.
+TEST(Persistence, ReadsFormat2WithoutSaves) {
+  std::ifstream f(std::string(READER_HUB_FIXTURES) + "/state-v2.bin", std::ios::binary);
+  std::stringstream bytes;
+  bytes << f.rdbuf();
+  ASSERT_FALSE(bytes.str().empty());
+
+  const ReaderHubClient a = filled();
+  ReaderHubClient b(seqId, nullptr);
+  b.saves = {{"stale", "https://e.com/"}};
+  SyncStatus st;
+  ASSERT_EQ(load(bytes.str(), b, st), StateLoad::Ok);
+  EXPECT_EQ(st, (SyncStatus{1700000000, "offline", 1700003600, "token"}));
+  EXPECT_TRUE(b.saves.empty());
+  EXPECT_EQ(b.queue, a.queue);
+  EXPECT_EQ(b.docs, a.docs);
+  EXPECT_EQ(b.toApply, a.toApply);
+  EXPECT_EQ(b.manifest, a.manifest);
+}
+
 TEST(Persistence, EmptyClientRoundTrips) {
   ReaderHubClient a(seqId, nullptr), b(seqId, nullptr);
   SyncStatus s;

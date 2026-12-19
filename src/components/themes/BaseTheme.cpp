@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <string>
+#include <vector>
 
 #include "I18n.h"
 #include "RecentBooksStore.h"
@@ -808,6 +810,10 @@ void BaseTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
   }
 }
 
+namespace {
+constexpr int PopupMaxLines = 3;
+}
+
 Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int marginX = metrics.popupMarginX;
@@ -816,10 +822,20 @@ Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) cons
   const EpdFontFamily::Style popupFontFamily = metrics.popupTextBold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
   // Scale y position proportionally to screen height
   const int y = static_cast<int>(renderer.getScreenHeight() * metrics.popupTopOffsetRatio);
-  const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, message, popupFontFamily);
-  const int textHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int lineHeight = renderer.getLineHeight(UI_12_FONT_ID);
+  const int maxTextWidth = renderer.getScreenWidth() - (marginX + frameThickness) * 2;
+  // A message wider than the screen wraps; the common single-line case allocates nothing.
+  std::vector<std::string> wrapped;
+  int textWidth = renderer.getTextWidth(UI_12_FONT_ID, message, popupFontFamily);
+  if (textWidth > maxTextWidth) {
+    wrapped = renderer.wrappedText(UI_12_FONT_ID, message, maxTextWidth, PopupMaxLines, popupFontFamily);
+    textWidth = std::accumulate(wrapped.begin(), wrapped.end(), 0, [&](const int widest, const std::string& line) {
+      return std::max(widest, renderer.getTextWidth(UI_12_FONT_ID, line.c_str(), popupFontFamily));
+    });
+  }
+  const int lineCount = wrapped.empty() ? 1 : static_cast<int>(wrapped.size());
   const int w = textWidth + marginX * 2;
-  const int h = textHeight + marginY * 2;
+  const int h = lineHeight * lineCount + marginY * 2;
   const int x = (renderer.getScreenWidth() - w) / 2;
 
   const bool useRoundedPopup = metrics.popupCornerRadius > 0;
@@ -832,9 +848,16 @@ Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) cons
     renderer.fillRect(x, y, w, h, false);
   }
 
-  const int textX = x + (w - textWidth) / 2;
   const int textY = y + marginY + metrics.popupTextBaselineOffsetY;
-  renderer.drawText(UI_12_FONT_ID, textX, textY, message, metrics.popupTextInverted, popupFontFamily);
+  if (wrapped.empty()) {
+    renderer.drawText(UI_12_FONT_ID, x + (w - textWidth) / 2, textY, message, metrics.popupTextInverted,
+                      popupFontFamily);
+  }
+  for (int i = 0; i < static_cast<int>(wrapped.size()); ++i) {
+    const char* line = wrapped[i].c_str();
+    const int lineX = x + (w - renderer.getTextWidth(UI_12_FONT_ID, line, popupFontFamily)) / 2;
+    renderer.drawText(UI_12_FONT_ID, lineX, textY + i * lineHeight, line, metrics.popupTextInverted, popupFontFamily);
+  }
   renderer.displayBuffer();
   return Rect{x, y, w, h};
 }

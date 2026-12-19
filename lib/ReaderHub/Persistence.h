@@ -47,7 +47,7 @@ std::optional<SyncOutcome> outcomeFromCode(std::string_view code);
 
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than
 // misreading, and the storage layer sets the file aside.
-constexpr uint32_t STATE_FORMAT_VERSION = 2;
+constexpr uint32_t STATE_FORMAT_VERSION = 3;
 
 enum class StateLoad { Ok, Corrupt, WrongVersion };
 

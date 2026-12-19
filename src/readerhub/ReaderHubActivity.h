@@ -113,6 +113,7 @@ class ReaderHubActivity final : public UiListActivity {
   readerhub::worker::Snapshot shown{};  // the one the status line shows
   unsigned long lastCounterDraw = 0, lastProgressDraw = 0;
   std::string statusLine;
+  std::string refusalLine;  // a refused save of the last pass, shown in place of the sync line until the next pass
 
   // The view, the query and the slots, with labels copied out of the manifest: a sync replaces it
   // while the render task draws them.
