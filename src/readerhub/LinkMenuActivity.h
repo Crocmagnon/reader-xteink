@@ -5,7 +5,7 @@
 #include "activities/UiListActivity.h"
 
 // Menu opened by a tap on a web link in the reader: show the link as a QR code and, when reader-hub is configured, add
-// it to Readeck. Finishes with a non-cancelled result once the link is queued, cancelled otherwise.
+// it to Readeck. Finishes with a LinkSavedResult once the link is queued, with no result otherwise.
 class LinkMenuActivity final : public UiListActivity {
  public:
   LinkMenuActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string url)

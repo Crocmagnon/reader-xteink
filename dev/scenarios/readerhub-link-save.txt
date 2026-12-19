@@ -5,8 +5,14 @@
 0:WAIT:SCREEN: .*SD card \| links-test
 500:ENTER
 0:WAIT:SCREEN: Links \| Read \| the \| orchard
-# A web link opens the menu, not a jump; the QR code, then back to the page.
+# Back from the menu closes it with nothing saved and no notice (the driver checks the log).
 500:TAP:250,98
+0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
+500:BACK
+0:WAIT:SCREEN: Links \| Read \| the \| orchard
+2000:SHOT
+# A web link opens the menu, not a jump; the QR code, then back to the page.
+2500:TAP:250,98
 0:WAIT:SCREEN: .*Show QR code \| Add to Readeck
 500:SHOT
 800:ENTER

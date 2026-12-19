@@ -24,19 +24,20 @@ void LinkMenuActivity::activateIndex(const int index) {
   if (index < 0 || index >= count) return;
   app.clearTapFlash();
   if (index == ShowQr) {
-    startActivityForResult(std::make_unique<QrDisplayActivity>(renderer, mappedInput, url, url),
-                           [this](const ActivityResult&) {
-                             ActivityResult result;
-                             result.isCancelled = true;
-                             setResult(std::move(result));
-                             finish();
-                           });
+    auto qr = makeUniqueNoThrow<QrDisplayActivity>(renderer, mappedInput, url, url, StrId::STR_LINK_SHOW_QR);
+    if (!qr) {
+      LOG_ERR("LINK", "OOM: QrDisplayActivity");
+      return;
+    }
+    startActivityForResult(std::move(qr), [this](const ActivityResult&) { finish(); });
     return;
   }
-  ActivityResult result;
-  result.isCancelled = !readerhub::saveLink(url);
-  if (result.isCancelled) LOG_ERR("LINK", "saveLink failed");
-  setResult(std::move(result));
+  if (!readerhub::saveLink(url)) {
+    LOG_ERR("LINK", "not saved, reader-hub not configured or its state unusable: %s", title.c_str());
+    finish();
+    return;
+  }
+  setResult(ActivityResult{LinkSavedResult{}});
   finish();
 }
 

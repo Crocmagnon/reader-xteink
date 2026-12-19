@@ -779,7 +779,7 @@ void EpubReaderActivity::openLinkMenu(const std::string& url) {
     return;
   }
   startActivityForResult(std::move(menu), [this](const ActivityResult& result) {
-    if (!result.isCancelled) {
+    if (std::holds_alternative<LinkSavedResult>(result.data)) {
       clippingMessage = StrId::STR_LINK_KEPT;
       showClippingMessage = true;
       clippingMessageTime = millis();

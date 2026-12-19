@@ -72,10 +72,15 @@ def run(env):
     make_epub(seed / "links-test.epub", web, dead)
     readeck = stack.readeck_from_env(env)
     hub.sim("dev/scenarios/readerhub-link-save.txt", env, SIM_SD_SEED=str(seed))
+    log = (seed.parent / "sim/readerhub-link-save/log.txt").read_text()
+    before_save = log.split("link queued to save")[0]
+    assert "Link kept" not in before_save, "the notice showed although nothing was saved"
     # The scenario ends on the reader-hub screen: its sync sent the queued link.
     def bookmarks():
-        _, _, data = readeck._call("GET", "?limit=50")
-        found = [b for b in data if marker in b["url"]]
+        found, offset = [], 0
+        while page := readeck._call("GET", f"?limit=100&offset={offset}")[2]:  # no public listing helper in stack.py
+            found += [b for b in page if marker in b["url"]]
+            offset += len(page)
         return found if len(found) == 2 else None
     found = hub.wait_for(bookmarks, f"the two Readeck bookmarks for {marker}")
     print(f"readeck: both links saved ({', '.join(b['url'] for b in found)})")

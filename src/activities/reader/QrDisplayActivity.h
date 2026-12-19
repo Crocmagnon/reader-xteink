@@ -10,8 +10,11 @@ class QrDisplayActivity final : public Activity {
  public:
   // caption: drawn under the code, truncated to the screen width; nothing when empty.
   explicit QrDisplayActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const std::string& textPayload,
-                             std::string caption = "")
-      : Activity("QrDisplay", renderer, mappedInput), textPayload(textPayload), caption(std::move(caption)) {}
+                             std::string caption = "", StrId title = StrId::STR_DISPLAY_QR)
+      : Activity("QrDisplay", renderer, mappedInput),
+        textPayload(textPayload),
+        caption(std::move(caption)),
+        title(title) {}
 
   void onEnter() override;
   void onExit() override;
@@ -21,4 +24,5 @@ class QrDisplayActivity final : public Activity {
  private:
   std::string textPayload;
   std::string caption;
+  StrId title;
 };
