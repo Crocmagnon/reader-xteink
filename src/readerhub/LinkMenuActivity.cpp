@@ -43,14 +43,15 @@ void LinkMenuActivity::activateIndex(const int index) {
 
 int LinkMenuActivity::urlBandHeight() const {
   return static_cast<int>(urlLines.size()) * renderer.getLineHeight(UrlFontId) +
-         UITheme::getInstance().getMetrics().verticalSpacing;
+         2 * UITheme::getInstance().getMetrics().verticalSpacing;
 }
 
 void LinkMenuActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, "");
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
+                 tr(STR_LINK_MENU_TITLE));
   const int lineHeight = renderer.getLineHeight(UrlFontId);
-  int y = metrics.topPadding + metrics.headerHeight;
+  int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
   for (const auto& line : urlLines) {
     renderer.drawText(UrlFontId, UrlMarginX, y, line.c_str());
     y += lineHeight;
