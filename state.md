@@ -10,7 +10,12 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : relecture de la tâche 3 (mise en page de la note, commit 369a5f25) par un relecteur Opus ; puis tâche 4, relecture finale de la branche.
+**Next step** : relecture de la tâche 4 (fenêtre de note, commit 9a690c21) par un relecteur Opus ; puis relecture finale de la branche, label `à tester`, essai de Gabriel sur la X4 Pro.
+
+Tâche 4 : implémentée le 2026-12-19 (9a690c21), description de la PR #77 réécrite. Scénarios footnotes, smoke, boot OK (footnotes rouge puis vert) ; build x4pro OK (RAM 34,8 %, flash 84,2 %) ; 1480 tests hôte. Réserves : `dev/emu-steps/smoke.txt` touche la première entrée, désormais footnotes.epub (émulateur non lancé) ; note longue ~450 octets au lieu de ~2500 ; rafraîchissement plein écran ; fichier du spine non caché ré-extrait à chaque toucher ; rien sur matériel.
+`&nbsp;` avec `<!DOCTYPE html>` : le chapitre lui-même ne s'ouvre pas (« undefined entity ») et la note donne « Note indisponible » : comportement cohérent et préexistant, le mineur correspondant de la tâche 2 est clos (pas de correction).
+
+Tâche 3 : relecture Opus « Approved » sur 369a5f25 le 2026-12-19, aucun Critical/Important. Tâche 3 terminée.
 
 Tâche 3 : implémentée le 2026-12-19 (369a5f25), 1480/1480 tests hôte ; vrai `extractNote` → `buildNotePages` testé. Réserves : stubs de test ajoutés (`Storage.noteTempPath`, `Epub::getCachePath`, `SETTINGS.imageRendering`), chemin images (Epub non nul) sans test hôte.
 
@@ -32,9 +37,11 @@ Mineurs reportés à la relecture finale (elle trie ceux à corriger avant merge
 - Tâche 2 : deux copies du switch d'échappement ; ajout octet par octet lent.
 - Tâche 2 : `reserve` de ~16,4 Ko d'un bloc sans test de mémoire préalable : un échec fait planter (pas d'exceptions) au lieu du message court du design ; à couvrir par la barrière mémoire de la tâche 4 ou un test du plus gros bloc libre avant `reserve`.
 - Tâche 2 : chemin d'erreur de lecture SD sans test (stub `HalFile` sans injection d'erreur).
-- Tâche 2 : sans DOCTYPE à sous-ensemble externe (`<!DOCTYPE html>` EPUB3), `&nbsp;` est une erreur de parse → `Unreadable` (« Note indisponible ») ; vérifier ce que fait le parseur de chapitre dans ce cas : si lui l'accepte, c'est à corriger avant merge.
 - Tâche 2 : une note imbriquée dans la note capturée garde son `epub:type`/`role` → masquée dans la fenêtre (« Plus tard »).
 - Tâche 2 : entité HTML inconnue dans une valeur d'attribut perdue (comme le parseur de chapitre).
+- Tâche 3 : `SETTINGS.imageRendering` passé sans la conversion 3 → 0 du lecteur (`CrossPointSettings.cpp:371`) ; sans effet aujourd'hui.
+- Tâche 3 : échec d'allocation du parseur rapporté `LayoutFailed` au lieu de `LowMemory`.
+- Tâche 3 : pas de test hôte du chemin images (Epub non nul) ni des plafonds 64 pages / 512 éléments.
 - Tâche 1 : drapeau `sup` idempotent, pas de champ de profondeur : accepté par le relecteur.
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
@@ -71,16 +78,14 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Relecteur Opus de la tâche 3 (sous-agent lancé le 2026-12-19, description « Review Task 3 (spec + quality) »), sur
-  150e6632..369a5f25, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-150e6632..369a5f25.diff`. À son
+- Relecteur Opus de la tâche 4 (sous-agent lancé le 2026-12-19, description « Review Task 4 (spec + quality) »), sur
+  96f17092..9a690c21, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-96f17092..9a690c21.diff`. À son
   retour : mineurs ajoutés à la liste ; Critical/Important → boucle `references/fix-loop.md` du skill
-  subagent-driven-development (superpowers 7.0.2) : implémenteur de la tâche 3 (« Implement Task 3: note layout »)
-  relancé via `SendMessage`, commits séparés, puis `review-package <plan> 369a5f25 HEAD` et `re-review-prompt.md`.
-  Ensuite tâche 4 (`bash <skill>/scripts/task-brief <plan> 4`, gabarit `implementer-prompt.md`, implémenteur Sonnet
-  qui committe et pousse ; lui signaler : barrière mémoire avant `extractNote` (le `reserve` de ~16 Ko), mineurs qui
-  le concernent), sa relecture, puis cppcheck/build firmware par moi et relecture finale (`references/final-review.md`,
-  Opus, skill `relecture`, verdict avec SHA, liste des mineurs). S'il a disparu sans rendre compte : relancer la
-  relecture avec le même paquet.
+  subagent-driven-development (superpowers 7.0.2) : implémenteur de la tâche 4 (« Implement Task 4: popup and hook »)
+  relancé via `SendMessage`, commits séparés, puis `review-package <plan> 9a690c21 HEAD` et `re-review-prompt.md`.
+  Ensuite relecture finale de toute la branche 46484242..HEAD (`references/final-review.md`, Opus, skill `relecture`,
+  verdict avec SHA, liste des mineurs), puis label `à tester` sur la PR #77 (quoi essayer sur la X4 Pro), cocher le
+  plan. S'il a disparu sans rendre compte : relancer la relecture avec le même paquet.
 
 ## Pour l'utilisateur, non lu
 
