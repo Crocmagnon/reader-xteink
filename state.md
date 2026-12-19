@@ -10,7 +10,9 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : tâche 4, re-relecture de la correction 1/5 (9bf30285..f6fa3420) par un relecteur Opus ; puis relecture finale de la branche, label `à tester`, essai de Gabriel sur la X4 Pro.
+**Next step** : relecture finale de toute la branche (e9033544..312afe9c) par un relecteur Opus ; puis une seule vague de corrections si besoin, label `à tester` sur la PR #77, essai de Gabriel sur la X4 Pro, CI verte, merge.
+
+Tâche 4 : correction 1/5 re-relue par Opus le 2026-12-19 sur f6fa3420 : les 4 points ADDRESSED, aucun nouveau Critical/Important. Les 4 tâches sont terminées.
 
 Tâche 4, correction 1 (2026-12-19) : 9bf30285 (`footnotes.epub` hors de `dev/sd/`, `mise run sim-footnotes`), 5895f0b6 (décompression promue en `html/<N>.html`), 5aa61a04 (logs), f6fa3420 (`ReaderUtils::detectPageTurn`). smoke-emu, sim footnotes/smoke/boot OK, build x4pro OK, 1480 tests hôte. Home/Power/inclinaison non essayés au simulateur.
 
@@ -49,6 +51,8 @@ Mineurs reportés à la relecture finale (elle trie ceux à corriger avant merge
 - Tâche 4 : assertions du scénario : les WAIT de la fenêtre pourraient matcher la page du lecteur si le masquage régressait (attendre `Entering activity: FootnotePopup`) ; pas de test du toucher dans la boîte, de Left en première page, du mode message.
 - Tâche 4 : rafraîchissement plein écran FAST_REFRESH, page relue sans passe d'anticrénelage gris, sans surlignages ni barre d'état pendant la fenêtre : à juger sur la X4 Pro (propreté après fermeture).
 - Tâche 4 : `PADDING_Y` utilisé comme marge horizontale du message ; générateur EPUB dépendant de Pillow (JPEG non reproductible) ; section libérée → rien affiché (latent).
+- Tâche 4 : `mise.toml:46` `sim-footnotes` lance `python3` hors de `mise run shell` (Pillow absent ailleurs) ; ordre des imports du générateur.
+- Tâche 4 : un appui long (CHAPTER_SKIP / ORIENTATION_CHANGE) dans la fenêtre agit comme une page suivante/précédente.
 - Tâche 1 : drapeau `sup` idempotent, pas de champ de profondeur : accepté par le relecteur.
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
@@ -86,15 +90,15 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Re-relecteur Opus de la tâche 4, correction 1/5 (sous-agent lancé le 2026-12-19, description « Re-review Task 4 fix
-  round 1 »), sur 9a690c21..f6fa3420, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-9a690c21..f6fa3420.diff`.
-  À son retour : tout ADDRESSED sans nouveau Critical/Important → relecture finale de toute la branche 46484242..HEAD
-  (`references/final-review.md` du skill subagent-driven-development, superpowers 7.0.2 ; Opus ; skill `relecture` ;
-  verdict avec SHA ; liste des mineurs ci-dessus), puis label `à tester` sur la PR #77 (quoi essayer sur la X4 Pro :
-  toucher un appel, fenêtre en bas, pages, Home « page suivante », image, fermeture, propreté de l'écran), cocher le
-  plan. Sinon correction 2/5 via `SendMessage` à l'implémenteur de la tâche 4 (« Implement Task 4: popup and hook »),
-  puis `review-package <plan> f6fa3420 HEAD` et re-relecture. S'il a disparu sans rendre compte : relancer la
-  re-relecture avec le même paquet.
+- Relecteur final Opus de toute la branche (sous-agent lancé le 2026-12-19, description « Final whole-branch review
+  #62 »), sur e9033544..312afe9c, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-e9033544..312afe9c.diff`,
+  skill `relecture`, triage des mineurs ci-dessus. À son retour (`references/final-review.md` du skill
+  subagent-driven-development, superpowers 7.0.2) : s'il y a des constats à corriger, UN seul implémenteur Sonnet
+  avec la liste complète (commits séparés), puis UNE re-relecture (`re-review-prompt.md`, Opus, skill `relecture`,
+  verdict avec SHA) sur `review-package <plan> 312afe9c HEAD` ; résidus → rulings. Ensuite : mineurs « plus tard » dans
+  la section « Later » du design, cocher le plan, label `à tester` sur la PR #77 (quoi essayer sur la X4 Pro), vérifier
+  la CI, lister les « Ruling » à Gabriel, supprimer `.superpowers/sdd/2026-12-19-footnote-popup-plan/` après merge.
+  S'il a disparu sans rendre compte : relancer la relecture finale avec le même paquet.
 
 ## Pour l'utilisateur, non lu
 
