@@ -44,7 +44,7 @@ std::string noteImageBasePath(const std::string& cachePath, const std::string& i
   return cachePath + "/img_note_" + imageKey + "_";
 }
 
-NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub>& epub, const std::string& xhtml,
+NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub>& epub, std::string&& xhtml,
                                const std::string& noteFileHref, const std::string& imageKey,
                                const uint16_t viewportWidth, const uint16_t viewportHeight,
                                std::vector<std::unique_ptr<Page>>& pagesOut) {
@@ -66,6 +66,7 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
       Storage.remove(TMP_NOTE_PATH);
       return NotePagesStatus::LayoutFailed;
     }
+    std::string().swap(xhtml);
   }  // closed before the parser reopens the same path
 
   // One fixed allocation; the pages must outlive the parser.

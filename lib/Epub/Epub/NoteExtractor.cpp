@@ -129,7 +129,7 @@ void XMLCALL onStart(void* userData, const XML_Char* name, const XML_Char** atts
     s->depth = 1;
     s->droppedTag.assign(1, false);
     s->note.clear();
-    // One allocation for the whole capture: appends never reallocate, and the result is handed out by swap.
+    // One allocation for the whole capture: appends never reallocate.
     s->note.reserve(s->maxBytes + WRAPPER_BYTES);
     s->append(WRAPPER_OPEN, WRAPPER_OPEN_BYTES);
     s->appendStartTag(name, atts, /*dropNoteMarkers=*/true);
@@ -250,7 +250,8 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
 
   if (state.status == NoteExtractStatus::Ok) {
     state.note += WRAPPER_CLOSE;
-    xhtmlOut.swap(state.note);
+    // Copied to its exact size: handing out the capture's MAX_NOTE_BYTES reserve would keep it alive during layout.
+    xhtmlOut.assign(state.note);
   }
   return state.status;
 }

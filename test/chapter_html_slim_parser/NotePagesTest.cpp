@@ -29,7 +29,7 @@ class NotePagesTest : public ::testing::Test {
   }
 
   NotePagesStatus build(const std::string& xhtml, uint16_t width = 440, uint16_t height = 300) {
-    return buildNotePages(renderer, nullptr, xhtml, "OEBPS/text/ch1.xhtml", "3_n1", width, height, pages);
+    return buildNotePages(renderer, nullptr, std::string(xhtml), "OEBPS/text/ch1.xhtml", "3_n1", width, height, pages);
   }
 
   // Style of the first occurrence of `word` on any page, -1 when absent.

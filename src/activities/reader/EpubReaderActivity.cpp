@@ -3597,10 +3597,9 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
   uint16_t viewportWidth, viewportHeight;
   FootnotePopupActivity::noteViewport(renderer, viewportWidth, viewportHeight);
   std::vector<std::unique_ptr<Page>> notePages;
-  const NotePagesStatus built =
-      buildNotePages(renderer, epub, xhtml, spineHref, imageKey, viewportWidth, viewportHeight, notePages);
   const size_t xhtmlBytes = xhtml.size();
-  xhtml = std::string();
+  const NotePagesStatus built =
+      buildNotePages(renderer, epub, std::move(xhtml), spineHref, imageKey, viewportWidth, viewportHeight, notePages);
   if (built != NotePagesStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), notePagesStatusName(built));
     showNotePopup({});

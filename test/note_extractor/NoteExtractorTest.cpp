@@ -121,6 +121,29 @@ TEST_F(NoteExtractorTest, OverCapNoteWithoutTargetIsSkipped) {
   EXPECT_EQ(extract(body, "small", out), NoteExtractStatus::Ok);
 }
 
+TEST_F(NoteExtractorTest, OutputIsNotPaddedToTheCap) {
+  std::string out;
+  ASSERT_EQ(extract(kTypicalNotes, "ntb-001", out), NoteExtractStatus::Ok);
+  EXPECT_LT(out.capacity(), 1024u);
+}
+
+TEST_F(NoteExtractorTest, ZeroMaxBytesNoteIsTooLarge) {
+  std::string out;
+  EXPECT_EQ(extract(kTypicalNotes, "ntb-001", out, 0), NoteExtractStatus::TooLarge);
+  EXPECT_TRUE(out.empty());
+}
+
+TEST_F(NoteExtractorTest, ZeroMaxBytesOrdinaryTargetIsNotANote) {
+  std::string out;
+  EXPECT_EQ(extract("<h2 id=\"ch3\">Chapter</h2>" + std::string(kTypicalNotes), "ch3", out, 0),
+            NoteExtractStatus::NotANote);
+}
+
+TEST_F(NoteExtractorTest, ZeroMaxBytesMissingIdNotFound) {
+  std::string out;
+  EXPECT_EQ(extract(kTypicalNotes, "nope", out, 0), NoteExtractStatus::IdNotFound);
+}
+
 TEST_F(NoteExtractorTest, EscapesTextAndAttributes) {
   std::string out;
   ASSERT_EQ(extract("<aside epub:type=\"footnote\" id=\"n\" title=\"a &quot;q&quot; &amp; b\">"
