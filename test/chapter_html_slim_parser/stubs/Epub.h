@@ -9,6 +9,8 @@ class Epub {
  public:
   static inline bool enableGifProbeForTest = false;
   std::vector<uint8_t> imageBytes;
+  std::string cachePath;
+  const std::string& getCachePath() const { return cachePath; }
   mutable size_t headerProbes = 0;
   mutable size_t fullExtractions = 0;
   template <typename Output>
