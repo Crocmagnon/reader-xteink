@@ -1,6 +1,6 @@
 # Link menu in the reader: QR code and « Ajouter à Readeck »
 
-Date: 2026-12-19 · Issue: [#59](https://github.com/Crocmagnon/reader-xteink/issues/59) · Status: proposed
+Date: 2026-12-19 · Issue: [#59](https://github.com/Crocmagnon/reader-xteink/issues/59) · Status: accepted (Gabriel, 2026-12-19)
 
 ## Intent
 
