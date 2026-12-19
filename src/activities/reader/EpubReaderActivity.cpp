@@ -3538,29 +3538,34 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     return true;
   }
 
-  // The inflated copy of the spine file is kept by Section; when the chapter was never built, inflate to a
-  // temporary file.
+  // Section reuses `<N>.html` as it finds it, so an inflate promoted here serves the chapter build and later taps.
   const std::string htmlDir = epub->getCachePath() + "/html";
   const std::string spineHref = epub->getSpineItem(spineIndex).href;
-  std::string notePath = htmlDir + "/" + std::to_string(spineIndex) + ".html";
+  const std::string htmlPath = htmlDir + "/" + std::to_string(spineIndex) + ".html";
+  std::string notePath = htmlPath;
   bool temporary = false;
-  if (!Storage.exists(notePath.c_str())) {
-    notePath = htmlDir + "/.tmp_note.html";
-    temporary = true;
+  if (!Storage.exists(htmlPath.c_str())) {
+    const std::string tmpPath = htmlDir + "/.tmp_" + std::to_string(spineIndex) + ".html";
     Storage.mkdir(htmlDir.c_str());
     bool streamed = false;
     {
       HalFile out;
-      if (Storage.openFileForWrite("NOTE", notePath, out)) {
+      if (Storage.openFileForWrite("NOTE", tmpPath, out)) {
         streamed = epub->readItemContentsToStream(spineHref, out, 8192);
         out.close();
       }
     }
     if (!streamed) {
-      Storage.remove(notePath.c_str());
+      Storage.remove(tmpPath.c_str());
       LOG_ERR("NOTE", "%s: cannot inflate %s", href.c_str(), spineHref.c_str());
       showNotePopup({});
       return true;
+    }
+    if (Storage.rename(tmpPath.c_str(), htmlPath.c_str())) {
+      LOG_DBG("NOTE", "Cached %s", htmlPath.c_str());
+    } else {
+      notePath = tmpPath;
+      temporary = true;
     }
   }
 
