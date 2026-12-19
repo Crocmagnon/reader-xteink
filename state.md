@@ -18,7 +18,7 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
       build cache 243 MB restored in 2s (≈ 2× .pio/build: `.cache` duplicates every object, grows forever;
       local clone's `.cache` is 22 GB)
 - [ ] If Gabriel agrees: cache only `.pio/build` + `.cache/.sconsign*.dblite` (bounded size), measure cold + warm
-- [ ] Independent review of 221707f8 (Opus, running)
+- [x] Review of 221707f8 (Opus): no stale-firmware risk found; blocker = cache size (repo Actions cache at 10.0 of 10 GiB)
 - [ ] If the cache works: also run ci.yml on push to `main` (approved by Gabriel, after measurements), document the
       ci.yml cache step in `docs/reader-xteink/AGENTS.md` and the 2026-12-19 fork-identity ADR; review; merge
 
@@ -51,13 +51,15 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Opus reviewer "Review CI cache fix" on SHA 221707f8 (relecture format). Fix in-scope findings, then send the new
-  SHA to the same reviewer.
+- Opus reviewer "Review CI cache fix" (verdict on 221707f8: mergeable after fixes, cache size). Send it the new SHA
+  after the variant change (SendMessage, it compares with range-diff).
 
 ## Pour l'utilisateur, non lu
 
-- Question: limit the CI cache to `.pio/build` + `.cache/.sconsign*.dblite` instead of all of `.cache`? Context:
-  SCons never prunes its CacheDir (local `.cache` = 22 GB); caching all of `.cache` grows the archive every
-  commit (already 243 MB vs 124 MB), toward GitHub's 10 GB limit. The signatures alone suffice since the
-  objects are in `.pio/build`. Recommended: yes, then one more cold + warm measurement (~15 min of CI).
+- Question: which build cache variant? (a) `.pio/build` + `.cache/.sconsign*.dblite`: bounded (~130 MB), but a
+  full rebuild whenever `platformio.ini` changes or a .c/.h is added/removed under src/include/lib
+  (`project.checksum` wipes `.pio/build`); (b) `.cache` only: SCons retrieves objects from its CacheDir, survives
+  those wipes, but grows every commit forever (needs periodic key bump). Recommended: (a).
+- Question: delete dead Actions caches? PR #68 (closed): pio-v2 2.8 GB + pio-v3 1.86 GB + googletest; PR #66:
+  pio-build-v1 ×2 + v2 (390 MB). ~5 GB freed of the 10 GiB, all regenerable. Recommended: yes.
 - Optional: delete the local clone's 22 GB `.cache` (regenerable; next local build is a full one). Not done.
