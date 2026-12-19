@@ -8,13 +8,9 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: retest 2 (2026-12-19, code 79ee0893, CI green on 52232fd7): all OK (title « Lien », URL 3 lines,
-notice fits) except one change: on the QR screen, the header back arrow (and Back) must return to the link menu, a
-tap on the QR closes everything (back to the page); the reader's « Show page as QR » unchanged. Done: aabe4e2a (e2e PASS with both paths;
-shot-4 menu after arrow, shot-5 page after QR tap, checked). Opus review on aabe4e2a: « fusionnable »,
-minors left (scenario does not press the Back button, header comment omits the swipe). CI green on fbfe9c60. Flashed 2026-12-19 (aabe4e2a) for retest 3. Then retest 3 (Back button, swipe, Confirm on the
-QR screen too), push, CI, `gh pr ready 63`, merge per
-docs/reader-xteink/AGENTS.md. If lost: `ListAgents`; else relaunch with this change.
+**Next step**: none on the code: retest 3 OK (2026-12-19, Gabriel: QR back to menu, tap closes all; earlier: QR,
+save, title « Lien », URL 3 lines, notice fits); PR #63 merged on his order. Left: propose deleting the design
+artifact (https://claude.ai/artifact/G1xJ5TiSywfYgfTyL4fwJN), reading over; delete only on his explicit yes.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
 existing link mechanism; save queue in the reader-hub client state; no sync started from the reader (memory rule
@@ -61,6 +57,6 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 
 ## Pour l'utilisateur, non lu
 
-- Implementation done on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63, all four tasks reviewed; the
-  final review's fixes done and re-reviewed (refusals now in `sync.log`); CI running.
-- X4 Pro flashed (c6a72d8e); test steps in https://github.com/Crocmagnon/reader-xteink/pull/63#issuecomment-7864522959.
+- Issue #59 done: PR #63 merged into `main` after three device tests.
+- Proposal: delete the design artifact « reader-xteink: docs/superpowers/specs/2026-12-19-external-link-menu-design.md »
+  (https://claude.ai/artifact/G1xJ5TiSywfYgfTyL4fwJN), its reading is over.
