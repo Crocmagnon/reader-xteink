@@ -31,12 +31,12 @@ CHAP1 = HEAD.format(t="Chapter One") + f"""
 <p>Third reference<a epub:type="noteref" href="notes.xhtml#n3">3</a> opens a long note.</p>
 <p>Fourth reference<a epub:type="noteref" href="notes.xhtml#n4">4</a> opens a note with an image.</p>
 <p>Fifth reference<a epub:type="noteref" href="endnotes.xhtml#e1">5</a> opens an endnote.</p>
-<p>An <a href="chap2.xhtml">ordinary link</a> to the next chapter.</p>
+<p>An <a href="chap2.xhtml#c2">ordinary link</a> to the next chapter.</p>
 <aside epub:type="footnote" role="doc-footnote" id="n2"><p>p.&#160;12 Betanote same file.</p></aside>
 """ + TAIL
 
 CHAP2 = HEAD.format(t="Chapter Two") + """
-<h1>Chapter Two</h1>
+<h1 id="c2">Chapter Two</h1>
 <p>Arrived by an ordinary link.</p>
 """ + TAIL
 

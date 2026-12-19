@@ -53,7 +53,7 @@
 800:TAP:240,100
 0:WAIT:SCREEN: .*Chapter One \| 1/\d+
 
-# An ordinary link still jumps to chapter 2.
+# An ordinary file#id link still jumps to chapter 2: it goes through the inflate and the note extractor first.
 500:TAP:170,567
 0:WAIT:SCREEN: Chapter \| Two \| Arrived \| by \| an \| ordinary \| link
 500:SHOT
