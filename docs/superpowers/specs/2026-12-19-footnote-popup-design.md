@@ -185,3 +185,17 @@ diagnose a book where the popup does not open.
 - Highlights or bookmarks once placed inside a footnote become invisible (nothing is erased); a reading position
   saved inside a note resolves to the neighbouring page. Accepted, as in reader-kobo.
 - Button-only devices (X4 Classic): the same popup should work from the "Links and footnotes" menu; not tested.
+- Code layout: the `openNotePopup` body (~95 lines) could move to a fork file (e.g. `src/util/NoteLookup`), leaving three calls in the reader.
+- `NoteExtractor.cpp` has two copies of the escape switch and appends byte by byte.
+- The inflate copy in `openNotePopup` lacks Section's 3 SD retries.
+- `imageKey` sanitising can collide (`n.1` vs `n_1`) and reuse the first note's image.
+- Notes on `table`/`tr`/`td` are not hidden; an `<li>` note loses its number in the popup.
+- A noteref is raised only through the link branch: `javascript:` and over-long hrefs stay on the baseline, and `<sub><a noteref>` becomes superscript.
+- A parse error after `</html>` gives `Unreadable` instead of `IdNotFound`.
+- No early exit once the target is found in an overflowed capture.
+- Missing extractor tests: the 1 KB read-chunk boundary with exact output, a cap of exactly `maxBytes`, a nested note; no SD read-error test.
+- A note nested in the captured note stays hidden in the popup.
+- A long press in the popup acts as a page turn.
+- No host tests of the image path or of the 64-page / 512-element caps.
+- Scenario: the WAITs could anchor on `Entering activity: FootnotePopup`; the tap inside the box, Left on page 1 and the message mode are not scripted.
+- The test-book generator depends on Pillow; a literal tiny JPEG would make it stdlib-only and reproducible.
