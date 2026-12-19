@@ -11,9 +11,12 @@ skill), fixes as separate commits. No `progress.md` ledger: this file is the sta
 **Next step**: device test 1 (2026-12-19, Gabriel): QR and save work; to fix: URL too truncated (show at least two
 lines, in the menu and under the QR), « Lien gardé » notice overflows the screen left and right. Fixed (pushed): faa0a12f (`BaseTheme::drawPopup`
 wraps up to 3 lines: all popups), feb78f4e (URL up to 3 lines in the menu band under an empty header and under the QR);
-screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). **Opus review running** (background)
-on d1525f85..feb78f4e. Then: fixes if any, CI, ask Gabriel to agree to a new flash, his retest, `gh pr ready 63`, merge
-per docs/reader-xteink/AGENTS.md. Open choices for Gabriel: 3 lines vs 2; empty menu title vs « Lien ».
+screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). Opus review on feb78f4e: « fusionnable », minors only
+(URL band 5 px under the header line; empty title; drawPopup wrap is an upstream diff, generic, accepted). CI: runs
+were all queued behind obsolete runs (each push starts 13 jobs); cancelled the obsolete ones, the head run
+50471245502 (5ed18585) runs, watched in background (`gh run watch`). Waiting for Gabriel: agreement to reflash (code
+feb78f4e) and his choices: 3 URL lines vs 2; empty menu title vs « Lien ». After his retest: `gh pr ready 63`, merge
+per docs/reader-xteink/AGENTS.md.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
 existing link mechanism; save queue in the reader-hub client state; no sync started from the reader (memory rule
