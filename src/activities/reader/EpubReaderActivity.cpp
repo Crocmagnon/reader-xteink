@@ -3518,10 +3518,17 @@ void EpubReaderActivity::showNotePopup(std::vector<std::unique_ptr<Page>> notePa
 }
 
 bool EpubReaderActivity::openNotePopup(const std::string& href) {
-  if (!epub || isWebLink(href.c_str())) return false;
+  if (!epub) return false;
+  if (isWebLink(href.c_str())) {
+    LOG_DBG("NOTE", "%s: not a note link (web link)", href.c_str());
+    return false;
+  }
 
   const auto hashPos = href.find('#');
-  if (hashPos == std::string::npos || hashPos + 1 >= href.size()) return false;
+  if (hashPos == std::string::npos || hashPos + 1 >= href.size()) {
+    LOG_DBG("NOTE", "%s: not a note link (no fragment)", href.c_str());
+    return false;
+  }
   const std::string id = href.substr(hashPos + 1);
   const int spineIndex = href[0] == '#' ? currentSpineIndex : epub->resolveHrefToSpineIndex(href);
   if (spineIndex < 0) {
@@ -3533,7 +3540,8 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
   // the XML parser's own buffers, taken while that block is held.
   constexpr size_t EXTRACT_HEAP_MARGIN = 8 * 1024;
   if (ESP.getMaxAllocHeap() < MAX_NOTE_BYTES + EXTRACT_HEAP_MARGIN) {
-    LOG_ERR("NOTE", "%s: low heap for note extraction (largest block %u)", href.c_str(), ESP.getMaxAllocHeap());
+    LOG_ERR("NOTE", "%s: low heap for note extraction (largest block %u)", href.c_str(),
+            static_cast<unsigned>(ESP.getMaxAllocHeap()));
     showNotePopup({});
     return true;
   }
