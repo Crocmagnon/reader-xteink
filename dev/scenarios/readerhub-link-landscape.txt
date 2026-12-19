@@ -1,0 +1,15 @@
+# The link screen in landscape: SIM_SD_SEED = a copy of dev/sd/ with links-test.epub and /.crosspoint/settings.json
+# {"orientation": 1} (dev/e2e_linkmenu.py makes it). The code, the link and the button must all fit on the 800x480 screen.
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*SD card \| links-test
+500:ENTER
+0:WAIT:SCREEN: Links \| Read \| the \| orchard
+1000:SHOT
+# Normalized: the simulator reads pixel coordinates against the portrait size when it parses the script.
+500:TAP:0.30,0.192
+0:WAIT:SCREEN: .*Add to Readeck
+500:SHOT
+800:BACK
+0:WAIT:SCREEN: Links \| Read \| the \| orchard
+500:QUIT

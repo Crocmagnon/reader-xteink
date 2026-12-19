@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "activities/Activity.h"
+#include "components/UITheme.h"
 #include "components/UiAppHost.h"
 #include "fontIds.h"
 
@@ -33,6 +34,11 @@ class LinkQrActivity final : public Activity, private UiAppHost {
   static void onSaveEvent(const freeink::ui::ActionEvent& event, void* user);
   void buildScreen(UiScreen& screen);
   void save();
-  int qrSize() const { return renderer.getScreenWidth() - 2 * MarginX; }
+  // The whole screen minus the key hints (a side band in landscape), without the bezel insets.
+  Rect safeArea() const;
+  // Square, as wide as the safe area allows; in landscape the height is what is left under the header and above the
+  // link and the button.
+  int qrSize() const;
+  int qrLeft() const { return safeArea().x + (safeArea().width - qrSize()) / 2; }
   int qrTop() const;
 };

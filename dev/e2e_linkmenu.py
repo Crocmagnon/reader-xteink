@@ -70,6 +70,12 @@ def run(env):
     shutil.rmtree(seed, ignore_errors=True)
     shutil.copytree(ROOT / "dev/sd", seed)
     make_epub(seed / "links-test.epub", web, dead)
+    landscape = ROOT / "dev/out/seed-linkmenu-landscape"
+    shutil.rmtree(landscape, ignore_errors=True)
+    shutil.copytree(seed, landscape)
+    (landscape / ".crosspoint").mkdir(exist_ok=True)
+    (landscape / ".crosspoint/settings.json").write_text(json.dumps({"orientation": 1}))
+    hub.sim("dev/scenarios/readerhub-link-landscape.txt", env, SIM_SD_SEED=str(landscape))
     readeck = stack.readeck_from_env(env)
     hub.sim("dev/scenarios/readerhub-link-save.txt", env, SIM_SD_SEED=str(seed))
     log = (seed.parent / "sim/readerhub-link-save/log.txt").read_text()

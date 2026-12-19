@@ -4,6 +4,8 @@
 #include <I18n.h>
 #include <Logging.h>
 
+#include <algorithm>
+
 #include "MappedInputManager.h"
 #include "ReaderHooks.h"
 #include "components/UITheme.h"
@@ -15,7 +17,7 @@ void LinkQrActivity::onEnter() {
   Activity::onEnter();
   // Read once here: hubConfigured() reads config.json.
   showSave = readerhub::hubConfigured();
-  urlLines = renderer.wrappedText(UrlFontId, url.c_str(), renderer.getScreenWidth() - 2 * MarginX, UrlMaxLines);
+  urlLines = renderer.wrappedText(UrlFontId, url.c_str(), safeArea().width - 2 * MarginX, UrlMaxLines);
   resetUi();
   app.on(ACTION_SAVE, &LinkQrActivity::onSaveEvent, this);
   app.setScreen(&LinkQrActivity::screenTrampoline, this);
@@ -53,9 +55,25 @@ void LinkQrActivity::save() {
   finish();
 }
 
+Rect LinkQrActivity::safeArea() const {
+  const Rect content = UITheme::getContentArea(renderer);
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true);
+  return Rect{safe.x - content.x, safe.y - content.y, renderer.getScreenWidth() - content.width + safe.width,
+              renderer.getScreenHeight() - content.height + safe.height};
+}
+
+int LinkQrActivity::qrSize() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect area = safeArea();
+  const int linkHeight = static_cast<int>(urlLines.size()) * renderer.getLineHeight(UrlFontId);
+  const int buttonHeight = showSave ? metrics.verticalSpacing + app.theme().rowHeight : 0;
+  const int heightLeft = area.y + area.height - qrTop() - 2 * metrics.verticalSpacing - linkHeight - buttonHeight;
+  return std::min(area.width - 2 * MarginX, heightLeft);
+}
+
 int LinkQrActivity::qrTop() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  return metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  return safeArea().y + metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
 }
 
 void LinkQrActivity::screenTrampoline(UiScreen& screen, void* user) {
@@ -77,23 +95,21 @@ void LinkQrActivity::buildScreen(UiScreen& screen) {
   button.styles.normal.borderWidth = 1;
   button.text = theme.bodyText;
   button.radius = theme.controlRadius;
-  screen.button(button, fui::Rect{MarginX, static_cast<int16_t>(y), static_cast<int16_t>(qrSize()),
-                                  static_cast<int16_t>(theme.rowHeight)});
+  screen.button(button, fui::Rect{static_cast<int16_t>(qrLeft()), static_cast<int16_t>(y),
+                                  static_cast<int16_t>(qrSize()), static_cast<int16_t>(theme.rowHeight)});
 }
 
 void LinkQrActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight},
-                 tr(STR_LINK_MENU_TITLE));
+  GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true), tr(STR_LINK_MENU_TITLE));
 
-  // A square of the full width: the code fills it, as in QrDisplayActivity.
-  QrUtils::drawQrCode(renderer, Rect{MarginX, qrTop(), qrSize(), qrSize()}, url);
+  QrUtils::drawQrCode(renderer, Rect{qrLeft(), qrTop(), qrSize(), qrSize()}, url);
 
   const int lineHeight = renderer.getLineHeight(UrlFontId);
   int y = qrTop() + qrSize() + metrics.verticalSpacing;
   for (const auto& line : urlLines) {
-    renderer.drawText(UrlFontId, MarginX, y, line.c_str());
+    renderer.drawText(UrlFontId, safeArea().x + MarginX, y, line.c_str());
     y += lineHeight;
   }
 
