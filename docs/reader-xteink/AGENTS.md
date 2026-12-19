@@ -31,10 +31,10 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
+  `docs/superpowers/`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
-  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and our own workflow `.github/workflows/reader-xteink-release.yml`. Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted). Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, 10 builds, unit tests) runs on every PR and must be green. PR titles
@@ -473,6 +473,10 @@ fast-forward (`git push origin <merge>:main` while `main` is still its first par
 squash button (the only one the repository allows): a squash drops upstream's history, and the next merge
 would replay those commits as conflicts. GitHub then marks the PR merged. This push to `main` is done only on Gabriel's explicit order.
 
+After the merge, check that no deleted file came back: upstream may add a file at a deleted path without any
+conflict. `git ls-files .github/FUNDING.yml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md` must print
+nothing; `git rm` what it lists (amend the merge commit if it is already created, `git commit --amend`).
+
 Resolving conflicts, by file:
 
 - `README.md`: keep ours (`git checkout --ours README.md && git add README.md`). Then look at upstream's change
@@ -485,6 +489,9 @@ Resolving conflicts, by file:
   keep both sides (our `/dev/out/` line).
 - `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
   normally do not conflict); `reader-xteink-release.yml` is ours.
-- Anything else, where fork code in `src/` or `lib/` meets upstream changes: resolve by hand, then build
+- `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
+  `python3 scripts/gen_i18n.py lib/I18n/translations lib/I18n/` (see `.agents/rules/generated-files-cache.md`,
+  "Translation workflow").
+- Anything else (fork code in `src/`, `lib/`, `test/` meeting upstream changes): resolve by hand, then build
   (`mise run build`, `mise run sim-build`) and run `mise run smoke-sim` and `mise run smoke-emu`. CI runs the unit
   tests on the PR.

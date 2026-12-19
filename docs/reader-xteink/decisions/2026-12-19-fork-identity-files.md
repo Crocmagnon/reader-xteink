@@ -12,7 +12,7 @@ measured on `upstream/develop` (commits in the last 6 months, in the last 3 in p
 - `README.md`: 22 (11)
 - `.github/FUNDING.yml`: 0 (last change May 2026)
 - `.github/ISSUE_TEMPLATE/`: 4 (0)
-- `.github/PULL_REQUEST_TEMPLATE.md`: 1 (6 months)
+- `.github/PULL_REQUEST_TEMPLATE.md`: 1 (0)
 - `.github/workflows/release.yml` and `release_candidate.yml`: about 14 each
 - `USER_GUIDE.md`: 60
 
@@ -43,6 +43,7 @@ Conflicts on these files are resolved as described in `docs/reader-xteink/AGENTS
 ## Consequences
 
 - `README.md` conflicts on most upstream merges; we keep ours.
-- The deleted files (the PR template changes about once in 6 months) give modify/delete conflicts when upstream changes them (rare: 0 to 4 commits in 6 months);
-  we keep the deletion.
+- The deleted files give modify/delete conflicts when upstream changes them (rare: 0 to 4 commits in 6 months); we keep the
+  deletion. Upstream may also add a file at a deleted path with no conflict (it did for the issue templates and
+  `FUNDING.yml`), so the merge procedure checks for them with `git ls-files`.
 - Upstream's README changes, such as new reader features, are not reflected. Our README links to upstream instead.
