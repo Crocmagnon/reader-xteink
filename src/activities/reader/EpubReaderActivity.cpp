@@ -3536,15 +3536,11 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     return false;
   }
 
-  // extractNote reserves one block of MAX_NOTE_BYTES up front and aborts when it cannot get it; the margin covers
-  // the XML parser's own buffers, taken while that block is held.
+  // extractNote reserves one block of MAX_NOTE_BYTES up front; the margin covers the XML parser's own buffers, taken
+  // while that block is held. Without that room it only classifies the target (maxBytes 0 reserves nothing), so an
+  // ordinary link still jumps.
   constexpr size_t EXTRACT_HEAP_MARGIN = 8 * 1024;
-  if (ESP.getMaxAllocHeap() < MAX_NOTE_BYTES + EXTRACT_HEAP_MARGIN) {
-    LOG_ERR("NOTE", "%s: low heap for note extraction (largest block %u)", href.c_str(),
-            static_cast<unsigned>(ESP.getMaxAllocHeap()));
-    showNotePopup({});
-    return true;
-  }
+  const bool lowHeap = ESP.getMaxAllocHeap() < MAX_NOTE_BYTES + EXTRACT_HEAP_MARGIN;
 
   // Section reuses `<N>.html` as it finds it, so an inflate promoted here serves the chapter build and later taps.
   const std::string htmlDir = epub->getCachePath() + "/html";
@@ -3578,11 +3574,17 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
   }
 
   std::string xhtml;
-  const NoteExtractStatus extracted = extractNote(notePath, id.c_str(), MAX_NOTE_BYTES, xhtml);
+  const NoteExtractStatus extracted = extractNote(notePath, id.c_str(), lowHeap ? 0 : MAX_NOTE_BYTES, xhtml);
   if (temporary) Storage.remove(notePath.c_str());
   if (extracted == NoteExtractStatus::NotANote || extracted == NoteExtractStatus::IdNotFound) {
     LOG_INF("NOTE", "%s: not a note link (%s)", href.c_str(), noteExtractStatusName(extracted));
     return false;
+  }
+  if (lowHeap) {
+    LOG_ERR("NOTE", "%s: low heap for note extraction (largest block %u)", href.c_str(),
+            static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    showNotePopup({});
+    return true;
   }
   if (extracted != NoteExtractStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), noteExtractStatusName(extracted));
