@@ -3016,16 +3016,18 @@ class ChapterNoteMarkupTest : public ChapterWebLinkTest {
 };
 
 TEST_F(ChapterNoteMarkupTest, FootnoteAsideIsHidden) {
-  parseHtml("<p>Body</p><aside epub:type=\"footnote\" id=\"n1\"><p>Hidden</p></aside>");
+  parseHtml("<p>Body</p><aside epub:type=\"footnote\" id=\"n1\"><p>Hidden</p></aside><p>After</p>");
   EXPECT_TRUE(hasText("Body"));
+  EXPECT_TRUE(hasText("After"));
   EXPECT_FALSE(hasText("Hidden"));
 }
 
 TEST_F(ChapterNoteMarkupTest, FootnotesContainerAndHeadingHidden) {
   parseHtml(
       "<p>Body</p><section epub:type=\"footnotes\"><h2>Notes</h2><aside epub:type=\"footnote\" "
-      "id=\"n1\"><p>Gone</p></aside></section>");
+      "id=\"n1\"><p>Gone</p></aside></section><p>After</p>");
   EXPECT_TRUE(hasText("Body"));
+  EXPECT_TRUE(hasText("After"));
   EXPECT_FALSE(hasText("Notes"));
   EXPECT_FALSE(hasText("Gone"));
 }
