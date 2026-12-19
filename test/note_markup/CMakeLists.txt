@@ -1,0 +1,3 @@
+add_executable(NoteMarkupTest NoteMarkupTest.cpp)
+target_link_libraries(NoteMarkupTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(NoteMarkupTest)

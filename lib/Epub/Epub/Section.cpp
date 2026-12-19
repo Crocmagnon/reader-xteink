@@ -94,7 +94,8 @@ namespace {
 // v80: Small caps measure with a smaller font size when one exists.
 // v81: Support final shaping of Arabic ae (U+06D5)
 // v82: http(s) links become page links.
-constexpr uint8_t SECTION_FILE_VERSION = 82;
+// v83: footnotes hidden, note references raised.
+constexpr uint8_t SECTION_FILE_VERSION = 83;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects

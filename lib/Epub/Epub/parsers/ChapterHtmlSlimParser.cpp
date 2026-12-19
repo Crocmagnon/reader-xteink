@@ -18,6 +18,7 @@
 #include <new>
 
 #include "Epub.h"
+#include "Epub/NoteMarkup.h"
 #include "Epub/Page.h"
 #include "Epub/VisibleTextUtils.h"
 #include "Epub/WebLink.h"
@@ -2212,6 +2213,13 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     return;
   }
 
+  // Footnotes are shown in a popup, not in the flow.
+  if (NoteMarkup::isHiddenFootnote(atts)) {
+    self->skipUntilDepth = self->depth;
+    self->depth += 1;
+    return;
+  }
+
   // Skip blocks with role="doc-pagebreak" and epub:type="pagebreak"
   if (atts != nullptr) {
     for (int i = 0; atts[i]; i += 2) {
@@ -2273,6 +2281,10 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       applyInlinePresentationToEntry(entry, cssStyle);
       applyDirectionToEntry(entry, cssStyle);
       applyVerticalAlignToEntry(entry, cssStyle);
+      if (NoteMarkup::isNoteRef(atts)) {
+        entry.hasSup = true;
+        entry.sup = true;
+      }
       self->inlineStyleStack.push_back(entry);
       self->updateEffectiveInlineStyle();
 
