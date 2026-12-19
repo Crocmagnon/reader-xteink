@@ -51,7 +51,7 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
   Task 3, the refusal line hides a later « Wi-Fi off » / « not configured » line until the next pass (could be cleared
   on the Wi-Fi popup path), and a Wi-Fi join with no sync clears it (`running()` vs `syncing()`, accepted).
 - Reader-hub local stack: subagents start it only if down and stop it only if they started it. On 2026-12-19 the
-  Task 4 implementer's first start overlapped Issue 120's run (killed at once, down.sh); Issue 120's session was told.
+  Task 4 implementer's first start overlapped Issue 120's run (killed at once, down.sh); no harm on Issue 120's side, it no longer needs it.
 
 ## Pour l'utilisateur, non lu
 
