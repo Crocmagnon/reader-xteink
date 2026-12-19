@@ -28,6 +28,8 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
       (digest-pinned `uses:` + our trigger/cache step). d0524c0e pins every action of ci.yml and
       reader-xteink-release.yml by commit digest (`# vX.Y.Z`, same commits as the current major tags)
 - [ ] Re-review of d0524c0e, green CI on it, then `gh pr ready 66` and ask Gabriel to merge
+- [ ] PR #66 closes the topic: last commit deletes `state.md` (state-only, review holds), then give Gabriel the
+      « Later » lines and the unobserved points (first push to `main`, a PR restoring main's cache) in the reply
 - [x] Review of 221707f8 (Opus): no stale-firmware risk found; blocker = cache size (repo Actions cache at 10.0 of 10 GiB)
 
 **Next step**: re-review verdict on d0524c0e and its CI; then `gh pr ready 66` and ask Gabriel to merge (merge
