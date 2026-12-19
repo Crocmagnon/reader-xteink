@@ -132,17 +132,17 @@ reader-hub's local stack for the end-to-end check.
   saves the state at once; true when the link is queued (also when already queued), false when reader-hub is not
   configured or the state cannot be saved. Never starts a sync. Used by Task 4.
 
-- [ ] **Step 1:** In `SyncRunner.cpp` after `applyReply`: log each refused save to `sync.log`
+- [x] **Step 1:** In `SyncRunner.cpp` after `applyReply`: log each refused save to `sync.log`
   (`save refused <id>: <error>`) and keep the first refusal's text in `HubSession` as a one-shot message
   (`std::string takeSaveRefusal()`; not persisted). Log the count of saves sent with the request.
-- [ ] **Step 2:** In `ReaderHubActivity`, when `takeSaveRefusal()` is non-empty, the status line shows
+- [x] **Step 2:** In `ReaderHubActivity`, when `takeSaveRefusal()` is non-empty, the status line shows
   `STR_RH_SAVE_REFUSED` with that text, or `STR_RH_UNKNOWN_ERROR` when the text is empty, in place of the sync time,
   once.
-- [ ] **Step 3:** Add the strings of Global Constraints (`STR_LINK_SHOW_QR`, `STR_LINK_ADD_READECK`,
+- [x] **Step 3:** Add the strings of Global Constraints (`STR_LINK_SHOW_QR`, `STR_LINK_ADD_READECK`,
   `STR_LINK_KEPT`, `STR_RH_SAVE_REFUSED`, `STR_RH_UNKNOWN_ERROR`), regenerate i18n.
-- [ ] **Step 4:** `mise run build` and `mise run sim-build` succeed; existing reader-hub scenarios
+- [x] **Step 4:** `mise run build` and `mise run sim-build` succeed; existing reader-hub scenarios
   (`readerhub-sync.txt`) still pass against the local stack.
-- [ ] **Step 5: Commit** `feat(reader-hub): send queued links with the sync, show refusals`.
+- [x] **Step 5: Commit** `feat(reader-hub): send queued links with the sync, show refusals`.
 
 ### Task 4: Link menu in the reader
 
