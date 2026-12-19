@@ -2967,14 +2967,18 @@ class ChapterWebLinkTest : public ChapterBlockDecorationTest {
     file.close();
     ASSERT_TRUE(parser.parseAndBuildPages());
   }
+  void finish() {
+    if (parser.currentPage) pages.push_back(std::move(parser.currentPage));
+  }
   std::vector<PageLink> allLinks() {
     std::vector<PageLink> found;
-    if (parser.currentPage) pages.push_back(std::move(parser.currentPage));
+    finish();
     for (const auto& page : pages) found.insert(found.end(), page->links.begin(), page->links.end());
     return found;
   }
   size_t footnoteCount() {
     size_t count = 0;
+    finish();
     for (const auto& page : pages) count += page->footnotes.size();
     return count + parser.pendingFootnotes.size();
   }
@@ -3025,6 +3029,15 @@ TEST_F(ChapterWebLinkTest, WebLinkAcrossBlocksKeepsTarget) {
   const auto links = allLinks();
   ASSERT_GE(links.size(), 2u);
   for (const auto& l : links) EXPECT_STREQ(l.href, "https://e.com/x");
+  EXPECT_EQ(footnoteCount(), 0u);
+}
+
+TEST_F(ChapterWebLinkTest, WebLinkAcrossLineBreakKeepsTarget) {
+  parseHtml("<p><a href=\"https://e.com/x\">alpha<br/>beta</a></p>");
+  const auto links = allLinks();
+  ASSERT_GE(links.size(), 2u);
+  for (const auto& l : links) EXPECT_STREQ(l.href, "https://e.com/x");
+  EXPECT_NE(links.front().y, links.back().y);
   EXPECT_EQ(footnoteCount(), 0u);
 }
 
