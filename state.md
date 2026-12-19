@@ -16,7 +16,8 @@ screenshots checked by me (`dev/out/sim/scratch-linkmenu-long/shot-2..4.png`). O
 were all queued behind obsolete runs (each push starts 13 jobs); cancelled the obsolete ones, the head run
 50471245502 (5ed18585) runs, watched in background (`gh run watch`). Gabriel: 3 URL lines OK (2026-12-19). He asked for a side-by-side image of the menu, empty title vs « Lien »:
 Sonnet subagent renders it (background, temporary uncommitted code change, reverted after) into
-`dev/out/sim/compare-menu-title/compare.png`; show it to him, apply his choice, then ask to reflash. After his retest: `gh pr ready 63`, merge
+`dev/out/sim/compare-menu-title/compare.png`; show it to him, apply his choice, then flash (Gabriel agreed
+2026-12-19, device plugged in: « ok pour flash après choix »; does not carry over a /clear, ask again then). After his retest: `gh pr ready 63`, merge
 per docs/reader-xteink/AGENTS.md.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
