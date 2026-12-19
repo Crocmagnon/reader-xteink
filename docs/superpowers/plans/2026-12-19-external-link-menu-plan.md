@@ -60,7 +60,7 @@ reader-hub's local stack for the end-to-end check.
   `http://`/`https://`, scheme case-insensitive). Used by Task 4. Pages carry web links in `Page::links` as
   `PageLink` with the full URL in `href`; `Page::footnotes` never holds a web link.
 
-- [ ] **Step 1: Write the failing tests** (in the existing parser test file, using its page-building helpers):
+- [x] **Step 1: Write the failing tests** (in the existing parser test file, using its page-building helpers):
   - `WebLinkBecomesPageLink`: `<p>See <a href="https://example.com/a">this</a>.</p>` → one `PageLink` with href
     `https://example.com/a`, zero footnotes.
   - `WebLinkSchemeCaseInsensitive`: `HTTPS://Example.com` → one `PageLink`.
@@ -71,13 +71,13 @@ reader-hub's local stack for the end-to-end check.
   - `InternalLinkStillFootnote`: an existing internal footnote link keeps its footnote entry (guards regression).
   - `MailtoStaysText`: `mailto:` → no `PageLink`.
   - `isWebLink` unit cases: `http://a`, `HTTP://a` true; `ftp://a`, `#x`, `ch2.xhtml`, `""`, `nullptr` false.
-- [ ] **Step 2: Run** `cmake -S test -B build/test && cmake --build build/test --target ChapterHtmlSlimParserTest && build/test/chapter_html_slim_parser/ChapterHtmlSlimParserTest`: the new tests FAIL (no link for web hrefs).
-- [ ] **Step 3: Implement.** Add `WebLink.h`. In the `<a>` handler, a web link gets a link target and the underline
+- [x] **Step 2: Run** `cmake -S test -B build/test && cmake --build build/test --target ChapterHtmlSlimParserTest && build/test/chapter_html_slim_parser/ChapterHtmlSlimParserTest`: the new tests FAIL (no link for web hrefs).
+- [x] **Step 3: Implement.** Add `WebLink.h`. In the `<a>` handler, a web link gets a link target and the underline
   like an internal one, but `currentFootnote.href` stays empty so the link end creates no footnote entry; the
   re-add at ~934 must then take the href from the link target, not from `currentFootnote.href` (keep a parser
   field for the current link's href). `javascript:` stays excluded. Bump `SECTION_FILE_VERSION` to 82.
-- [ ] **Step 4: Run** the suite: all PASS, including the existing ones. Run `ctest --test-dir build/test -R "page_link|chapter" --output-on-failure`.
-- [ ] **Step 5: Commit** `feat(reader): web links in EPUBs become tappable links`.
+- [x] **Step 4: Run** the suite: all PASS, including the existing ones. Run `ctest --test-dir build/test -R "page_link|chapter" --output-on-failure`.
+- [x] **Step 5: Commit** `feat(reader): web links in EPUBs become tappable links`.
 
 ### Task 2: Save queue in the reader-hub client
 
