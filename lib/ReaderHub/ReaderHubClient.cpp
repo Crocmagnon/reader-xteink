@@ -80,6 +80,14 @@ void ReaderHubClient::queueMarkUnread(const std::string& doc) {
   queue.push_back(std::move(u));
 }
 
+bool ReaderHubClient::queueSave(const std::string& url) {
+  for (const SaveRequest& s : saves) {
+    if (s.url == url) return false;
+  }
+  saves.push_back(SaveRequest{newId(rngCtx), url});
+  return true;
+}
+
 std::string ReaderHubClient::buildRequest(std::vector<std::string>& sentIds) {
   sentIds.clear();
   sentIds.reserve(queue.size());
@@ -87,7 +95,7 @@ std::string ReaderHubClient::buildRequest(std::vector<std::string>& sentIds) {
     u.sent = true;
     sentIds.push_back(u.id);
   }
-  return encodeSyncRequest(queue, held);
+  return encodeSyncRequest(queue, held, saves);
 }
 
 std::string ReaderHubClient::status(const std::string& doc) const {
@@ -163,6 +171,16 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
       std::remove_if(queue.begin(), queue.end(),
                      [&](const Update& u) { return std::find(sentIds.begin(), sentIds.end(), u.id) != sentIds.end(); }),
       queue.end());
+  // A save the reply answers is done, accepted or refused; one queued since stays.
+  saves.erase(std::remove_if(saves.begin(), saves.end(),
+                             [&](const SaveRequest& s) {
+                               return std::any_of(reply.saves.begin(), reply.saves.end(),
+                                                  [&](const SaveResult& r) { return r.id == s.id; });
+                             }),
+              saves.end());
+  for (SaveResult& r : reply.saves) {
+    if (!r.ok) result.refused.push_back(std::move(r));
+  }
   // Numbered cycles: queued updates cite the number, and our own unread is not a newer cycle.
   const auto& tokens = reply.tokens;
   for (Update& u : queue) {

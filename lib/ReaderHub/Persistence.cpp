@@ -292,6 +292,12 @@ bool writeState(const ReaderHubClient& c, const SyncStatus& status, const StateS
       w.i32(rk.rank);
     }
   }
+
+  w.u32(c.saves.size());
+  for (const auto& s : c.saves) {
+    w.str(s.id);
+    w.str(s.url);
+  }
   return w.finish();
 }
 
@@ -299,6 +305,7 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
   Reader r(source);
   auto fail = [&](StateLoad why) {
     c.queue.clear();
+    c.saves.clear();
     c.docs.clear();
     c.toApply.clear();
     c.manifest = {};
@@ -374,6 +381,16 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
       d.ranks.push_back(rk);
     }
     c.manifest.documents.push_back(std::move(d));
+  }
+
+  c.saves.clear();
+  if (version >= 3) {
+    for (uint32_t i = 0, n = r.count(); i < n && r.ok; i++) {
+      SaveRequest s;
+      s.id = r.str();
+      s.url = r.str();
+      c.saves.push_back(std::move(s));
+    }
   }
 
   const uint32_t expected = r.checksum();

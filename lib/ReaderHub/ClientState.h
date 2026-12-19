@@ -47,4 +47,18 @@ struct AdoptedState {
   bool operator==(const AdoptedState&) const = default;
 };
 
+// A link to save to Readeck through the hub.
+struct SaveRequest {
+  std::string id, url;
+
+  bool operator==(const SaveRequest&) const = default;
+};
+
+// The hub's answer to a SaveRequest; error is empty when the server gave none.
+struct SaveResult {
+  std::string id;
+  bool ok = false;
+  std::string error;
+};
+
 }  // namespace readerhub

@@ -13,7 +13,7 @@ bool isTrue(const char* v, const size_t len, const bool isString) {
 }
 }  // namespace
 
-// Depths: 1 the reply object, 2 its arrays (libraries, groups, documents) and tokens, 3 their
+// Depths: 1 the reply object, 2 its arrays (libraries, groups, documents, saves) and tokens, 3 their
 // items, 4 a document's authors, state and ranks, 5 the state's position.
 
 ManifestReader::ManifestReader(const size_t expectedDocuments)
@@ -65,6 +65,8 @@ void ManifestReader::onStart() {
     manifest.libraries.emplace_back();
   } else if (section == "groups") {
     manifest.groups.emplace_back();
+  } else if (section == "saves") {
+    saves.emplace_back();
   }
 }
 
@@ -111,6 +113,13 @@ void ManifestReader::readValue(const std::string& k, const char* v, const size_t
     if (k == "id") l.id.assign(v, len);
     if (k == "name") l.name.assign(v, len);
     if (k == "group") l.group.assign(v, len);
+    return;
+  }
+  if (section == "saves" && depth == 3) {
+    SaveResult& s = saves.back();
+    if (k == "id" && isString) s.id.assign(v, len);
+    if (k == "ok") s.ok = isTrue(v, len, isString);
+    if (k == "error" && isString) s.error.assign(v, len);
     return;
   }
   if (section == "groups" && depth == 3 && isString) {

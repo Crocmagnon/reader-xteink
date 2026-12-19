@@ -68,6 +68,7 @@ class ManifestReader {
   Manifest manifest;
   std::vector<AdoptedState> states;   // states[i]: the reading state of manifest.documents[i]
   std::map<std::string, int> tokens;  // cycle token -> cycle number
+  std::vector<SaveResult> saves;      // the answers to the request's saves
 
  private:
   static constexpr int MAX_DEPTH = 6;

@@ -109,7 +109,8 @@ void appendUpdate(std::string& out, const Update& u) {
 
 }  // namespace
 
-std::string encodeSyncRequest(const std::vector<Update>& updates, const std::map<std::string, std::string>& held) {
+std::string encodeSyncRequest(const std::vector<Update>& updates, const std::map<std::string, std::string>& held,
+                              const std::vector<SaveRequest>& saves) {
   std::string out;
   out.reserve(64 + updates.size() * 320 + held.size() * 80);
   out += "{\"updates\":[";
@@ -126,7 +127,18 @@ std::string encodeSyncRequest(const std::vector<Update>& updates, const std::map
     out += ':';
     appendString(out, version);
   }
-  out += "},\"saves\":[]}";
+  out += "},\"saves\":[";
+  for (size_t i = 0; i < saves.size(); i++) {
+    if (i) out += ',';
+    out += '{';
+    appendKey(out, "id");
+    appendString(out, saves[i].id);
+    out += ',';
+    appendKey(out, "url");
+    appendString(out, saves[i].url);
+    out += '}';
+  }
+  out += "]}";
   return out;
 }
 
