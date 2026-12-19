@@ -41,7 +41,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
-- Renovate (`renovate.json`) updates the actions of `ci.yml` and `reader-xteink-release.yml` monthly, and nothing else.
+- Renovate (`renovate.json`) updates the actions of `ci.yml` and `reader-xteink-release.yml` monthly, pinned by commit digest (the version in a comment), and nothing else.
 
 ## Commands
 
