@@ -21,4 +21,4 @@ Nothing.
 
 ## Pour l'utilisateur, non lu
 
-- Design to read and approve: see the artifact link given in the reply (`reader-xteink: docs/superpowers/specs/2026-12-19-external-link-menu-design.md`).
+- Design to read and approve: https://claude.ai/artifact/G1xJ5TiSywfYgfTyL4fwJN.
