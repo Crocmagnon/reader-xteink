@@ -31,11 +31,13 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
-  appended to `platformio.ini`, and `.gitignore` lines. Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  `docs/superpowers/`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
+  appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
+  (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
+  `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
-- CI (`CI (build)`: clang-format, cppcheck, 10 builds, unit tests) runs on every PR and must be green. PR titles
+- CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and must be green. PR titles
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
@@ -470,3 +472,30 @@ On a branch from `main`: `git fetch upstream && git merge upstream/develop`, res
 fast-forward (`git push origin <merge>:main` while `main` is still its first parent), not with the PR's
 squash button (the only one the repository allows): a squash drops upstream's history, and the next merge
 would replay those commits as conflicts. GitHub then marks the PR merged. This push to `main` is done only on Gabriel's explicit order.
+
+After the merge, check that no deleted file came back: upstream may add a file at a deleted path without any
+conflict. `git ls-files .github/FUNDING.yml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md` must print
+nothing; `git rm -f <path>` what it lists (`-f`: in a conflicted merge the file upstream just added is staged,
+and plain `git rm` refuses; the content removed is upstream's) (amend the merge commit if it is already created, `git commit --amend`).
+
+Resolving conflicts, by file:
+
+- `README.md`: keep ours (`git checkout --ours README.md && git add README.md`). Then look at upstream's change
+  (`git diff <merge-base> upstream/develop -- README.md`) only to see whether it makes a claim of our README wrong.
+- `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/*`, `.github/PULL_REQUEST_TEMPLATE.md` (modify/delete): keep the
+  deletion (`git rm -f <path>`).
+- `AGENTS.md` (`CLAUDE.md` is a symlink to it): keep our top block (the quoted lines before `# CrossPoint Reader
+  agent guide`) and take upstream's changes below it.
+- `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
+  keep both sides (our `/dev/out/` line).
+- `.github/workflows/ci.yml`: in the build matrix keep our single `x4pro` entry (a new upstream board is a
+  conflict there); take upstream's version of every other hunk.
+- Other `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
+  normally do not conflict); `reader-xteink-release.yml` is ours.
+- `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
+  `python3 scripts/gen_i18n.py lib/I18n/translations lib/I18n/` (see `.agents/rules/generated-files-cache.md`,
+  "Translation workflow"). This only checks that the merged YAML generates: the generated files are git-ignored
+  and the build regenerates them, so there is nothing to commit.
+- Anything else (fork code in `src/`, `lib/`, `test/` meeting upstream changes): resolve by hand, then build
+  (`mise run build`, `mise run sim-build`) and run `mise run smoke-sim` and `mise run smoke-emu`. CI runs the unit
+  tests on the PR.
