@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -828,9 +829,9 @@ Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) cons
   int textWidth = renderer.getTextWidth(UI_12_FONT_ID, message, popupFontFamily);
   if (textWidth > maxTextWidth) {
     wrapped = renderer.wrappedText(UI_12_FONT_ID, message, maxTextWidth, PopupMaxLines, popupFontFamily);
-    textWidth = 0;
-    for (const auto& line : wrapped)
-      textWidth = std::max(textWidth, renderer.getTextWidth(UI_12_FONT_ID, line.c_str(), popupFontFamily));
+    textWidth = std::accumulate(wrapped.begin(), wrapped.end(), 0, [&](const int widest, const std::string& line) {
+      return std::max(widest, renderer.getTextWidth(UI_12_FONT_ID, line.c_str(), popupFontFamily));
+    });
   }
   const int lineCount = wrapped.empty() ? 1 : static_cast<int>(wrapped.size());
   const int w = textWidth + marginX * 2;
