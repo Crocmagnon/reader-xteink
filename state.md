@@ -8,7 +8,9 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: wait for CI on c6a72d8e (background `gh pr checks 63 --watch`), then CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
+**Next step**: Gabriel tests on the X4 Pro (flashed 2026-12-19 from c6a72d8e, at his request; label `à tester` +
+test steps comment on PR #63); meanwhile CI (background `gh pr checks 63 --watch`): when green, `gh pr ready 63`;
+after his test passes, merge per docs/reader-xteink/AGENTS.md (squash, --match-head-commit), then CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
 merge after his device test.
 
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
@@ -58,4 +60,4 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 
 - Implementation done on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63, all four tasks reviewed; the
   final review's fixes done and re-reviewed (refusals now in `sync.log`); CI running.
-- Later, he will be asked to agree to a flash of the X4 Pro and to test (spec "Verification on the X4 Pro").
+- X4 Pro flashed (c6a72d8e); test steps in https://github.com/Crocmagnon/reader-xteink/pull/63#issuecomment-7864522959.
