@@ -11,12 +11,17 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
 - [x] Run 50494118146 attempt 1 (cold for v2): 833 compiled, build step 7m02s; cppcheck step 3m14s
 - [x] Attempt 2 (warm v2, both caches restored, build cache 124 MB): still 833 compiled, NimBLE and
       FrameworkArduino included; build step 4m31s (gain = packages cache only)
-- [ ] Diagnose why SCons recompiles everything despite a restored `.pio/build` (Opus subagent), or drop the trial
+- [x] Diagnosis (Opus): `platformio.ini:3` `build_cache_dir = .cache` puts the SCons signature db
+      (`.sconsign313.dblite`) and CacheDir in `.cache`, not cached → everything out of date. Fix 221707f8 (cache
+      `.cache` too, key `pio-build-v3-…`), pushed 2026-12-19
+- [ ] Measure run 50495808636 (cold v3) then its same-SHA rerun (warm): expect ~0 `Compiling`
+- [ ] Independent review of 221707f8 (Opus, running)
 - [ ] If the cache works: also run ci.yml on push to `main` (approved by Gabriel, after measurements), document the
       ci.yml cache step in `docs/reader-xteink/AGENTS.md` and the 2026-12-19 fork-identity ADR; review; merge
 
-**Next step**: read the Opus diagnosis (see « En cours »), apply its fix if cheap and rerun CI twice (cold, then
-`gh run rerun`), else drop the trial. Ruled out: `scripts/git_branch.py` (the version define applies only to files containing
+**Next step**: read the measurement and the review (see « En cours »). If warm ≈ 0 compiles: add CI on push to
+`main`, document the cache step in `docs/reader-xteink/AGENTS.md` and the fork-identity ADR, re-review, ask
+Gabriel to merge. Later: `.cache` grows unbounded (SCons never prunes CacheDir); bump the key prefix if too big. Ruled out: `scripts/git_branch.py` (the version define applies only to files containing
 `CROSSPOINT_VERSION`, and a rerun has the same SHA); checkout (runs before the cache restore). Candidates: where
 SCons keeps its `.sconsign` signature database; `pre:` scripts in `platformio.ini` (`patch_*`,
 `share_builtin_tables.py`, `build_html.py`, `gen_i18n.py`) rewriting framework/library sources each build; the
@@ -43,11 +48,12 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Opus subagent "Diagnose SCons full rebuild in CI" (background, read-only, may run local `pio run` in the
-  scratchpad copy). With its report: apply the fix on `ci/build-cache`, independent review, push, measure. If it
-  is gone after a /clear and never reported: relaunch with the candidates listed in **Next step**; attempt 2 log:
-  `gh api --allow-escape-sequences repos/Crocmagnon/reader-xteink/actions/jobs/<build job id>/logs`.
+- Background script `scratchpad/measure.py 50495808636`: waits for the cold run, `gh run rerun`s it, prints
+  `Compiling`/`Retrieved` counts, cache lines, step times for both. Relaunch if lost:
+  `python3 -I <scratchpad>/measure.py 50495808636` (it reruns: skip the rerun if already done).
+- Opus reviewer "Review CI cache fix" on SHA 221707f8 (relecture format). Fix in-scope findings, then send the new
+  SHA to the same reviewer.
 
 ## Pour l'utilisateur, non lu
 
-- Attempt 2 measured: cache restored but full rebuild (833 files), 4m31s vs 7m02s cold; diagnosis running.
+- Cause found: `build_cache_dir = .cache` (upstream #1769) keeps SCons signatures outside `.pio/build`; fix pushed, being measured and reviewed.
