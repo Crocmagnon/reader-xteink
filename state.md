@@ -19,7 +19,7 @@ image ready (`dev/out/sim/compare-menu-title/compare.png`), shown; he chose « L
 (FR « Lien » / EN « Link ») as menu title, small gap above the URL band, cppcheck fix `BaseTheme.cpp:833`
 useStlAlgorithm; screenshots `dev/out/sim/readerhub-link-save/shot-2.png`, `dev/out/sim/menu-title-final/menu-fr.png`.
 Done: 6c52d0c0 (cppcheck), 7cf44120 (STR_LINK_MENU_TITLE), 79ee0893 (title + gap); FR screenshot checked. Opus review
-of feb78f4e..79ee0893 running (background). Flash attempted: device not on USB (asleep?), asked Gabriel to wake it,
+of feb78f4e..79ee0893: « fusionnable », no finding. Flash attempted: device not on USB (asleep?), asked Gabriel to wake it,
 then `mise run flash` (agreed), then push, CI (cppcheck only checked on BaseTheme.cpp locally: libpcre.so.3 missing), then flash (Gabriel agreed
 2026-12-19, device plugged in: « ok pour flash après choix »; does not carry over a /clear, ask again then). After his retest: `gh pr ready 63`, merge
 per docs/reader-xteink/AGENTS.md.
