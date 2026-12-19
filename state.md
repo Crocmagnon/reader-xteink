@@ -9,14 +9,14 @@ base `main`). Commits: adf00e51 (cache `.pio/build/x4pro`), afa8e176 (actions/ca
       PlatformIO (`platformio/run/helpers.py` `clean_build_dir`) wipes the build dir without
       `.pio/build/project.checksum` → fixed in 3c116bee
 - [x] Run 50494118146 attempt 1 (cold for v2): 833 compiled, build step 7m02s; cppcheck step 3m14s
-- [ ] Attempt 2 (`gh run rerun`, warm v2, cache restored 14:48 Paris): Gabriel and I see it recompile everything
-      (step > 4 min at 14:52). Count compiles when done
+- [x] Attempt 2 (warm v2, both caches restored, build cache 124 MB): still 833 compiled, NimBLE and
+      FrameworkArduino included; build step 4m31s (gain = packages cache only)
 - [ ] Diagnose why SCons recompiles everything despite a restored `.pio/build` (Opus subagent), or drop the trial
 - [ ] If the cache works: also run ci.yml on push to `main` (approved by Gabriel, after measurements), document the
       ci.yml cache step in `docs/reader-xteink/AGENTS.md` and the 2026-12-19 fork-identity ADR; review; merge
 
-**Next step**: read attempt 2 of run 50494118146 (`Compiling` count and step times, see « En cours »), then
-diagnose. Ruled out: `scripts/git_branch.py` (the version define applies only to files containing
+**Next step**: read the Opus diagnosis (see « En cours »), apply its fix if cheap and rerun CI twice (cold, then
+`gh run rerun`), else drop the trial. Ruled out: `scripts/git_branch.py` (the version define applies only to files containing
 `CROSSPOINT_VERSION`, and a rerun has the same SHA); checkout (runs before the cache restore). Candidates: where
 SCons keeps its `.sconsign` signature database; `pre:` scripts in `platformio.ini` (`patch_*`,
 `share_builtin_tables.py`, `build_html.py`, `gen_i18n.py`) rewriting framework/library sources each build; the
@@ -43,11 +43,11 @@ Done earlier today: PR #65 (fork identity, issue #61) merged as c9869a03, repo d
 
 ## En cours
 
-- Background task measuring run 50494118146 attempt 2 (prints `Compiling` count, cache line, step times). If it is
-  gone after the /clear: `gh run view 50494118146 --repo Crocmagnon/reader-xteink --log | grep "Build x4pro" | grep -c "Compiling "`
-  and `gh run view 50494118146 --repo Crocmagnon/reader-xteink --json jobs` for step times.
+- Opus subagent "Diagnose SCons full rebuild in CI" (background, read-only, may run local `pio run` in the
+  scratchpad copy). With its report: apply the fix on `ci/build-cache`, independent review, push, measure. If it
+  is gone after a /clear and never reported: relaunch with the candidates listed in **Next step**; attempt 2 log:
+  `gh api --allow-escape-sequences repos/Crocmagnon/reader-xteink/actions/jobs/<build job id>/logs`.
 
 ## Pour l'utilisateur, non lu
 
-- Issue and PR templates deleted in #65 (blank issues; agents write PR descriptions).
-- `docs/contributing/development-workflow.md:35` (upstream file) still says to fill the PR template: left as is.
+- Attempt 2 measured: cache restored but full rebuild (833 files), 4m31s vs 7m02s cold; diagnosis running.
