@@ -3,8 +3,8 @@
 note reference the footnote popup handles, in dev/out/seed-footnotes/. Not kept in dev/sd/, whose single book the
 other scenarios assume. Run by `mise run sim-footnotes`; needs Pillow for the note image.
 """
-import shutil
 import io
+import shutil
 import zipfile
 from pathlib import Path
 
