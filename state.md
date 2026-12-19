@@ -8,7 +8,7 @@ https://github.com/Crocmagnon/reader-xteink/pull/63.
 Execution: superpowers:subagent-driven-development, Sonnet implementers, Opus reviewers (told to read the `relecture`
 skill), fixes as separate commits. No `progress.md` ledger: this file is the state.
 
-**Next step**: wait for Task 3 fix round 1 (implementer resumed), then its scoped re-review, then Task 4 (link menu in
+**Next step**: wait for the scoped re-review of Task 3 fix round 1, then Task 4 (link menu in
 the reader), then the final whole-branch review, CI, PR ready + label `à tester`, flash only with Gabriel's agreement,
 merge after his device test.
 
@@ -30,14 +30,13 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 
 - Task 1 complete (554b004f..4cd9ce6b, review clean after fix round 1).
 - Task 2 complete (4d2043b5..4ad0e12b, review clean).
-- Task 3 implemented (c6ec474e..f4237ba5); review on f4237ba5: needs fixes. **Fix round 1/5 running** (Task 3
-  implementer subagent resumed, background): (1, Important) refusal taken only when no sync runs, and kept on the
-  line until the next status change; (2) `STR_RH_UNKNOWN_ERROR` fallback moved back to the activity, one-shot as
-  `std::optional<std::string>`, SyncRunner free of I18n; (3) ReaderHooks.h comment (saveState rewrites the whole
-  state file). On its report: review package FIX_BASE f4237ba5..HEAD, scoped Opus re-review with
-  `re-review-instructions.md` and these 3 findings; then check Task 3's boxes in the plan, commit state.md, Task 4.
-  If lost: `ListAgents`; if not listed and no new commit on top of f4237ba5, relaunch a fresh Sonnet implementer
-  with the brief, the report file and these findings.
+- Task 3 implemented (c6ec474e..f4237ba5); review on f4237ba5: needs fixes (refusal taken only when no sync runs
+  and kept until the next pass; `STR_RH_UNKNOWN_ERROR` fallback in the activity, one-shot `std::optional<std::string>`;
+  ReaderHooks.h saveLink comment). Fix round 1 done: 270391c6 (build, sim-build, readerhub-sync OK; refusal line not
+  shown in the simulator, needs Task 4's menu). **Scoped Opus re-review running** (background) on
+  f4237ba5..270391c6 (package `review-f4237ba5..270391c6.diff`). If clean: check Task 3's boxes in the plan, commit
+  state.md, dispatch Task 4. If findings: fix round 2 by a Sonnet implementer. If lost: `ListAgents`; relaunch the
+  re-review with `re-review-instructions.md`, the task-3 brief/report and the 3 findings above.
 - Carry to Task 4 dispatch: intercept web links before `navigateToHref` in BOTH EpubReaderActivity.cpp ~1046-1049
   and EpubReaderFootnoteSelectActivity.cpp ~74-77 (`performJump`): `resolveHrefToSpineIndex` matches file names
   only, so a web URL could jump into a chapter; footnote-select highlights (~189) now include web links. Call
@@ -53,7 +52,7 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 ## Pour l'utilisateur, non lu
 
 - Implementation in progress on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63: parser (web links)
-  and save queue done and reviewed; device wiring in fix round 1: the review found the « Ajout à Readeck refusé »
+  and save queue done and reviewed; device wiring fixed (fix round 1, in re-review): the review found the « Ajout à Readeck refusé »
   message would be erased almost at once (sync downloading files, or screen entered after a background/sleep
   sync); fix: taken only once the running sync ends, kept until the next status change.
 - Later, he will be asked to agree to a flash of the X4 Pro and to test (spec "Verification on the X4 Pro").
