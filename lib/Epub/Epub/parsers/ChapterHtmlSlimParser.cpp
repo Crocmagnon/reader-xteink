@@ -20,6 +20,7 @@
 #include "Epub.h"
 #include "Epub/Page.h"
 #include "Epub/VisibleTextUtils.h"
+#include "Epub/WebLink.h"
 #include "Epub/converters/ImageDecoderFactory.h"
 #include "Epub/converters/ImageDimsProbe.h"
 #include "Epub/converters/ImageToFramebufferDecoder.h"
@@ -248,7 +249,7 @@ bool isNonNavigableInlineElement(const char* name) { return strcmp(name, "span")
 
 bool isInternalEpubLink(const char* href) {
   if (!href || href[0] == '\0') return false;
-  if (strncmp(href, "http://", 7) == 0 || strncmp(href, "https://", 8) == 0) return false;
+  if (isWebLink(href)) return false;
   if (strncmp(href, "mailto:", 7) == 0) return false;
   if (strncmp(href, "ftp://", 6) == 0) return false;
   if (strncmp(href, "tel:", 4) == 0) return false;
@@ -931,8 +932,8 @@ void ChapterHtmlSlimParser::flushPartWordBuffer() {
 
   uint8_t linkId = 0;
   if (insideFootnoteLink) {
-    if (!currentTextBlock->linkTargetMatches(currentFootnoteLinkId, currentFootnote.href)) {
-      currentFootnoteLinkId = currentTextBlock->addLinkTarget(currentFootnote.href);
+    if (!currentTextBlock->linkTargetMatches(currentFootnoteLinkId, currentLinkHref)) {
+      currentFootnoteLinkId = currentTextBlock->addLinkTarget(currentLinkHref);
     }
     linkId = currentFootnoteLinkId;
   }
@@ -2223,12 +2224,13 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     }
   }
 
-  // Detect internal <a href="..."> links (footnotes, cross-references)
+  // Detect <a href="..."> links: internal ones (footnotes, cross-references) and web ones (tappable, never footnotes)
   // Note: <aside epub:type="footnote"> elements are rendered as normal content
   // without special handling. Links pointing to them are collected as footnotes.
   if (strcmp(name, "a") == 0) {
     const char* href = getAttribute(atts, "href");
 
+    const bool isWeb = isWebLink(href);
     bool isInternalLink = isInternalEpubLink(href);
 
     // Special case: javascript:void(0) links with data attributes
@@ -2239,7 +2241,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       // TODO: Parse data-* attributes to extract actual href
     }
 
-    if (isInternalLink) {
+    if (isInternalLink || isWeb) {
       // Footnote indices are block-relative, so linked rows use ordinary flow.
       if (self->tableDepth >= 1 && self->insideTableCell && !self->tableRowStacked) {
         self->fallbackTableRowToStacked();
@@ -2253,8 +2255,12 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       self->insideFootnoteLink = true;
       self->footnoteLinkDepth = self->depth;
       self->currentFootnoteLinkId = self->currentTextBlock ? self->currentTextBlock->addLinkTarget(href) : 0;
+      self->currentLinkHref[0] = '\0';
       self->currentFootnote.href[0] = '\0';
-      if (self->currentFootnoteLinkId != 0) strcpy(self->currentFootnote.href, href);
+      if (self->currentFootnoteLinkId != 0) {
+        strcpy(self->currentLinkHref, href);
+        if (!isWeb) strcpy(self->currentFootnote.href, href);
+      }
       self->currentFootnote.number[0] = '\0';
       self->currentFootnoteLinkTextLen = 0;
 

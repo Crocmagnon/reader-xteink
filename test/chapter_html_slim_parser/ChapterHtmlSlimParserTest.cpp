@@ -1,5 +1,6 @@
 #include <Epub.h>
 #include <Epub/Page.h>
+#include <Epub/WebLink.h>
 #include <Epub/converters/ImageDimsProbe.h>
 #include <GfxRenderer.h>
 #include <gtest/gtest.h>
@@ -2930,4 +2931,111 @@ TEST(TextSpacingLayout, UsesShapingMemoOnlyForParagraphsWithIndicText) {
     const bool indic = std::strstr(word, "कि") != nullptr;
     EXPECT_EQ(GfxRenderer::shapingMemoStarts - before, indic ? 1u : 0u) << word;
   }
+}
+
+TEST(WebLink, RecognisesHttpAndHttpsCaseInsensitively) {
+  EXPECT_TRUE(isWebLink("http://a"));
+  EXPECT_TRUE(isWebLink("HTTP://a"));
+  EXPECT_TRUE(isWebLink("https://a"));
+  EXPECT_FALSE(isWebLink("ftp://a"));
+  EXPECT_FALSE(isWebLink("#x"));
+  EXPECT_FALSE(isWebLink("ch2.xhtml"));
+  EXPECT_FALSE(isWebLink(""));
+  EXPECT_FALSE(isWebLink(nullptr));
+}
+
+class ChapterWebLinkTest : public ChapterBlockDecorationTest {
+ protected:
+  ScopedTempDir tempDir;
+  void link(const std::string& href, const std::string& label) {
+    open("p", nullptr);
+    text("See ");
+    const XML_Char* attributes[] = {"href", href.c_str(), nullptr};
+    ChapterHtmlSlimParser::startElement(&parser, "a", attributes);
+    text(label);
+    close("a");
+    text(".");
+    close("p");
+    parser.finishParse();
+  }
+  void parseHtml(const std::string& body) {
+    const std::string html = "<html><body>" + body + "</body></html>";
+    filepath = (tempDir.path() / "web-link.xhtml").string();
+    HalFile file;
+    ASSERT_TRUE(file.open(filepath.c_str(), "wb"));
+    ASSERT_EQ(file.write(html.data(), html.size()), html.size());
+    file.close();
+    ASSERT_TRUE(parser.parseAndBuildPages());
+  }
+  std::vector<PageLink> allLinks() {
+    std::vector<PageLink> found;
+    if (parser.currentPage) pages.push_back(std::move(parser.currentPage));
+    for (const auto& page : pages) found.insert(found.end(), page->links.begin(), page->links.end());
+    return found;
+  }
+  size_t footnoteCount() {
+    size_t count = 0;
+    for (const auto& page : pages) count += page->footnotes.size();
+    return count + parser.pendingFootnotes.size();
+  }
+  bool hasText(const char* word) {
+    for (const auto* element : elementsWithTag(TAG_PageLine)) {
+      const auto& block = *static_cast<const PageLine*>(element)->getBlock();
+      for (uint16_t i = 0; i < block.wordCount(); ++i) {
+        if (strcmp(block.wordText(i), word) == 0) return true;
+      }
+    }
+    return false;
+  }
+};
+
+TEST_F(ChapterWebLinkTest, WebLinkBecomesPageLink) {
+  link("https://example.com/a", "this");
+  const auto links = allLinks();
+  ASSERT_EQ(links.size(), 1u);
+  EXPECT_STREQ(links[0].href, "https://example.com/a");
+  EXPECT_EQ(footnoteCount(), 0u);
+}
+
+TEST_F(ChapterWebLinkTest, WebLinkSchemeCaseInsensitive) {
+  link("HTTPS://Example.com", "this");
+  EXPECT_EQ(allLinks().size(), 1u);
+  EXPECT_EQ(footnoteCount(), 0u);
+}
+
+TEST_F(ChapterWebLinkTest, WebLinkHrefIsDecoded) {
+  parseHtml("<p><a href=\"https://e.com/?a=1&amp;b=2\">x</a></p>");
+  const auto links = allLinks();
+  ASSERT_EQ(links.size(), 1u);
+  EXPECT_STREQ(links[0].href, "https://e.com/?a=1&b=2");
+}
+
+TEST_F(ChapterWebLinkTest, WebLinkTooLongStaysText) {
+  const std::string href = "https://example.com/" + std::string(256 - 20, 'a');
+  ASSERT_EQ(href.size(), 256u);
+  link(href, "this");
+  EXPECT_TRUE(allLinks().empty());
+  EXPECT_EQ(footnoteCount(), 0u);
+  EXPECT_TRUE(hasText("this"));
+}
+
+TEST_F(ChapterWebLinkTest, WebLinkAcrossBlocksKeepsTarget) {
+  parser.viewportWidth = 80;
+  parseHtml("<p><a href=\"https://e.com/x\">alpha beta gamma delta epsilon zeta eta theta iota kappa</a></p>");
+  const auto links = allLinks();
+  ASSERT_GE(links.size(), 2u);
+  for (const auto& l : links) EXPECT_STREQ(l.href, "https://e.com/x");
+  EXPECT_EQ(footnoteCount(), 0u);
+}
+
+TEST_F(ChapterWebLinkTest, InternalLinkStillFootnote) {
+  link("#note", "1");
+  EXPECT_EQ(allLinks().size(), 1u);
+  EXPECT_EQ(footnoteCount(), 1u);
+}
+
+TEST_F(ChapterWebLinkTest, MailtoStaysText) {
+  link("mailto:a@b.c", "mail");
+  EXPECT_TRUE(allLinks().empty());
+  EXPECT_EQ(footnoteCount(), 0u);
 }

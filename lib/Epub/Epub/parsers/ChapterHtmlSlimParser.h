@@ -240,6 +240,7 @@ class ChapterHtmlSlimParser {
   int footnoteLinkDepth = -1;
   uint8_t currentFootnoteLinkId = 0;
   FootnoteEntry currentFootnote = {};
+  char currentLinkHref[FOOTNOTE_HREF_LEN] = {};  // target of the open link, web or internal
   int currentFootnoteLinkTextLen = 0;
   std::vector<std::pair<int, FootnoteEntry>> pendingFootnotes;  // <wordIndex, entry>
   int wordsExtractedInBlock = 0;
