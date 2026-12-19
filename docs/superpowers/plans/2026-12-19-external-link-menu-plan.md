@@ -102,7 +102,7 @@ reader-hub's local stack for the end-to-end check.
 - `STATE_FORMAT_VERSION` 2 → 3; format 3 appends the saves after the existing content; `readState` of a format-2
   file returns Ok with `saves` empty.
 
-- [ ] **Step 1: Write the failing tests:**
+- [x] **Step 1: Write the failing tests:**
   - `QueueSaveAddsEntry` / `SameUrlQueuedOnce` (second `queueSave` returns false, `saves.size() == 1`).
   - `RequestCarriesSaves`: `buildRequest` JSON has `"saves":[{"id":"<id>","url":"https://e.com/a"}]`; with no
     saves `"saves":[]`. URL with `"` and `\` is JSON-escaped.
@@ -113,11 +113,11 @@ reader-hub's local stack for the end-to-end check.
   - `SavesRoundTrip`: `writeState` then `readState` keeps `saves`.
   - `ReadsFormat2WithoutSaves`: a format-2 state blob (existing fixture or one written by the current code before
     the change, kept as a fixture) → `StateLoad::Ok`, `saves` empty, the rest intact.
-- [ ] **Step 2: Run** `cmake --build build/test --target ReaderHubTest && ctest --test-dir build/test -R reader_hub --output-on-failure`: new tests FAIL.
-- [ ] **Step 3: Implement** as in Interfaces. A save added while a sync request is in flight and not answered by
+- [x] **Step 2: Run** `cmake --build build/test --target ReaderHubTest && ctest --test-dir build/test -R reader_hub --output-on-failure`: new tests FAIL.
+- [x] **Step 3: Implement** as in Interfaces. A save added while a sync request is in flight and not answered by
   its reply stays queued (only answered ids are dropped).
-- [ ] **Step 4: Run** the reader_hub tests: all PASS (memory test included).
-- [ ] **Step 5: Commit** `feat(reader-hub): queue links to save to Readeck`.
+- [x] **Step 4: Run** the reader_hub tests: all PASS (memory test included).
+- [x] **Step 5: Commit** `feat(reader-hub): queue links to save to Readeck`.
 
 ### Task 3: Saving from the device and showing refusals
 
