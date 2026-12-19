@@ -7,10 +7,11 @@ Issue https://github.com/Crocmagnon/reader-xteink/issues/61. Branch `docs/fork-i
 - [x] `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` deleted
 - [x] ADR `docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`
 - [x] `docs/reader-xteink/AGENTS.md`: owned files listed, conflict handling in "Merging upstream"
-- [ ] Independent review (Opus, `relecture` skill), draft PR, CI, merge
+- [x] Independent review (Opus): « fusionnable » on 739ceff3 after two fix rounds (2026-12-19)
+- [ ] Green CI, merge
 - [ ] After merge: GitHub description and homepage (`gh repo edit`), close #61
 
-**Next step**: Opus independent review of the branch, then fix, CI, merge.
+**Next step**: green CI on the PR head, then merge (`--match-head-commit`, reviewed 739ceff3, later commits only state.md).
 
 Done 2026-12-19 in 11bbbddc, af6556d6, a136ce1e.
 
@@ -23,8 +24,8 @@ templates 4, PR template 1. Taken without him: issue templates deleted rather th
 
 ## En cours
 
-- Opus reviewer subagent on the PR's head (relecture skill). On its verdict: fix findings in separate commits,
-  then merge per `docs/reader-xteink/AGENTS.md`. If lost: relaunch with the PR diff and goal.
+- Background watch of PR #65's CI (`gh pr checks 65 --watch`). On green: `gh pr ready 65`, merge, `gh repo edit`
+  description/homepage, close #61. Relaunch: `gh pr checks 65 --repo Crocmagnon/reader-xteink --watch`.
 
 ## Pour l'utilisateur, non lu
 
