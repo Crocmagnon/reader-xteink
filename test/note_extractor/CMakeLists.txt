@@ -1,6 +1,7 @@
 add_executable(NoteExtractorTest
   NoteExtractorTest.cpp
   ${REPO_ROOT}/lib/Epub/Epub/NoteExtractor.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
 )
 
 target_include_directories(NoteExtractorTest PRIVATE

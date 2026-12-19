@@ -8,10 +8,15 @@
 #include <vector>
 
 #include "NoteMarkup.h"
+#include "htmlEntities.h"
 
 namespace {
 
 constexpr size_t READ_CHUNK_BYTES = 1024;
+constexpr char WRAPPER_OPEN[] = "<html><body>";
+constexpr char WRAPPER_CLOSE[] = "</body></html>";
+constexpr size_t WRAPPER_OPEN_BYTES = sizeof(WRAPPER_OPEN) - 1;
+constexpr size_t WRAPPER_BYTES = WRAPPER_OPEN_BYTES + sizeof(WRAPPER_CLOSE) - 1;
 
 // Streaming state: only the outermost note being read is buffered, and it is dropped as soon as it closes without
 // holding the target id.
@@ -39,10 +44,9 @@ struct ExtractState {
 
   void append(const char* s, size_t len) {
     if (overflowed) return;
-    if (note.size() + len > maxBytes) {
+    if (note.size() + len > maxBytes + WRAPPER_OPEN_BYTES) {
       overflowed = true;
       note.clear();
-      note.shrink_to_fit();
       return;
     }
     note.append(s, len);
@@ -69,10 +73,30 @@ struct ExtractState {
     }
   }
 
-  void appendStartTag(const XML_Char* name, const XML_Char** atts) {
+  void appendText(const char* text, size_t len) {
+    for (size_t i = 0; i < len; ++i) {
+      switch (text[i]) {
+        case '&':
+          append("&amp;", 5);
+          break;
+        case '<':
+          append("&lt;", 4);
+          break;
+        case '>':
+          append("&gt;", 4);
+          break;
+        default:
+          append(text + i, 1);
+      }
+    }
+  }
+
+  // The note's own epub:type and role are left out so that the layout parser does not hide the note again.
+  void appendStartTag(const XML_Char* name, const XML_Char** atts, bool dropNoteMarkers = false) {
     append("<", 1);
     append(name, strlen(name));
     for (int i = 0; atts[i]; i += 2) {
+      if (dropNoteMarkers && (strcmp(atts[i], "epub:type") == 0 || strcmp(atts[i], "role") == 0)) continue;
       append(" ", 1);
       append(atts[i], strlen(atts[i]));
       append("=\"", 2);
@@ -105,7 +129,10 @@ void XMLCALL onStart(void* userData, const XML_Char* name, const XML_Char** atts
     s->depth = 1;
     s->droppedTag.assign(1, false);
     s->note.clear();
-    s->appendStartTag(name, atts);
+    // One allocation for the whole capture: appends never reallocate, and the result is handed out by swap.
+    s->note.reserve(s->maxBytes + WRAPPER_BYTES);
+    s->append(WRAPPER_OPEN, WRAPPER_OPEN_BYTES);
+    s->appendStartTag(name, atts, /*dropNoteMarkers=*/true);
   }
 
   const char* elementId = NoteMarkup::attribute(atts, "id");
@@ -141,20 +168,19 @@ void XMLCALL onEnd(void* userData, const XML_Char* name) {
 void XMLCALL onText(void* userData, const XML_Char* text, int len) {
   auto* s = static_cast<ExtractState*>(userData);
   if (s->finished || !s->capturing || s->overflowed) return;
-  for (int i = 0; i < len; ++i) {
-    switch (text[i]) {
-      case '&':
-        s->append("&amp;", 5);
-        break;
-      case '<':
-        s->append("&lt;", 4);
-        break;
-      case '>':
-        s->append("&gt;", 4);
-        break;
-      default:
-        s->append(text + i, 1);
-    }
+  s->appendText(text, static_cast<size_t>(len));
+}
+
+// Entities expat does not know (HTML ones such as &nbsp; under an XHTML 1.1 DOCTYPE) arrive here.
+void XMLCALL onDefault(void* userData, const XML_Char* text, int len) {
+  auto* s = static_cast<ExtractState*>(userData);
+  if (s->finished || !s->capturing || s->overflowed) return;
+  if (len < 3 || text[0] != '&' || text[len - 1] != ';') return;
+  const char* utf8 = lookupHtmlEntity(text, static_cast<size_t>(len));
+  if (utf8) {
+    s->appendText(utf8, strlen(utf8));
+  } else {
+    s->appendText(text, static_cast<size_t>(len));
   }
 }
 
@@ -197,6 +223,7 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
   XML_SetUserData(state.parser, &state);
   XML_SetElementHandler(state.parser, onStart, onEnd);
   XML_SetCharacterDataHandler(state.parser, onText);
+  XML_SetDefaultHandlerExpand(state.parser, onDefault);
 
   bool done = false;
   while (!done && !state.finished) {
@@ -206,9 +233,14 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
       XML_ParserFree(state.parser);
       return NoteExtractStatus::Unreadable;
     }
-    const size_t length = file.read(buffer, READ_CHUNK_BYTES);
+    const int length = file.read(buffer, READ_CHUNK_BYTES);
+    if (length < 0 || (length == 0 && file.available() > 0)) {
+      LOG_ERR("NOTE", "Read error in %s", path.c_str());
+      XML_ParserFree(state.parser);
+      return NoteExtractStatus::Unreadable;
+    }
     done = file.available() == 0;
-    if (XML_ParseBuffer(state.parser, static_cast<int>(length), done) == XML_STATUS_ERROR && !state.finished) {
+    if (XML_ParseBuffer(state.parser, length, done) == XML_STATUS_ERROR && !state.finished) {
       LOG_ERR("NOTE", "Parse error in %s: %s", path.c_str(), XML_ErrorString(XML_GetErrorCode(state.parser)));
       XML_ParserFree(state.parser);
       return NoteExtractStatus::Unreadable;
@@ -217,10 +249,8 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
   XML_ParserFree(state.parser);
 
   if (state.status == NoteExtractStatus::Ok) {
-    xhtmlOut.reserve(state.note.size() + 32);
-    xhtmlOut = "<html><body>";
-    xhtmlOut += state.note;
-    xhtmlOut += "</body></html>";
+    state.note += WRAPPER_CLOSE;
+    xhtmlOut.swap(state.note);
   }
   return state.status;
 }

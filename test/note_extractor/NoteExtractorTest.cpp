@@ -109,7 +109,9 @@ TEST_F(NoteExtractorTest, OverCapTooLarge) {
   std::string out;
   const std::string body =
       "<aside epub:type=\"footnote\" id=\"big\"><p>" + std::string(20 * 1024, 'x') + "</p></aside>";
+  out = "stale";
   EXPECT_EQ(extract(body, "big", out, MAX_NOTE_BYTES), NoteExtractStatus::TooLarge);
+  EXPECT_TRUE(out.empty());
 }
 
 TEST_F(NoteExtractorTest, OverCapNoteWithoutTargetIsSkipped) {
@@ -147,6 +149,38 @@ TEST_F(NoteExtractorTest, SameFileTargetInsideSectionWorks) {
   ASSERT_EQ(extract("<p id=\"ref\">x</p><aside epub:type=\"endnote\" id=\"fn1\"><p>Same file</p></aside>", "fn1", out),
             NoteExtractStatus::Ok);
   EXPECT_TRUE(contains(out, "Same file"));
+}
+
+TEST_F(NoteExtractorTest, HtmlEntitiesUnderXhtml11DoctypeAreExpanded) {
+  const std::string path = (tempDir.path() / "doctype.xhtml").string();
+  const std::string xhtml =
+      "<?xml version=\"1.0\"?><!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" "
+      "\"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\" "
+      "xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><aside epub:type=\"footnote\" id=\"n\">"
+      "<p>p.&nbsp;12 &mdash; x &bogus; y</p></aside></body></html>";
+  {
+    HalFile file;
+    ASSERT_TRUE(file.open(path.c_str(), "wb"));
+    ASSERT_EQ(file.write(xhtml.data(), xhtml.size()), xhtml.size());
+  }
+  std::string out;
+  ASSERT_EQ(extractNote(path, "n", MAX_NOTE_BYTES, out), NoteExtractStatus::Ok);
+  EXPECT_TRUE(contains(out,
+                       "p.\xC2\xA0"
+                       "12"));
+  EXPECT_TRUE(contains(out, "\xE2\x80\x94"));
+  EXPECT_TRUE(contains(out, "&amp;bogus;"));
+}
+
+TEST_F(NoteExtractorTest, NoteOwnMarkersDroppedOtherAttributesKept) {
+  std::string out;
+  ASSERT_EQ(
+      extract("<aside epub:type=\"footnote\" role=\"doc-footnote\" id=\"n1\" class=\"c\"><p>T</p></aside>", "n1", out),
+      NoteExtractStatus::Ok);
+  EXPECT_FALSE(contains(out, "epub:type"));
+  EXPECT_FALSE(contains(out, "role"));
+  EXPECT_TRUE(contains(out, "id=\"n1\""));
+  EXPECT_TRUE(contains(out, "class=\"c\""));
 }
 
 }  // namespace
