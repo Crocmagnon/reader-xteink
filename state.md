@@ -14,7 +14,9 @@ merge after his device test.
 **Decisions** (2026-12-19, Gabriel): all in the fork (upstream contribution maybe later); web links through the
 existing link mechanism; save queue in the reader-hub client state; no sync started from the reader (memory rule
 while reading: a TLS sync leaves ~41 KB largest block), the link waits for the next sync; Gabriel does not review
-the plan. Taken without him: state format 3 still reads format-2 files (no queued position lost on upgrade); one PR
+the plan. 2026-12-19, Gabriel: firmware rollback losing
+the format-3 state accepted (option a); the `à tester` issue says « sync before flashing an older firmware »; the fix
+implementer adds it to the spec's Decisions. Taken without him: state format 3 still reads format-2 files (no queued position lost on upgrade); one PR
 for the whole issue; spec/plan under `docs/superpowers/` (repo convention).
 
 **Blocked**: nothing.
@@ -54,13 +56,6 @@ SDD workspace (git-ignored): `.superpowers/sdd/2026-12-19-external-link-menu-pla
 
 ## Pour l'utilisateur, non lu
 
-- **Question (needs an answer before the merge):** firmware rollback. The client state moves from format 2 to
-  format 3 (the save queue). The new firmware reads format 2 fine; but if he reflashes an older firmware after
-  this one, the old firmware sees format 3 as « wrong version », sets the state file aside, and the reading
-  positions waiting to be sent to reader-hub are lost (the hub keeps what it already received). Options: (a) accept,
-  and the `à tester` issue says « sync before flashing an older firmware » (recommended: rollbacks are rare and a
-  sync first empties the queue); (b) keep format 2 and add the saves as an optional field, only if the old parser
-  ignores unknown fields (to check; more risk of a silent loss of saves instead).
 - Implementation done on draft PR https://github.com/Crocmagnon/reader-xteink/pull/63, all four tasks reviewed; the
   final review asked for fixes (main one: a link refused by Readeck must be written in `sync.log`, otherwise a refusal
   during the sleep sync leaves no trace); being fixed.
