@@ -62,7 +62,7 @@ jobs:
             "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
 
       - name: Cache PlatformIO packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.platformio
           key: pio-v2-${{ runner.os }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
@@ -124,14 +124,14 @@ jobs:
             "reedsolo>=1.5.3,<1.8" "esp-idf-size>=2.0.0" "esp-coredump>=1.14.0"
 
       - name: Cache PlatformIO packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.platformio
           key: pio-v3-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('platformio.ini', 'scripts/patch_pioarduino_cache.py') }}
           restore-keys: pio-v3-${{ runner.os }}-${{ matrix.env }}-
 
       - name: Cache PlatformIO build output
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .pio/build/${{ matrix.env }}
           # The sha makes every run save its own output; the next run restores the latest one.
@@ -210,7 +210,7 @@ jobs:
           sudo apt-get install -y cmake ninja-build zlib1g-dev
 
       - name: Cache googletest source
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: build/test/_deps/googletest-src
           key: ${{ runner.os }}-googletest-${{ hashFiles('test/CMakeLists.txt') }}
