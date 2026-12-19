@@ -31,7 +31,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
+  `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
   appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
   `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Do not touch `src/`, `lib/`, `freeink-sdk/`,
@@ -41,6 +41,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
+- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml` and `reader-xteink-release.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else.
 
 ## Commands
 
@@ -489,7 +490,8 @@ Resolving conflicts, by file:
 - `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
   keep both sides (our `/dev/out/` line).
 - `.github/workflows/ci.yml`: in the build matrix keep our single `x4pro` entry (a new upstream board is a
-  conflict there); take upstream's version of every other hunk.
+  conflict there); on `uses:` lines keep our digest-pinned version (Renovate keeps it current); take upstream's
+  version of every other hunk.
 - Other `.github/workflows/`: upstream's disabled workflows take upstream's version (we do not edit them, so they
   normally do not conflict); `reader-xteink-release.yml` is ours.
 - `lib/I18n/translations/*.yaml`: keep both sides (our keys are added), then regenerate the i18n sources with
