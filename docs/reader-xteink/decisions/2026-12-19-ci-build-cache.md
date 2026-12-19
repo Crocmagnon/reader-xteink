@@ -37,7 +37,8 @@ compiled, 52 s, the cache restored in 2 s, and a byte-identical firmware.
   after a successful restore (run 50494118146).
 - **Cache `.pio/build` and all of `.cache`.** Works, but the entry doubles (255 MB) and grows with every commit,
   since each run restores the previous `CacheDir` and adds its new objects; a local `.cache` holds 11 GB of
-  objects (the rest of it is the local PlatformIO toolchain). With the 10 GiB repository limit, this would evict the packages caches.
+  objects (the rest of it is the local PlatformIO toolchain). With the 10 GiB repository limit, this would evict
+  the packages caches.
 - **Cache `.cache` only** (SCons retrieves objects from its `CacheDir`). Survives the `project.checksum` wipe, but
   grows without bound like the option above, and would need a periodic key bump or a prune step.
 - **Remove `build_cache_dir` from `platformio.ini`.** Puts the signatures back in `.pio/build`, but it is an
