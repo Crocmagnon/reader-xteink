@@ -5,12 +5,12 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 
 ## Étapes
 
-- [ ] Design (brainstorming) : `docs/superpowers/specs/2026-12-19-footnote-popup-design.md`, approuvé par Gabriel.
-- [ ] Plan (`docs/superpowers/plans/`).
-- [ ] Implémentation dans un worktree (`git wt-add`, branche `feat/62-footnote-popup`), PR brouillon vers `main`.
+- [x] Design : `docs/superpowers/specs/2026-12-19-footnote-popup-design.md`, approuvé par Gabriel le 2026-12-19 (4584bad3).
+- [ ] Plan : `docs/superpowers/plans/2026-12-19-footnote-popup-plan.md` (4 tâches, ses cases font foi), à faire relire par Gabriel.
+- [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : approbation du design par Gabriel (artifact https://claude.ai/artifact/PwYRJCMDvzeaNRXXoFLA86) ; puis plan avec `superpowers:writing-plans` dans `docs/superpowers/plans/`.
+**Next step** : relecture du plan par Gabriel (artifact) et choix du mode d'exécution (sous-agents recommandé) ; puis implémentation tâche 1.
 
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
@@ -34,7 +34,7 @@ Rien. Builder check rendu et trié (design non commité, clone principal, `main`
 
 ## Pour l'utilisateur, non lu
 
-- Design à approuver : https://claude.ai/artifact/PwYRJCMDvzeaNRXXoFLA86. Choix faits sans lui, à vérifier en lisant :
-  boutons Gauche/Droite dans la fenêtre (Droite ferme sur la dernière page), Home garde ses actions configurées,
-  menu « Links and footnotes » ouvre aussi la fenêtre, appels de note en exposant (jamais doublé), note en mémoire
-  limitée à 16 Ko, liens inertes dans la fenêtre, mise en page du dictionnaire recopiée dans un fichier du fork.
+- Plan à relire : lien de l'artifact dans la dernière réponse (titre « reader-xteink: docs/superpowers/plans/2026-12-19-footnote-popup-plan.md »).
+  Question : exécution par sous-agents (un implémenteur Sonnet par tâche, une relecture par tâche, puis relecture
+  de toute la branche ; recommandé) ou dans la session (moins cher, une seule relecture à la fin).
+- Design approuvé : artifact https://claude.ai/artifact/PwYRJCMDvzeaNRXXoFLA86, à supprimer une fois la PR fusionnée.
