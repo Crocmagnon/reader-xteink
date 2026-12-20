@@ -10,7 +10,7 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : CI verte sur la tête (relecture : fusionnable sur 3fa74a66, ensuite `state.md` seul) ; puis sortir la PR #77 du brouillon ; essai de Gabriel sur la X4 Pro (commentaire « À essayer » sur la PR, label `à tester` posé) ; merge selon `docs/reader-xteink/AGENTS.md` sur son ordre.
+**Next step** : essai de Gabriel sur la X4 Pro (liste : https://github.com/Crocmagnon/reader-xteink/pull/77#issuecomment-7890402370), puis merge selon `docs/reader-xteink/AGENTS.md` sur son ordre. CI verte sur 778691e1, relecture fusionnable sur 3fa74a66 (`state.md` seul depuis), PR sortie du brouillon le 2026-12-20.
 
 Re-relecture Opus (2026-12-20) sur f7fa33de : **fusionnable**. B1, B2, log corrigés. Mineur rejeté : `LowHeapIsLowMemory` ne vérifie pas la suppression du fichier temporaire sur le nouveau chemin ; le code la fait, l'ajouter changerait la tête relue pour un gain faible. Cases du plan cochées (d58f0fb5).
 
@@ -81,12 +81,11 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- CI rouge depuis f6fa3420 : cppcheck `useStlAlgorithm` sur `NotePages.cpp:138` (boucle de comptage). Corrigé en 3fa74a66 (`std::none_of`), 1484/1484 tests hôte. CI surveillée par `gh pr checks 77 --watch` (tâche de fond) ; relance : la même commande.
-- Relecteur Opus : fusionnable sur 3fa74a66 (2026-12-20), fini.
+- Rien.
 
 ## Pour l'utilisateur, non lu
 
-- Re-relecture 2026-12-20 : fusionnable sur f7fa33de ; label `à tester` et liste des essais posés sur la PR #77 (https://github.com/Crocmagnon/reader-xteink/pull/77#issuecomment-7890402370).
+- 2026-12-20 : relecture fusionnable sur 3fa74a66 (après correctif cppcheck, CI rouge depuis f6fa3420), CI verte, PR prête ; label `à tester` et liste des essais posés sur la PR #77 (https://github.com/Crocmagnon/reader-xteink/pull/77#issuecomment-7890402370).
 
 - Rulings pris sans lui (coût si faux), à lui lister à la fin : ruling tâche 2 (extracteur retire `epub:type`/`role`
   de la note, sinon fenêtre vide) ; ruling tâche 3 (`noteImageBasePath` extrait et testé ; duplication de ~60 lignes
