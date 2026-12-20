@@ -10,7 +10,11 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : relecture finale de toute la branche (e9033544..312afe9c) par un relecteur Opus ; puis une seule vague de corrections si besoin, label `à tester` sur la PR #77, essai de Gabriel sur la X4 Pro, CI verte, merge.
+**Next step** : re-relecture Opus de la vague finale (24c89ccb..3cdaf382) ; puis cocher le plan, label `à tester` sur la PR #77, essai de Gabriel sur la X4 Pro, CI verte, merge.
+
+Vague finale (2026-12-19/20) : 12 commits d4a02e71..3cdaf382 (I1-I4, M1-M7, « Later » du design). 1484/1484 tests hôte, sim-footnotes/smoke/boot et smoke-emu OK, build x4pro OK (RAM 34,8 %, flash 84,2 %). Log : `chap2.xhtml#c2: not a note link (NotANote)` puis saut. Réserves : en mémoire basse, la décompression passe encore avant la classification ; M5 (page nulle) et M6 sans test hôte.
+
+Relecture finale (Opus, 2026-12-19, sur 312afe9c) : « avec corrections ». Important : I1 la note extraite garde 16,4 Ko pendant la mise en page (`swap` de la capacité réservée) ; I2 mémoire basse → lien ordinaire `fichier#id` affiche « Note indisponible » au lieu de sauter ; I3 le lien ordinaire du livre de test n'a pas de fragment, donc Review Focus 2 non couverte ; I4 (soupçonné) extraction et mise en page sans `RenderLock`. Mineurs avant merge : M1 commentaire périmé, M2 test du texte après une note masquée, M3 garde de rendu d'image dans la fenêtre ; pris aussi : M4 haptique avant le traitement, M5 section nulle, M6 `LowMemory`, M7 `sim-footnotes` via `mise run shell`. Le reste du tri va dans « Later » du design ; clos : ancre `id` de la note masquée (déjà enregistrée avant la PR), bloc de saut copié, `sup` idempotent, entité dans un attribut, `imageRendering` 3 → 0 (faux défaut).
 
 Tâche 4 : correction 1/5 re-relue par Opus le 2026-12-19 sur f6fa3420 : les 4 points ADDRESSED, aucun nouveau Critical/Important. Les 4 tâches sont terminées.
 
@@ -29,31 +33,7 @@ Tâche 2 : implémentée le 2026-12-19 (92cc31d9), 1471/1471 tests hôte, ASan/U
 
 Tâche 1 : implémentée le 2026-12-19 (f001e9bc), PR brouillon https://github.com/Crocmagnon/reader-xteink/pull/77, relecture Opus « Approved » sur f001e9bc, aucun Critical/Important. Implémenteur : cppcheck et build firmware non lancés (à faire avant la relecture finale).
 
-Mineurs reportés à la relecture finale (elle trie ceux à corriger avant merge) :
-- Tâche 1 : commentaire périmé `ChapterHtmlSlimParser.cpp:2230-2231` (« aside footnote rendered as normal content »).
-- Tâche 1 : l'`id` de l'élément masqué lui-même reste enregistré comme ancre (seuls les descendants sont ignorés) ; sans effet pour la fonction, consomme `MAX_ANCHORS_PER_CHAPTER`.
-- Tâche 1 : aucun test ne vérifie que le texte après une note masquée s'affiche (`<p>After</p>`), ni après `footnotes` imbriqué.
-- Tâche 1 : bloc « début de saut » copié une 3e fois (défendable : diff upstream minimal).
-- Tâche 1 : l'exposant d'un appel de note dépend de la branche lien (`javascript:`, href trop long → pas d'exposant ; `<sub><a noteref>` → exposant) : à mettre dans « Plus tard ».
-- Tâche 2 : erreur de parse après `</html>` (déchets en fin de fichier tolérés par le parseur) → devrait donner `IdNotFound`, pas `Unreadable`.
-- Tâche 2 : pas de sortie anticipée quand la cible est trouvée dans une capture déjà trop grosse.
-- Tâche 2 : tests manquants : note à cheval sur une frontière de 1 Ko (sortie exacte), cap exactement à `maxBytes`, note imbriquée ; `contains(out, "1")` trivial.
-- Tâche 2 : deux copies du switch d'échappement ; ajout octet par octet lent.
-- Tâche 2 : `reserve` de ~16,4 Ko d'un bloc sans test de mémoire préalable : un échec fait planter (pas d'exceptions) au lieu du message court du design ; à couvrir par la barrière mémoire de la tâche 4 ou un test du plus gros bloc libre avant `reserve`.
-- Tâche 2 : chemin d'erreur de lecture SD sans test (stub `HalFile` sans injection d'erreur).
-- Tâche 2 : une note imbriquée dans la note capturée garde son `epub:type`/`role` → masquée dans la fenêtre (« Plus tard »).
-- Tâche 2 : entité HTML inconnue dans une valeur d'attribut perdue (comme le parseur de chapitre).
-- Tâche 3 : `SETTINGS.imageRendering` passé sans la conversion 3 → 0 du lecteur (`CrossPointSettings.cpp:371`) ; sans effet aujourd'hui.
-- Tâche 3 : échec d'allocation du parseur rapporté `LayoutFailed` au lieu de `LowMemory`.
-- Tâche 3 : pas de test hôte du chemin images (Epub non nul) ni des plafonds 64 pages / 512 éléments.
-- Tâche 4 : sous mémoire basse (ou échec de décompression), un lien interne ordinaire `fichier#id` affiche « Note indisponible » au lieu de sauter (la barrière passe avant de savoir si la cible est une note) : à accepter (« Plus tard » / ADR) ou repli sur le saut.
-- Tâche 4 : largeur de la boîte = zone visible, texte aux marges du lecteur à l'intérieur (lecture raisonnable de la contrainte « pleine largeur moins les marges ») : à confirmer.
-- Tâche 4 : assertions du scénario : les WAIT de la fenêtre pourraient matcher la page du lecteur si le masquage régressait (attendre `Entering activity: FootnotePopup`) ; pas de test du toucher dans la boîte, de Left en première page, du mode message.
-- Tâche 4 : rafraîchissement plein écran FAST_REFRESH, page relue sans passe d'anticrénelage gris, sans surlignages ni barre d'état pendant la fenêtre : à juger sur la X4 Pro (propreté après fermeture).
-- Tâche 4 : `PADDING_Y` utilisé comme marge horizontale du message ; générateur EPUB dépendant de Pillow (JPEG non reproductible) ; section libérée → rien affiché (latent).
-- Tâche 4 : `mise.toml:46` `sim-footnotes` lance `python3` hors de `mise run shell` (Pillow absent ailleurs) ; ordre des imports du générateur.
-- Tâche 4 : un appui long (CHAPTER_SKIP / ORIENTATION_CHANGE) dans la fenêtre agit comme une page suivante/précédente.
-- Tâche 1 : drapeau `sup` idempotent, pas de champ de profondeur : accepté par le relecteur.
+
 **Decisions** :
 - Design lancé par Gabriel le 2026-12-19.
 - Approche 1 choisie par Gabriel le 2026-12-19 : fenêtre en bas de page, note extraite et mise en page à la demande (chemin du dictionnaire).
@@ -79,6 +59,8 @@ Pre-flight (2026-12-19) :
 Ruling: tâche 3, extraire `std::string noteImageBasePath(const std::string& cachePath, const std::string& imageKey)` et tester cette fonction — le test du plan est flou avec un Epub nul — coût si faux : un test de plus à réécrire.
 Ruling (2026-12-19) : tâche 2, la note extraite garde `epub:type="footnote"` et la tâche 3 la met en page avec `ChapterHtmlSlimParser`, qui la masque depuis la tâche 1 → fenêtre vide. L'extracteur retire `epub:type` et `role` de la balise de la note elle-même (code neuf, pas de drapeau dans le parseur upstream) ; marqueurs imbriqués dans la note → « Plus tard ». Coût si faux : une note imbriquée masquée dans la fenêtre. Tâche 3 : son test doit utiliser une vraie `aside epub:type="footnote"` passée par `extractNote`, pas une `aside` nue.
 Ruling (2026-12-19) : tâche 4, deux mineurs entrent dans la correction 1 : logs `NOTE` pour les liens web et sans fragment ; la fenêtre réutilise la détection de tour de page du lecteur (touche Home « page suivante » de la X4 Pro, Power, inclinaison). Coût si faux : un commit de plus.
+Ruling (2026-12-19) : relecture finale I2, en mémoire basse l'extracteur classe la cible avec `maxBytes = 0` (pas de réserve de 16 Ko) : pas une note → saut, note → « Note indisponible ». Respecte l'anti-objectif du design (« un lien ordinaire saute toujours ») sans changer la décision de Gabriel sur les notes. Coût si faux : une passe de lecture de plus en mémoire basse.
+Ruling (2026-12-19) : relecture finale, M4 à M7 pris dans la vague de corrections bien que mineurs (peu coûteux, touchent l'essai sur appareil). Coût si faux : quelques commits de plus.
 Ruling: tâche 3, la duplication du réglage du dictionnaire est acceptée — le design interdit de modifier `DictHtmlPages.cpp` (diff upstream) — coût si faux : ~60 lignes à factoriser plus tard.
 
 Branche `feat/62-footnote-popup` (clone principal, pas de worktree), poussée sur `origin`. La PR brouillon « feat: footnotes in a popup » vers `main` est ouverte par l'implémenteur de la tâche 1 (vérifier avec `gh pr list --head feat/62-footnote-popup`).
@@ -90,15 +72,15 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Relecteur final Opus de toute la branche (sous-agent lancé le 2026-12-19, description « Final whole-branch review
-  #62 »), sur e9033544..312afe9c, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-e9033544..312afe9c.diff`,
-  skill `relecture`, triage des mineurs ci-dessus. À son retour (`references/final-review.md` du skill
-  subagent-driven-development, superpowers 7.0.2) : s'il y a des constats à corriger, UN seul implémenteur Sonnet
-  avec la liste complète (commits séparés), puis UNE re-relecture (`re-review-prompt.md`, Opus, skill `relecture`,
-  verdict avec SHA) sur `review-package <plan> 312afe9c HEAD` ; résidus → rulings. Ensuite : mineurs « plus tard » dans
-  la section « Later » du design, cocher le plan, label `à tester` sur la PR #77 (quoi essayer sur la X4 Pro), vérifier
-  la CI, lister les « Ruling » à Gabriel, supprimer `.superpowers/sdd/2026-12-19-footnote-popup-plan/` après merge.
-  S'il a disparu sans rendre compte : relancer la relecture finale avec le même paquet.
+- Re-relecteur Opus de la vague finale (sous-agent lancé le 2026-12-20, description « Re-review final fix wave
+  #62 »), sur 24c89ccb..3cdaf382, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-24c89ccb..3cdaf382.diff`,
+  skill `relecture`, verdict avec SHA. Son verdict propre vaut relecture de merge pour la tête (commits `state.md`
+  seuls ensuite admis). À son retour : résidus → rulings (pas de seconde vague, sauf défaut bloquant à signaler à
+  Gabriel) ; puis cocher le plan, label `à tester` sur la PR #77 (créer le label s'il manque) avec quoi essayer sur
+  la X4 Pro (fenêtre en bas, pages par Right/Home/glissement, note avec image, propreté de la page après fermeture,
+  délai du premier toucher sur un gros fichier de notes, renvoi `fichier#id` ordinaire qui saute, notes masquées,
+  appels en exposant, vibration au toucher), vérifier la CI, sortir la PR du brouillon, lister les « Ruling » à
+  Gabriel. S'il a disparu sans rendre compte : relancer la re-relecture avec le même paquet.
 
 ## Pour l'utilisateur, non lu
 
