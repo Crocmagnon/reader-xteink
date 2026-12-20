@@ -81,7 +81,7 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Rien.
+- Monitor série de la X4 Pro (lancé le 2026-12-20, 15 min, `MONITOR_SECONDS=900 mise run monitor`) vers `~/.cache/claude-tmp/claude-1000/s/903845060907/scratchpad/monitor.out` (aussi `dev/out/device/monitor.log`). À la fin ou à la demande : relever les lignes `NOTE`, `ERR`, plantages, et les confronter à la liste d'essais. Relance : la même commande.
 
 ## Pour l'utilisateur, non lu
 
