@@ -10,7 +10,7 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : attendre la réponse de Gabriel sur B2 (question ci-dessous), puis une vague de correction (Sonnet) : B1 + B2 + log du statut ; re-relecture Opus du delta ; puis cocher le plan, label `à tester` sur la PR #77, essai sur la X4 Pro, CI verte, merge.
+**Next step** : attendre l'implémenteur Sonnet (B1 + B2 + log du statut) ; re-relecture Opus du delta ; puis cocher le plan, label `à tester` sur la PR #77, essai sur la X4 Pro, CI verte, merge.
 
 Re-relecture Opus (2026-12-20, sur 3cdaf382) : I1-I4, M1-M7 et « Later » ADDRESSED ; deux nouveaux Important, merge refusé.
 - B1 : `NoteExtractor.cpp:182` `xhtmlOut.assign(state.note)` copie la note pendant que le bloc de ~16,4 Ko est tenu ; sous `-fno-exceptions`, échec → `abort`. Correction : revenir au `swap`, déplacer le contrôle `MIN_NOTE_FREE_HEAP`/`MIN_NOTE_MAX_ALLOC` (`NotePages.cpp:497`) après l'écriture et la libération, retirer ou adapter `OutputIsNotPaddedToTheCap`. Pas de décision à prendre : à corriger.
@@ -41,6 +41,7 @@ Tâche 1 : implémentée le 2026-12-19 (f001e9bc), PR brouillon https://github.c
 
 
 **Decisions** :
+- Gabriel, 2026-12-20 (B2) : en mémoire basse sans `<N>.html`, on saute sans classer (une vraie note saute aussi dans ce seul cas, log `NOTE`).
 - Design lancé par Gabriel le 2026-12-19.
 - Approche 1 choisie par Gabriel le 2026-12-19 : fenêtre en bas de page, note extraite et mise en page à la demande (chemin du dictionnaire).
 - Gabriel, 2026-12-19 : les images d'une note doivent fonctionner (cf. reader-kobo) ; autres échecs de la fenêtre (mémoire, note trop longue, fichier illisible) → court message à la place, plus un log.
@@ -78,11 +79,10 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Rien (re-relecteur terminé).
+- Implémenteur Sonnet (sous-agent lancé le 2026-12-20, description « Fix B1 B2 footnote popup #62 ») : B1, B2, log du statut, un commit chacun, poussés ; tests hôte, scénarios footnotes/smoke/boot, build x4pro. À son retour : re-relecture Opus du delta 42fc19c5..tête (skill `relecture`, verdict avec SHA), puis la suite du Next step. S'il a disparu sans rendre compte : le relancer avec la même consigne (points B1, B2, mineur ci-dessus).
 
 ## Pour l'utilisateur, non lu
 
-- Question B2 (posée le 2026-12-20, réponse « r » illisible, redemandée) : en mémoire basse (< 24 Ko contigus), un lien vers un chapitre jamais ouvert ne peut pas être décompressé (48 Ko) et affiche « Note unavailable », même pour un renvoi ordinaire. Options : (1, recommandé) sauter sans classer, une vraie note saute alors aussi vers son fichier dans ce seul cas (log `NOTE`) ; (2) garder le message et noter la limite dans « Later ».
 - Re-relecture : B1 (plantage possible introduit par la correction I1) sera corrigé quelle que soit la réponse.
 
 - Rulings pris sans lui (coût si faux), à lui lister à la fin : ruling tâche 2 (extracteur retire `epub:type`/`role`
