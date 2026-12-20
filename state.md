@@ -10,7 +10,13 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : re-relecture Opus de la vague finale (24c89ccb..3cdaf382) ; puis cocher le plan, label `à tester` sur la PR #77, essai de Gabriel sur la X4 Pro, CI verte, merge.
+**Next step** : attendre la réponse de Gabriel sur B2 (question ci-dessous), puis une vague de correction (Sonnet) : B1 + B2 + log du statut ; re-relecture Opus du delta ; puis cocher le plan, label `à tester` sur la PR #77, essai sur la X4 Pro, CI verte, merge.
+
+Re-relecture Opus (2026-12-20, sur 3cdaf382) : I1-I4, M1-M7 et « Later » ADDRESSED ; deux nouveaux Important, merge refusé.
+- B1 : `NoteExtractor.cpp:182` `xhtmlOut.assign(state.note)` copie la note pendant que le bloc de ~16,4 Ko est tenu ; sous `-fno-exceptions`, échec → `abort`. Correction : revenir au `swap`, déplacer le contrôle `MIN_NOTE_FREE_HEAP`/`MIN_NOTE_MAX_ALLOC` (`NotePages.cpp:497`) après l'écriture et la libération, retirer ou adapter `OutputIsNotPaddedToTheCap`. Pas de décision à prendre : à corriger.
+- B2 : en mémoire basse, chapitre jamais ouvert (`<N>.html` absent), la décompression (48 Ko) échoue toujours → « Note unavailable » même pour un renvoi ordinaire (`EpubReaderActivity.cpp:3549-3570`). Proposé : sous `lowHeap` sans `<N>.html`, renvoyer `false` (saut sans classer).
+- Mineur : `EpubReaderActivity.cpp:3584-3589` logue « low heap » pour `Unreadable` ; ajouter `noteExtractStatusName(extracted)`.
+- Hors sujet : `showNotePopup` appelle `section->loadPage` après `unlock()` (`:3497`), schéma préexistant (`openFootnoteSelect`, `:748`).
 
 Vague finale (2026-12-19/20) : 12 commits d4a02e71..3cdaf382 (I1-I4, M1-M7, « Later » du design). 1484/1484 tests hôte, sim-footnotes/smoke/boot et smoke-emu OK, build x4pro OK (RAM 34,8 %, flash 84,2 %). Log : `chap2.xhtml#c2: not a note link (NotANote)` puis saut. Réserves : en mémoire basse, la décompression passe encore avant la classification ; M5 (page nulle) et M6 sans test hôte.
 
@@ -72,21 +78,13 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Re-relecteur Opus de la vague finale (sous-agent lancé le 2026-12-20, description « Re-review final fix wave
-  #62 »), sur 24c89ccb..3cdaf382, paquet `.superpowers/sdd/2026-12-19-footnote-popup-plan/review-24c89ccb..3cdaf382.diff`,
-  skill `relecture`, verdict avec SHA. Son verdict propre vaut relecture de merge pour la tête (commits `state.md`
-  seuls ensuite admis). À son retour : résidus → rulings (pas de seconde vague, sauf défaut bloquant à signaler à
-  Gabriel) ; puis cocher le plan, label `à tester` sur la PR #77 (créer le label s'il manque) avec quoi essayer sur
-  la X4 Pro (fenêtre en bas, pages par Right/Home/glissement, note avec image, propreté de la page après fermeture,
-  délai du premier toucher sur un gros fichier de notes, renvoi `fichier#id` ordinaire qui saute, notes masquées,
-  appels en exposant, vibration au toucher), vérifier la CI, sortir la PR du brouillon, lister les « Ruling » à
-  Gabriel. S'il a disparu sans rendre compte : relancer la re-relecture avec le même paquet.
+- Rien (re-relecteur terminé).
 
 ## Pour l'utilisateur, non lu
 
-- Avancement depuis le 2026-12-19 (dit dans les réponses, pas encore lu à coup sûr) : les 4 tâches sont implémentées
-  et relues (PR #77, brouillon) ; la relecture finale a demandé I1-I4 + M1-M7, corrigés en 12 commits (1484 tests
-  hôte, scénarios et build x4pro OK) ; re-relecture Opus en cours.
+- Question B2 (posée le 2026-12-20, réponse « r » illisible, redemandée) : en mémoire basse (< 24 Ko contigus), un lien vers un chapitre jamais ouvert ne peut pas être décompressé (48 Ko) et affiche « Note unavailable », même pour un renvoi ordinaire. Options : (1, recommandé) sauter sans classer, une vraie note saute alors aussi vers son fichier dans ce seul cas (log `NOTE`) ; (2) garder le message et noter la limite dans « Later ».
+- Re-relecture : B1 (plantage possible introduit par la correction I1) sera corrigé quelle que soit la réponse.
+
 - Rulings pris sans lui (coût si faux), à lui lister à la fin : ruling tâche 2 (extracteur retire `epub:type`/`role`
   de la note, sinon fenêtre vide) ; ruling tâche 3 (`noteImageBasePath` extrait et testé ; duplication de ~60 lignes
   du dictionnaire acceptée) ; ruling tâche 4 (logs + détection de tour de page du lecteur pris dans la correction) ;
