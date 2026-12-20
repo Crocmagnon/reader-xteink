@@ -10,7 +10,7 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : CI verte sur la tête (relecture : fusionnable sur d58f0fb5, ensuite `state.md` seul) ; puis sortir la PR #77 du brouillon ; essai de Gabriel sur la X4 Pro (commentaire « À essayer » sur la PR, label `à tester` posé) ; merge selon `docs/reader-xteink/AGENTS.md` sur son ordre.
+**Next step** : CI verte et verdict du relecteur sur 3fa74a66 (correctif cppcheck) ; puis sortir la PR #77 du brouillon ; essai de Gabriel sur la X4 Pro (commentaire « À essayer » sur la PR, label `à tester` posé) ; merge selon `docs/reader-xteink/AGENTS.md` sur son ordre.
 
 Re-relecture Opus (2026-12-20) sur f7fa33de : **fusionnable**. B1, B2, log corrigés. Mineur rejeté : `LowHeapIsLowMemory` ne vérifie pas la suppression du fichier temporaire sur le nouveau chemin ; le code la fait, l'ajouter changerait la tête relue pour un gain faible. Cases du plan cochées (d58f0fb5).
 
@@ -81,8 +81,8 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- CI de la PR #77 surveillée par `gh pr checks 77 --watch` (tâche de fond). Rouge : diagnostiquer. Relance : `gh pr checks 77 --watch`.
-- Relecteur Opus : fusionnable sur d58f0fb5 (2026-12-20), fini.
+- CI rouge depuis f6fa3420 : cppcheck `useStlAlgorithm` sur `NotePages.cpp:138` (boucle de comptage). Corrigé en 3fa74a66 (`std::none_of`), 1484/1484 tests hôte. CI surveillée par `gh pr checks 77 --watch` (tâche de fond) ; relance : la même commande.
+- Relecteur Opus (même sous-agent, SendMessage du 2026-12-20) : verdict demandé sur 3fa74a66. Disparu sans réponse : nouveau relecteur sur `git diff d58f0fb5 3fa74a66 -- . ':!state.md'`.
 
 ## Pour l'utilisateur, non lu
 
