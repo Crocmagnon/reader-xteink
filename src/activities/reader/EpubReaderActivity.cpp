@@ -3550,6 +3550,11 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
   std::string notePath = htmlPath;
   bool temporary = false;
   if (!Storage.exists(htmlPath.c_str())) {
+    if (lowHeap) {
+      // Inflating needs about 48 KB (ring buffer plus two read buffers), more than lowHeap leaves.
+      LOG_INF("NOTE", "%s: low heap and uncached target, following link unclassified", href.c_str());
+      return false;
+    }
     const std::string tmpPath = htmlDir + "/.tmp_" + std::to_string(spineIndex) + ".html";
     Storage.mkdir(htmlDir.c_str());
     bool streamed = false;
