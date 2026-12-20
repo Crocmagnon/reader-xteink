@@ -121,10 +121,12 @@ TEST_F(NoteExtractorTest, OverCapNoteWithoutTargetIsSkipped) {
   EXPECT_EQ(extract(body, "small", out), NoteExtractStatus::Ok);
 }
 
-TEST_F(NoteExtractorTest, OutputIsNotPaddedToTheCap) {
+TEST_F(NoteExtractorTest, OutputIsOnlyTheWrappedNote) {
   std::string out;
   ASSERT_EQ(extract(kTypicalNotes, "ntb-001", out), NoteExtractStatus::Ok);
-  EXPECT_LT(out.capacity(), 1024u);
+  EXPECT_LT(out.size(), 1024u);
+  EXPECT_EQ(out.rfind("<html", 0), 0u);
+  EXPECT_EQ(out.compare(out.size() - 14, 14, "</body></html>"), 0);
 }
 
 TEST_F(NoteExtractorTest, ZeroMaxBytesNoteIsTooLarge) {

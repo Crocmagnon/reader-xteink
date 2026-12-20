@@ -49,11 +49,6 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
                                const uint16_t viewportWidth, const uint16_t viewportHeight,
                                std::vector<std::unique_ptr<Page>>& pagesOut) {
   pagesOut.clear();
-  if (ESP.getFreeHeap() < MIN_NOTE_FREE_HEAP || ESP.getMaxAllocHeap() < MIN_NOTE_MAX_ALLOC) {
-    LOG_ERR("NOTE", "Low heap for note layout (%u free, %u max block)", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
-    return NotePagesStatus::LowMemory;
-  }
-
   {
     HalFile tmp = Storage.open(TMP_NOTE_PATH, O_WRITE | O_CREAT | O_TRUNC);
     if (!tmp) {
@@ -68,6 +63,13 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
     }
     std::string().swap(xhtml);
   }  // closed before the parser reopens the same path
+
+  // Checked once the note string is released: it held its reserve until now.
+  if (ESP.getFreeHeap() < MIN_NOTE_FREE_HEAP || ESP.getMaxAllocHeap() < MIN_NOTE_MAX_ALLOC) {
+    LOG_ERR("NOTE", "Low heap for note layout (%u free, %u max block)", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    Storage.remove(TMP_NOTE_PATH);
+    return NotePagesStatus::LowMemory;
+  }
 
   // One fixed allocation; the pages must outlive the parser.
   pagesOut.reserve(MAX_NOTE_PAGES);

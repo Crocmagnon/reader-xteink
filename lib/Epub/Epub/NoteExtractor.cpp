@@ -250,8 +250,8 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
 
   if (state.status == NoteExtractStatus::Ok) {
     state.note += WRAPPER_CLOSE;
-    // Copied to its exact size: handing out the capture's MAX_NOTE_BYTES reserve would keep it alive during layout.
-    xhtmlOut.assign(state.note);
+    // Handed over, not copied: a copy would allocate while the reserve is still held, and a failed allocation aborts.
+    xhtmlOut.swap(state.note);
   }
   return state.status;
 }
