@@ -403,7 +403,12 @@ now use the simulator and the emulator for those.
 - Versions are calendar `YYYY.M.N`: `2026.12.1` is the first release of December 2026, `N` counts from 1 within the
   month. The upstream base goes in the notes (`Based on CrossPoint 2.1.0`, the `[crosspoint]` version of
   `platformio.ini`).
-- Cutting one: `git tag xteink-2026.12.1 origin/main && git push origin xteink-2026.12.1`. The workflow takes the
+- Cutting one (Gabriel's order): `git fetch --tags origin`, take the next version from `gh release list -R
+  Crocmagnon/reader-xteink --limit 1` (same month: `N+1`; new month: `N = 1`), then
+  `git tag -m xteink-2026.12.1 xteink-2026.12.1 origin/main && git push origin xteink-2026.12.1`. Give `-m`: Gabriel's
+  git config signs tags (`tag.gpgsign`), which makes them annotated, and without a message `git tag` opens an editor
+  or fails with "no tag message?". Watch the run with `gh run watch <id> -R Crocmagnon/reader-xteink --exit-status`
+  (`gh run list --workflow reader-xteink-release.yml --limit 1` gives the id). The workflow takes the
   version from the tag, checks it (`dev/release_check.py version`: `YYYY.M.N`, greater than the latest release),
   writes it into `platformio.local.ini`, builds, checks the version is in the image, checks the image fits `app0`
   and carries the `x4pro` board tag (`dev/release_check.py image`), creates a draft release with both files, then
