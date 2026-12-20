@@ -10,7 +10,9 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : attendre la re-relecture Opus de 3cdaf382..f7fa33de ; puis cocher le plan, label `à tester` sur la PR #77, essai sur la X4 Pro, CI verte, merge.
+**Next step** : CI verte sur d58f0fb5 et verdict du relecteur sur d58f0fb5 (cases du plan seules) ; puis sortir la PR #77 du brouillon ; essai de Gabriel sur la X4 Pro (commentaire « À essayer » sur la PR, label `à tester` posé) ; merge selon `docs/reader-xteink/AGENTS.md` sur son ordre.
+
+Re-relecture Opus (2026-12-20) sur f7fa33de : **fusionnable**. B1, B2, log corrigés. Mineur rejeté : `LowHeapIsLowMemory` ne vérifie pas la suppression du fichier temporaire sur le nouveau chemin ; le code la fait, l'ajouter changerait la tête relue pour un gain faible. Cases du plan cochées (d58f0fb5).
 
 Re-relecture Opus (2026-12-20, sur 3cdaf382) : I1-I4, M1-M7 et « Later » ADDRESSED ; deux nouveaux Important, merge refusé.
 - B1 : `NoteExtractor.cpp:182` `xhtmlOut.assign(state.note)` copie la note pendant que le bloc de ~16,4 Ko est tenu ; sous `-fno-exceptions`, échec → `abort`. Correction : revenir au `swap`, déplacer le contrôle `MIN_NOTE_FREE_HEAP`/`MIN_NOTE_MAX_ALLOC` (`NotePages.cpp:497`) après l'écriture et la libération, retirer ou adapter `OutputIsNotPaddedToTheCap`. Pas de décision à prendre : à corriger.
@@ -79,12 +81,12 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Correctifs poussés le 2026-12-20 : 5487a4f3 (B1, `swap` + contrôle mémoire après libération, fichier temporaire retiré sur ce retour), fbdd30b9 (B2), ada46a4f (log du statut), f7fa33de (design : exception mémoire basse). 1484/1484 tests hôte, scénarios footnotes/smoke/boot OK, build x4pro OK (RAM 34,8 %, flash 84,2 %). B1/B2 sans test hôte (état du tas non observable).
-- Re-relecteur Opus (même sous-agent que la re-relecture précédente, relancé par SendMessage le 2026-12-20) sur f7fa33de. Verdict « fusionnable » = relecture de merge. À son retour : résidus → rulings ou correction ; puis la suite du Next step. S'il a disparu sans rendre compte : nouveau relecteur avec le SHA relu 3cdaf382, son rapport (B1, B2, log) et le delta.
+- CI de la PR #77 surveillée par `gh pr checks 77 --watch` (tâche de fond). Rouge : diagnostiquer. Relance : `gh pr checks 77 --watch`.
+- Relecteur Opus (même sous-agent, SendMessage du 2026-12-20) : verdict sur d58f0fb5 (le seul changement après f7fa33de est le plan coché). Disparu sans réponse : `git diff f7fa33de d58f0fb5 -- . ':!state.md'` le montre, demander à un nouveau relecteur.
 
 ## Pour l'utilisateur, non lu
 
-- Re-relecture : B1 (plantage possible introduit par la correction I1) sera corrigé quelle que soit la réponse.
+- Re-relecture 2026-12-20 : fusionnable sur f7fa33de ; label `à tester` et liste des essais posés sur la PR #77 (https://github.com/Crocmagnon/reader-xteink/pull/77#issuecomment-7890402370).
 
 - Rulings pris sans lui (coût si faux), à lui lister à la fin : ruling tâche 2 (extracteur retire `epub:type`/`role`
   de la note, sinon fenêtre vide) ; ruling tâche 3 (`noteImageBasePath` extrait et testé ; duplication de ~60 lignes
