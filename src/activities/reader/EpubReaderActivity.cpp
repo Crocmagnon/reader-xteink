@@ -3587,8 +3587,8 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     return false;
   }
   if (lowHeap) {
-    LOG_ERR("NOTE", "%s: low heap for note extraction (largest block %u)", href.c_str(),
-            static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    LOG_ERR("NOTE", "%s: low heap for note extraction (%s, largest block %u)", href.c_str(),
+            noteExtractStatusName(extracted), static_cast<unsigned>(ESP.getMaxAllocHeap()));
     showPopup({});
     return true;
   }
