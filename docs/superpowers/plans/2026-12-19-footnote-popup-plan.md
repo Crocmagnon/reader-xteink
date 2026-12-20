@@ -77,7 +77,7 @@ its reasons).
   - `bool isNoteRef(const XML_Char** atts)`
   - `bool isBacklink(const XML_Char** atts)`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `NoteMarkupTest`: `hasToken("footnote foo", "footnote")` true; `hasToken("footnotes", "footnote")` false;
 `hasToken(nullptr, "x")` false; `isNote` true for `epub:type="endnote"`, `epub:type="rearnote x"`,
@@ -100,12 +100,12 @@ Parser tests:
 - `SupInsideNoteRefNotRaisedTwice`: `<a epub:type="noteref" href="#n1"><sup>1</sup></a>` → same style as plain
   `<sup>1</sup>`.
 
-- [ ] **Step 2: Run them to verify they fail**
+- [x] **Step 2: Run them to verify they fail**
 
 Run: host tests with `-R 'NoteMarkup|ChapterWebLinkTest'`. Expected: NoteMarkup does not build (missing header);
 the hiding and superscript tests FAIL on `hasText` / style.
 
-- [ ] **Step 3: Implement `NoteMarkup.h`, then the parser hooks**
+- [x] **Step 3: Implement `NoteMarkup.h`, then the parser hooks**
 
 - Hiding: in `startElement`, where the pagebreak check sets `skipUntilDepth`, also skip when
   `NoteMarkup::isHiddenFootnote(atts)`. Ids inside the skipped subtree are not recorded (spec, "Hiding notes").
@@ -114,12 +114,12 @@ the hiding and superscript tests FAIL on `hasText` / style.
   inside a raised reference. Track this with one depth field on the parser, like `footnoteLinkDepth`.
 - Bump `SECTION_FILE_VERSION` to 83.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: the full host suite (`ctest --test-dir build/test --output-on-failure`). Expected: all PASS, including the
 existing footnote assertions (`ChapterHtmlSlimParserTest.cpp:438-451`, `:2301-2322`).
 
-- [ ] **Step 5: Commit** — `feat(epub): hide footnotes and raise note references (#62)`
+- [x] **Step 5: Commit** — `feat(epub): hide footnotes and raise note references (#62)`
 
 ### Task 2: Streaming note extractor
 
@@ -140,7 +140,7 @@ existing footnote assertions (`ChapterHtmlSlimParserTest.cpp:438-451`, `:2301-23
   constexpr size_t MAX_NOTE_BYTES = 16 * 1024;
   ```
 
-- [ ] **Step 1: Write the failing tests** (each writes a small XHTML file to a temp dir, as `parseHtml` does)
+- [x] **Step 1: Write the failing tests** (each writes a small XHTML file to a temp dir, as `parseHtml` does)
 
 - `ExtractsAsideById`: the spec's typical markup (`section epub:type="footnotes"` > `aside id="ntb-001"`), id
   `ntb-001` → `Ok`, output contains `Lire`, `<i>Chaos sous la montagne</i>`, and `1`; no `href="chap2.xhtml`.
@@ -156,9 +156,9 @@ existing footnote assertions (`ChapterHtmlSlimParserTest.cpp:438-451`, `:2301-23
 - `KeepsImageSource`: `<aside epub:type="footnote" id="n"><img src="../img/a.jpg" alt="x"/></aside>` → output keeps
   `src="../img/a.jpg"`.
 
-- [ ] **Step 2: Run them to verify they fail** — `-R NoteExtractor`, expected: build fails (no `NoteExtractor.h`).
+- [x] **Step 2: Run them to verify they fail** — `-R NoteExtractor`, expected: build fails (no `NoteExtractor.h`).
 
-- [ ] **Step 3: Implement `extractNote`**
+- [x] **Step 3: Implement `extractNote`**
 
 Streaming expat pass over the file (1 KB reads, like the chapter parser; no namespace processing). The target may
 be inside a note that opened before the id is seen, so capture every outermost note while streaming:
@@ -179,9 +179,9 @@ end of file without found → IdNotFound; file cannot be opened → Unreadable
 
 Output is re-serialised (escape `& < > "` in text and attribute values), not copied as raw bytes.
 
-- [ ] **Step 4: Run the tests to verify they pass** — `-R NoteExtractor`, all PASS.
+- [x] **Step 4: Run the tests to verify they pass** — `-R NoteExtractor`, all PASS.
 
-- [ ] **Step 5: Commit** — `feat(epub): extract one note from a spine file (#62)`
+- [x] **Step 5: Commit** — `feat(epub): extract one note from a spine file (#62)`
 
 ### Task 3: Note layout into pages, with images
 
@@ -204,7 +204,7 @@ Output is re-serialised (escape `& < > "` in text and attribute values), not cop
                                  std::vector<std::unique_ptr<Page>>& pagesOut);
   ```
 
-- [ ] **Step 1: Write the failing tests** (null `epub`, as the dictionary tests do)
+- [x] **Step 1: Write the failing tests** (null `epub`, as the dictionary tests do)
 
 - `LaysOutShortNoteOnOnePage`: `<html><body><aside><p>1. Lire <i>Chaos</i>, roman.</p></aside></body></html>`,
   viewport 440×300 → `Ok`, one page, the word `Chaos` italic.
@@ -214,9 +214,9 @@ Output is re-serialised (escape `& < > "` in text and attribute values), not cop
   `#define private public` trick: two calls with image keys `"3_n1"` and `"3_n2"` give different base paths
   ending in `img_note_3_n1_` and `img_note_3_n2_`.
 
-- [ ] **Step 2: Run them to verify they fail** — `-R NotePages`, expected: build fails (no `NotePages.h`).
+- [x] **Step 2: Run them to verify they fail** — `-R NotePages`, expected: build fails (no `NotePages.h`).
 
-- [ ] **Step 3: Implement `buildNotePages`**
+- [x] **Step 3: Implement `buildNotePages`**
 
 Same flow and limits as `buildDictionaryHtmlPages` (`src/util/DictHtmlPages.cpp:194-275`: heap gate, temporary
 file, `ChapterHtmlSlimParser`, page and element caps, cleanup), with these differences: temporary file
@@ -225,9 +225,9 @@ parser arguments `epub`, `contentBase` = directory of `noteFileHref` with its tr
 `epub->getCachePath() + "/img_note_" + imageKey + "_"` (empty when `epub` is null), `imageRendering` =
 `epub ? SETTINGS.imageRendering : 2`. `Empty` when the layout yields no page or no element.
 
-- [ ] **Step 4: Run the tests to verify they pass** — `-R 'NotePages|DictionaryHtmlPages'`, all PASS.
+- [x] **Step 4: Run the tests to verify they pass** — `-R 'NotePages|DictionaryHtmlPages'`, all PASS.
 
-- [ ] **Step 5: Commit** — `feat(reader): lay out a note into pages with images (#62)`
+- [x] **Step 5: Commit** — `feat(reader): lay out a note into pages with images (#62)`
 
 ### Task 4: The popup and the reader hook
 
@@ -254,7 +254,7 @@ parser arguments `epub`, `contentBase` = directory of `noteFileHref` with its tr
     int readerMarginTop, std::vector<std::unique_ptr<Page>> notePages)` and a message-only constructor taking
     `StrId` instead of `notePages`; it finishes with a cancelled result, nothing to return.
 
-- [ ] **Step 1: Write the test EPUB and the failing scenario**
+- [x] **Step 1: Write the test EPUB and the failing scenario**
 
 `dev/make_footnotes_epub.py` (stdlib `zipfile`) builds an EPUB 3 with: `chap1.xhtml` holding a reference to a note
 in `notes.xhtml` (`<a epub:type="noteref" href="notes.xhtml#n1">1</a>`), a same-file reference (`href="#n2"`, aside
@@ -267,10 +267,10 @@ top of the screen closes it, that the long note shows `1/2` then `2/2` after `SW
 `RIGHT` on its last page closes it, that the ordinary link enters chapter 2, and that `Alphanote` never appears as
 page text after turning to the end of chapter 1.
 
-- [ ] **Step 2: Run it to verify it fails** — `mise run sim-build && mise run sim-run dev/scenarios/footnotes.txt`.
+- [x] **Step 2: Run it to verify it fails** — `mise run sim-build && mise run sim-run dev/scenarios/footnotes.txt`.
 Expected: FAIL at the first popup `WAIT` (today the tap jumps to `notes.xhtml`).
 
-- [ ] **Step 3: Implement `openNotePopup`, `followLink` and `FootnotePopupActivity`**
+- [x] **Step 3: Implement `openNotePopup`, `followLink` and `FootnotePopupActivity`**
 
 - `openNotePopup`: resolve the spine index as `navigateToHref` does; the note file is `<cache>/html/<N>.html` when it
   exists, else inflate the spine item to it the way `Section.cpp:346-421` does (reuse that code path if it is
@@ -288,14 +288,14 @@ Expected: FAIL at the first popup `WAIT` (today the tap jumps to `notes.xhtml`).
   `tr(STR_NOTE_UNAVAILABLE)` line; any tap or button finishes it.
 - Strings and AGENTS.md line as listed in Files.
 
-- [ ] **Step 4: Run the scenario and the existing ones to verify they pass**
+- [x] **Step 4: Run the scenario and the existing ones to verify they pass**
 
 Run: `mise run sim-run dev/scenarios/footnotes.txt`, `mise run sim-run dev/scenarios/smoke.txt`,
 `mise run sim-run dev/scenarios/boot.txt`; look at the popup screenshots (`dev/out/sim/footnotes/shot-*.png`): box at
 the bottom, page visible above, image shown in the `n4` popup. Then `mise run build` (X4 Pro firmware) and the full
 host suite. Expected: all pass, firmware builds.
 
-- [ ] **Step 5: Commit** — `feat(reader): show footnotes in a popup (#62)`; push; open the draft PR
+- [x] **Step 5: Commit** — `feat(reader): show footnotes in a popup (#62)`; push; open the draft PR
   `feat: footnotes in a popup` (closes #62), short factual description, attribution line.
 
 ## After the tasks
