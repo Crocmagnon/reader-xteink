@@ -8,7 +8,7 @@ Notes de bas de page (#62) : terminé, PR #77 fusionnée (96ed404c), artifacts d
 - [ ] Workflow de release (run 50654637592) vert, release publiée avec `reader-xteink-2026.12.3-x4pro.bin` et `SHA256SUMS`.
 - [ ] PR docs #78 (https://github.com/Crocmagnon/reader-xteink/pull/78, brouillon), branche `docs/release-tag-command` : la commande de tag de `docs/reader-xteink/AGENTS.md` donne `-m` (tags signés par `tag.gpgsign`, sinon « no tag message? »), comment choisir N et suivre le run. Relecture indépendante, puis merge (docs seules : pas d'essai).
 
-**Next step** : résultat du run de release ; relecture de la PR docs.
+**Next step** : résultat du run de release ; re-relecture de la PR #78 sur 995ff811 (1re relecture sur 74ca682e : 4 points, tous corrigés).
 
 ## En cours
 
