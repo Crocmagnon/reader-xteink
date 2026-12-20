@@ -10,7 +10,7 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : essai de Gabriel sur la X4 Pro (liste : https://github.com/Crocmagnon/reader-xteink/pull/77#issuecomment-7890402370), puis merge selon `docs/reader-xteink/AGENTS.md` sur son ordre. CI verte sur 778691e1, relecture fusionnable sur 3fa74a66 (`state.md` seul depuis), PR sortie du brouillon le 2026-12-20.
+**Next step** : essai de Gabriel sur la X4 Pro (flashée le 2026-12-20 avec 9b71a615, sur son accord ; liste : https://github.com/Crocmagnon/reader-xteink/pull/77#issuecomment-7890402370 ; livre de test `dev/out/seed-footnotes/footnotes.epub`), puis merge selon `docs/reader-xteink/AGENTS.md` sur son ordre. CI verte sur 778691e1, relecture fusionnable sur 3fa74a66 (`state.md` seul depuis), PR prête.
 
 Re-relecture Opus (2026-12-20) sur f7fa33de : **fusionnable**. B1, B2, log corrigés. Mineur rejeté : `LowHeapIsLowMemory` ne vérifie pas la suppression du fichier temporaire sur le nouveau chemin ; le code la fait, l'ajouter changerait la tête relue pour un gain faible. Cases du plan cochées (d58f0fb5).
 
