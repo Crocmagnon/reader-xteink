@@ -145,7 +145,9 @@ reader-kobo's CSS rules).
 popup cannot be built for a link whose target is a note (not enough memory, note over the size cap, file unreadable,
 note with neither text nor image), a short message replaces the popup, such as "Note unavailable: not enough
 memory", and the page does not move (Gabriel, 2026-12-19). When the target is not a note, or the id is not found,
-the link jumps as today.
+the link jumps as today. One exception (Gabriel, 2026-12-20): with under about 24 KB of contiguous heap, a target file
+never opened before cannot be inflated (about 48 KB), so it cannot be classified; the link is followed, and a real note
+there jumps to its file as before the feature.
 
 **Observability.** One log line when a popup opens (href, extracted size in bytes, page count) and one when a link
 is not treated as a note (href, reason: not a note, id not found, file unreadable, low memory, empty note), to
