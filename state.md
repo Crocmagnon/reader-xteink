@@ -10,7 +10,7 @@ Issue : https://github.com/Crocmagnon/reader-xteink/issues/62. Référence : rea
 - [ ] Implémentation sur la branche `feat/62-footnote-popup`, PR brouillon vers `main`.
 - [ ] Relecture indépendante, CI verte, essai de Gabriel sur la X4 Pro, merge.
 
-**Next step** : attendre l'implémenteur Sonnet (B1 + B2 + log du statut) ; re-relecture Opus du delta ; puis cocher le plan, label `à tester` sur la PR #77, essai sur la X4 Pro, CI verte, merge.
+**Next step** : attendre la re-relecture Opus de 3cdaf382..f7fa33de ; puis cocher le plan, label `à tester` sur la PR #77, essai sur la X4 Pro, CI verte, merge.
 
 Re-relecture Opus (2026-12-20, sur 3cdaf382) : I1-I4, M1-M7 et « Later » ADDRESSED ; deux nouveaux Important, merge refusé.
 - B1 : `NoteExtractor.cpp:182` `xhtmlOut.assign(state.note)` copie la note pendant que le bloc de ~16,4 Ko est tenu ; sous `-fno-exceptions`, échec → `abort`. Correction : revenir au `swap`, déplacer le contrôle `MIN_NOTE_FREE_HEAP`/`MIN_NOTE_MAX_ALLOC` (`NotePages.cpp:497`) après l'écriture et la libération, retirer ou adapter `OutputIsNotPaddedToTheCap`. Pas de décision à prendre : à corriger.
@@ -79,7 +79,8 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## En cours
 
-- Implémenteur Sonnet (sous-agent lancé le 2026-12-20, description « Fix B1 B2 footnote popup #62 ») : B1, B2, log du statut, un commit chacun, poussés ; tests hôte, scénarios footnotes/smoke/boot, build x4pro. À son retour : re-relecture Opus du delta 42fc19c5..tête (skill `relecture`, verdict avec SHA), puis la suite du Next step. S'il a disparu sans rendre compte : le relancer avec la même consigne (points B1, B2, mineur ci-dessus).
+- Correctifs poussés le 2026-12-20 : 5487a4f3 (B1, `swap` + contrôle mémoire après libération, fichier temporaire retiré sur ce retour), fbdd30b9 (B2), ada46a4f (log du statut), f7fa33de (design : exception mémoire basse). 1484/1484 tests hôte, scénarios footnotes/smoke/boot OK, build x4pro OK (RAM 34,8 %, flash 84,2 %). B1/B2 sans test hôte (état du tas non observable).
+- Re-relecteur Opus (même sous-agent que la re-relecture précédente, relancé par SendMessage le 2026-12-20) sur f7fa33de. Verdict « fusionnable » = relecture de merge. À son retour : résidus → rulings ou correction ; puis la suite du Next step. S'il a disparu sans rendre compte : nouveau relecteur avec le SHA relu 3cdaf382, son rapport (B1, B2, log) et le delta.
 
 ## Pour l'utilisateur, non lu
 
