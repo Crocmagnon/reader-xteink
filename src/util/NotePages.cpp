@@ -7,6 +7,8 @@
 #include <Logging.h>
 #include <Memory.h>
 
+#include <algorithm>
+
 #include "CrossPointSettings.h"
 
 namespace {
@@ -134,9 +136,7 @@ NotePagesStatus buildNotePages(GfxRenderer& renderer, const std::shared_ptr<Epub
     pagesOut.clear();
     return NotePagesStatus::LayoutFailed;
   }
-  size_t elements = 0;
-  for (const auto& page : pagesOut) elements += page->elements.size();
-  if (elements == 0) {
+  if (std::none_of(pagesOut.begin(), pagesOut.end(), [](const auto& page) { return !page->elements.empty(); })) {
     pagesOut.clear();
     return NotePagesStatus::Empty;
   }
