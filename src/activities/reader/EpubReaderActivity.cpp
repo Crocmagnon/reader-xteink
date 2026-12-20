@@ -1,6 +1,7 @@
 #include "EpubReaderActivity.h"
 
 #include <BlePageTurner.h>
+#include <Epub/NoteExtractor.h>
 #include <Epub/Page.h>
 #include <Epub/WebLink.h>
 #include <Epub/blocks/TextBlock.h>
@@ -41,6 +42,7 @@
 #include "EpubReaderFootnoteSelectActivity.h"
 #include "EpubReaderPercentSelectionActivity.h"
 #include "EpubReaderUtils.h"
+#include "FootnotePopupActivity.h"
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
 #include "MappedInputManager.h"
@@ -67,6 +69,7 @@
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
+#include "util/NotePages.h"
 #include "util/ScreenshotUtil.h"
 
 namespace {
@@ -739,7 +742,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   if (!section || currentPageFootnotes.empty()) return;
   if (currentPageFootnotes.size() == 1) {
-    navigateToHref(currentPageFootnotes[0].href, true);
+    followLink(currentPageFootnotes[0].href);
     return;
   }
 
@@ -767,7 +770,7 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
       return;
     }
     const auto& footnoteResult = std::get<FootnoteResult>(result.data);
-    navigateToHref(footnoteResult.href, true);
+    followLink(footnoteResult.href);
     requestUpdate();
   });
 }
@@ -1064,8 +1067,8 @@ void EpubReaderActivity::loop() {
       const auto* link = EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
                                                       currentPageLinkMarginTop);
       if (link) {
-        navigateToHref(link->href, true);
         haptic_feedback::touchAction();
+        followLink(link->href);
         return;
       }
     }
@@ -3484,6 +3487,136 @@ void EpubReaderActivity::activateMoreRow(int row) {
   // reader entirely. In-place actions would otherwise leave the closed panel
   // on screen.
   if (action != MA::GO_HOME && action != MA::DELETE_CACHE) requestUpdate();
+}
+
+void EpubReaderActivity::followLink(const std::string& href) {
+  if (!openNotePopup(href)) navigateToHref(href, true);
+}
+
+void EpubReaderActivity::showNotePopup(std::vector<std::unique_ptr<Page>> notePages) {
+  // Without the reader's page the popup still opens, over a blank screen.
+  auto page = section ? section->loadPage(section->currentPage) : nullptr;
+  if (!page) LOG_ERR("NOTE", "No reader page to put the note popup over");
+  auto popup =
+      notePages.empty()
+          ? makeUniqueNoThrow<FootnotePopupActivity>(renderer, mappedInput, std::move(page), currentPageLinkMarginLeft,
+                                                     currentPageLinkMarginTop, StrId::STR_NOTE_UNAVAILABLE)
+          : makeUniqueNoThrow<FootnotePopupActivity>(renderer, mappedInput, std::move(page), currentPageLinkMarginLeft,
+                                                     currentPageLinkMarginTop, std::move(notePages));
+  if (!popup) {
+    LOG_ERR("NOTE", "OOM: FootnotePopupActivity");
+    return;
+  }
+  startActivityForResult(std::move(popup), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+bool EpubReaderActivity::openNotePopup(const std::string& href) {
+  if (!epub) return false;
+  if (isWebLink(href.c_str())) {
+    LOG_DBG("NOTE", "%s: not a note link (web link)", href.c_str());
+    return false;
+  }
+
+  const auto hashPos = href.find('#');
+  if (hashPos == std::string::npos || hashPos + 1 >= href.size()) {
+    LOG_DBG("NOTE", "%s: not a note link (no fragment)", href.c_str());
+    return false;
+  }
+  const std::string id = href.substr(hashPos + 1);
+  const int spineIndex = href[0] == '#' ? currentSpineIndex : epub->resolveHrefToSpineIndex(href);
+  if (spineIndex < 0) {
+    LOG_INF("NOTE", "%s: not a note link (target file not in the spine)", href.c_str());
+    return false;
+  }
+
+  // Inflate, extraction and layout use the shared font cache and may borrow the framebuffer, as in the chapter build.
+  // The lock is released before the popup is pushed.
+  RenderLock lock;
+  const auto showPopup = [this, &lock](std::vector<std::unique_ptr<Page>> notePages) {
+    lock.unlock();
+    showNotePopup(std::move(notePages));
+  };
+
+  // extractNote reserves one block of MAX_NOTE_BYTES up front; the margin covers the XML parser's own buffers, taken
+  // while that block is held. Without that room it only classifies the target (maxBytes 0 reserves nothing), so an
+  // ordinary link still jumps.
+  constexpr size_t EXTRACT_HEAP_MARGIN = 8 * 1024;
+  const bool lowHeap = ESP.getMaxAllocHeap() < MAX_NOTE_BYTES + EXTRACT_HEAP_MARGIN;
+
+  // Section reuses `<N>.html` as it finds it, so an inflate promoted here serves the chapter build and later taps.
+  const std::string htmlDir = epub->getCachePath() + "/html";
+  const std::string spineHref = epub->getSpineItem(spineIndex).href;
+  const std::string htmlPath = htmlDir + "/" + std::to_string(spineIndex) + ".html";
+  std::string notePath = htmlPath;
+  bool temporary = false;
+  if (!Storage.exists(htmlPath.c_str())) {
+    if (lowHeap) {
+      // Inflating needs about 48 KB (ring buffer plus two read buffers), more than lowHeap leaves.
+      LOG_INF("NOTE", "%s: low heap and uncached target, following link unclassified", href.c_str());
+      return false;
+    }
+    const std::string tmpPath = htmlDir + "/.tmp_" + std::to_string(spineIndex) + ".html";
+    Storage.mkdir(htmlDir.c_str());
+    bool streamed = false;
+    {
+      HalFile out;
+      if (Storage.openFileForWrite("NOTE", tmpPath, out)) {
+        streamed = epub->readItemContentsToStream(spineHref, out, 8192);
+        out.close();
+      }
+    }
+    if (!streamed) {
+      Storage.remove(tmpPath.c_str());
+      LOG_ERR("NOTE", "%s: cannot inflate %s", href.c_str(), spineHref.c_str());
+      showPopup({});
+      return true;
+    }
+    if (Storage.rename(tmpPath.c_str(), htmlPath.c_str())) {
+      LOG_DBG("NOTE", "Cached %s", htmlPath.c_str());
+    } else {
+      notePath = tmpPath;
+      temporary = true;
+    }
+  }
+
+  std::string xhtml;
+  const NoteExtractStatus extracted = extractNote(notePath, id.c_str(), lowHeap ? 0 : MAX_NOTE_BYTES, xhtml);
+  if (temporary) Storage.remove(notePath.c_str());
+  if (extracted == NoteExtractStatus::NotANote || extracted == NoteExtractStatus::IdNotFound) {
+    LOG_INF("NOTE", "%s: not a note link (%s)", href.c_str(), noteExtractStatusName(extracted));
+    return false;
+  }
+  if (lowHeap) {
+    LOG_ERR("NOTE", "%s: low heap for note extraction (%s, largest block %u)", href.c_str(),
+            noteExtractStatusName(extracted), static_cast<unsigned>(ESP.getMaxAllocHeap()));
+    showPopup({});
+    return true;
+  }
+  if (extracted != NoteExtractStatus::Ok) {
+    LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), noteExtractStatusName(extracted));
+    showPopup({});
+    return true;
+  }
+
+  std::string imageKey = std::to_string(spineIndex) + "_" + id;
+  for (char& c : imageKey) {
+    if (!isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-') c = '_';
+  }
+  uint16_t viewportWidth, viewportHeight;
+  FootnotePopupActivity::noteViewport(renderer, viewportWidth, viewportHeight);
+  std::vector<std::unique_ptr<Page>> notePages;
+  const size_t xhtmlBytes = xhtml.size();
+  const NotePagesStatus built =
+      buildNotePages(renderer, epub, std::move(xhtml), spineHref, imageKey, viewportWidth, viewportHeight, notePages);
+  if (built != NotePagesStatus::Ok) {
+    LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), notePagesStatusName(built));
+    showPopup({});
+    return true;
+  }
+  LOG_INF("NOTE", "%s: opening note popup (%u bytes, %u pages)", href.c_str(), static_cast<unsigned>(xhtmlBytes),
+          static_cast<unsigned>(notePages.size()));
+  showPopup(std::move(notePages));
+  return true;
 }
 
 void EpubReaderActivity::navigateToHref(const std::string& hrefStr, const bool savePosition) {

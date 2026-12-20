@@ -40,6 +40,13 @@ description = "Headless scenario: mise run sim-run dev/scenarios/boot.txt -> dev
 depends = ["sim-build"]
 run = "mise run shell -- python3 dev/sim.py run"
 
+[tasks.sim-footnotes]
+description = "Footnote popup scenario on a seed SD with dev/sd/ plus footnotes.epub (dev/make_footnotes_epub.py)"
+run = [
+  "mise run shell -- python3 dev/make_footnotes_epub.py",
+  "SIM_SD_SEED=dev/out/seed-footnotes mise run sim-run dev/scenarios/footnotes.txt",
+]
+
 [tasks.smoke-sim]
 description = "Simulator smoke: read a book and turn a page, then browse the local OPDS catalogue (request must reach dev/opds/)"
 run = [

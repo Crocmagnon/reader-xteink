@@ -3002,6 +3002,70 @@ class ChapterWebLinkTest : public ChapterBlockDecorationTest {
   }
 };
 
+class ChapterNoteMarkupTest : public ChapterWebLinkTest {
+ protected:
+  int wordStyleOf(const char* word) {
+    for (const auto* element : elementsWithTag(TAG_PageLine)) {
+      const auto& block = *static_cast<const PageLine*>(element)->getBlock();
+      for (uint16_t i = 0; i < block.wordCount(); ++i) {
+        if (strcmp(block.wordText(i), word) == 0) return block.wordStyle(i);
+      }
+    }
+    return -1;
+  }
+};
+
+TEST_F(ChapterNoteMarkupTest, FootnoteAsideIsHidden) {
+  parseHtml("<p>Body</p><aside epub:type=\"footnote\" id=\"n1\"><p>Hidden</p></aside><p>After</p>");
+  EXPECT_TRUE(hasText("Body"));
+  EXPECT_TRUE(hasText("After"));
+  EXPECT_FALSE(hasText("Hidden"));
+}
+
+TEST_F(ChapterNoteMarkupTest, FootnotesContainerAndHeadingHidden) {
+  parseHtml(
+      "<p>Body</p><section epub:type=\"footnotes\"><h2>Notes</h2><aside epub:type=\"footnote\" "
+      "id=\"n1\"><p>Gone</p></aside></section><p>After</p>");
+  EXPECT_TRUE(hasText("Body"));
+  EXPECT_TRUE(hasText("After"));
+  EXPECT_FALSE(hasText("Notes"));
+  EXPECT_FALSE(hasText("Gone"));
+}
+
+TEST_F(ChapterNoteMarkupTest, RoleDocFootnoteHidden) {
+  parseHtml("<p>Body</p><div role=\"doc-footnote\"><p>Gone</p></div>");
+  EXPECT_TRUE(hasText("Body"));
+  EXPECT_FALSE(hasText("Gone"));
+}
+
+TEST_F(ChapterNoteMarkupTest, EndnotesAndNoteBoxStayShown) {
+  parseHtml("<section epub:type=\"endnotes\"><p>Kept1</p></section><aside epub:type=\"note\"><p>Kept2</p></aside>");
+  EXPECT_TRUE(hasText("Kept1"));
+  EXPECT_TRUE(hasText("Kept2"));
+}
+
+TEST_F(ChapterNoteMarkupTest, NoteRefIsSuperscript) {
+  parseHtml("<p>Word<a epub:type=\"noteref\" href=\"#n1\">1</a></p>");
+  EXPECT_EQ(wordStyleOf("1") & EpdFontFamily::SUP, EpdFontFamily::SUP);
+  EXPECT_EQ(wordStyleOf("Word") & EpdFontFamily::SUP, 0);
+}
+
+TEST_F(ChapterNoteMarkupTest, NoteRefInsideSupNotRaisedTwice) {
+  parseHtml("<p><sup>2</sup></p>");
+  const int plain = wordStyleOf("2");
+  pages.clear();
+  parseHtml("<p><sup><a role=\"doc-noteref\" href=\"#n1\">1</a></sup></p>");
+  EXPECT_EQ(wordStyleOf("1") & ~EpdFontFamily::UNDERLINE, plain);
+}
+
+TEST_F(ChapterNoteMarkupTest, SupInsideNoteRefNotRaisedTwice) {
+  parseHtml("<p><sup>2</sup></p>");
+  const int plain = wordStyleOf("2");
+  pages.clear();
+  parseHtml("<p><a epub:type=\"noteref\" href=\"#n1\"><sup>1</sup></a></p>");
+  EXPECT_EQ(wordStyleOf("1") & ~EpdFontFamily::UNDERLINE, plain);
+}
+
 TEST_F(ChapterWebLinkTest, WebLinkBecomesPageLink) {
   link("https://example.com/a", "this");
   const auto links = allLinks();

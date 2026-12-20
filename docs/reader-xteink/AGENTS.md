@@ -111,6 +111,10 @@ Scenarios (`dev/scenarios/`):
 - `boot.txt`: reach Home, then the Library, Settings and its System page, a screenshot of each (their headers).
 - `fail.txt`: waits for a line that never comes, to see the failure report.
 - `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
+- `footnotes.txt`: the footnote popup; run it with `mise run sim-footnotes` (a seed SD of `dev/sd/` plus `footnotes.epub`
+  made by `dev/make_footnotes_epub.py`, needs Pillow; the book is not kept in `dev/sd/`): a note in
+  another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
+  that still jumps, and the hidden notes page.
 - `opds.txt`: OPDS browser on the local catalogue.
 - `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
   stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`). Source its `dev/stack/run/env` with

@@ -1,0 +1,65 @@
+# Footnote popup: tap each kind of note reference and check the popup, then close it.
+# Run with `mise run sim-footnotes`: its SD holds footnotes.epub (dev/make_footnotes_epub.py) next to the test book. Times are ms since the last matched WAIT.
+# The popup shows the reader page (its text is in the screen text) with the note over it; the page is still the
+# reader's afterwards, checked by its status bar "1/1" on return.
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*SD card \| footnotes
+500:ENTER
+0:WAIT:SCREEN: .*Chapter One.*1/\d+
+500:SHOT
+
+# Note in another file (n1).
+500:TAP:257,95
+0:WAIT:SCREEN: Chapter \| One .*Alphanote
+500:SHOT
+# A tap at the top of the screen, outside the popup, closes it.
+800:TAP:240,100
+0:WAIT:SCREEN: .*Chapter One \| 1/\d+
+
+# Note in the same file (n2), with a numeric non-breaking space.
+500:TAP:270,215
+0:WAIT:SCREEN: Chapter \| One .*Betanote
+500:SHOT
+800:TAP:240,100
+0:WAIT:SCREEN: .*Chapter One \| 1/\d+
+
+# Long note (n3): two pages, by swipe then by button.
+500:TAP:248,303
+0:WAIT:SCREEN: Chapter \| One .*Gammanote.* 1/2
+500:SHOT
+800:SWIPE:240,700,240,500,200
+0:WAIT:SCREEN: Chapter \| One .*2/2
+500:SHOT
+800:SWIPE:240,500,240,700,200
+0:WAIT:SCREEN: Chapter \| One .*Gammanote.* 1/2
+500:RIGHT
+0:WAIT:SCREEN: Chapter \| One .*2/2
+# Right on the last page closes it.
+500:RIGHT
+0:WAIT:SCREEN: .*Chapter One \| 1/\d+
+
+# Note with an image (n4).
+500:TAP:263,390
+0:WAIT:SCREEN: Chapter \| One .*Deltanote
+500:SHOT
+800:TAP:240,100
+0:WAIT:SCREEN: .*Chapter One \| 1/\d+
+
+# Endnote in another file (e1).
+500:TAP:264,477
+0:WAIT:SCREEN: Chapter \| One .*Endnotetext
+500:SHOT
+800:TAP:240,100
+0:WAIT:SCREEN: .*Chapter One \| 1/\d+
+
+# An ordinary file#id link still jumps to chapter 2: it goes through the inflate and the note extractor first.
+500:TAP:170,567
+0:WAIT:SCREEN: Chapter \| Two \| Arrived \| by \| an \| ordinary \| link
+500:SHOT
+
+# Footnotes are hidden from the flow: the spine file holding them (after chapter 2) is a page with only the status bar.
+800:RIGHT
+0:WAIT:SCREEN: 100% \| Chapter Two \| 1/1  86%$
+500:SHOT
+800:QUIT
