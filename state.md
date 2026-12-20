@@ -84,4 +84,14 @@ touche plus aucun fichier de reader-xteink (message du 2026-12-19) ; voie libre,
 
 ## Pour l'utilisateur, non lu
 
+- Avancement depuis le 2026-12-19 (dit dans les réponses, pas encore lu à coup sûr) : les 4 tâches sont implémentées
+  et relues (PR #77, brouillon) ; la relecture finale a demandé I1-I4 + M1-M7, corrigés en 12 commits (1484 tests
+  hôte, scénarios et build x4pro OK) ; re-relecture Opus en cours.
+- Rulings pris sans lui (coût si faux), à lui lister à la fin : ruling tâche 2 (extracteur retire `epub:type`/`role`
+  de la note, sinon fenêtre vide) ; ruling tâche 3 (`noteImageBasePath` extrait et testé ; duplication de ~60 lignes
+  du dictionnaire acceptée) ; ruling tâche 4 (logs + détection de tour de page du lecteur pris dans la correction) ;
+  ruling final I2 (en mémoire basse, classification avec `maxBytes = 0` : lien ordinaire → saut, note → message) ;
+  M4-M7 pris dans la vague finale.
+- `&nbsp;` avec `<!DOCTYPE html>` (EPUB3) : le chapitre lui-même ne s'ouvre pas, comportement préexistant, non corrigé.
+- Aucune approbation de merge, flash ou suppression donnée par Gabriel dans la conversation.
 - Artifacts du design (https://claude.ai/artifact/PwYRJCMDvzeaNRXXoFLA86) et du plan (https://claude.ai/artifact/SuTJZsuKhXz3nCHGeQ9CCL) : proposer leur suppression une fois la PR fusionnée.
