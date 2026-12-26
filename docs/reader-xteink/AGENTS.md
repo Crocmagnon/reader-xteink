@@ -391,6 +391,10 @@ Going back: stock or previous firmware from the backup, in the toolchain shell:
 flash, bootloader and partitions included, and the NVS: the current device secret is lost). To reinstall an official CrossPoint release instead, use the web
 flasher at https://crosspointreader.com/#flash-tools.
 
+When a change needs Gabriel's test on the device and the test is about book content, give him a small test EPUB:
+check it in the simulator first, copy it to the root of the SD card (when he has connected the card and allows writing), and
+tell him how to open it (Home > Browse Files > its name) and what each page must show.
+
 Screenshots and input on the device (touch, keys) need a debug command designed in a later milestone; for
 now use the simulator and the emulator for those.
 
