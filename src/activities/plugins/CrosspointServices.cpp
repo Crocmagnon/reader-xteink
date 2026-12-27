@@ -41,6 +41,7 @@
 #include "components/UITheme.h"
 #include "components/icons/cover.h"  // CoverIcon, the fallback-cover glyph
 #include "network/HttpDownloader.h"
+#include "network/ProtectedPaths.h"
 #include "util/BookProgress.h"
 
 using freeink::content::Crypto;
@@ -271,9 +272,14 @@ int CrosspointServices::locale(char* out, uint32_t cap) {
 
 // ---- storage ----
 // The binding already enforced the path rules. App paths are SD paths as-is:
-// apps are user-installed from the owner's own card (whole-card policy).
+// apps are user-installed from the owner's own card (whole-card policy), except
+// the credential stores.
 int CrosspointServices::resolve(const char* path, uint32_t maxLen) {
   if (!path || path[0] != '/' || strlen(path) > maxLen) return DSN_ERR_INVALID;
+  if (protectedpaths::isSensitivePath(path)) {
+    LOG_ERR("DSN", "Refused, credential store: %s", path);
+    return DSN_ERR_DENIED;
+  }
   return 0;
 }
 
@@ -346,6 +352,8 @@ int CrosspointServices::keystore(const char* path, const uint8_t* key, uint32_t 
 // the decoder needs that heap. The converter writes only a dest that does not
 // exist, so an earlier one is removed first.
 int CrosspointServices::imageConvert(const char* src, const char* dest, uint32_t height) {
+  if (int e = resolve(src)) return e;
+  if (int e = resolve(dest)) return e;
   if (!Storage.exists(src)) return DSN_ERR_IO;
   if (Storage.exists(dest) && !Storage.remove(dest)) return DSN_ERR_IO;
   if (hintRenderer_) hintRenderer_->discardStoredBwBuffer();
@@ -693,6 +701,7 @@ int CrosspointServices::netStart(const char* request, uint32_t len, const uint8_
 }
 
 int CrosspointServices::fetchStart(const char* request, uint32_t len, const char* dest) {
+  if (int e = resolve(dest)) return e;
   pending_ = Op::Fetch;
   done_ = false;
   head_.assign(request, len);

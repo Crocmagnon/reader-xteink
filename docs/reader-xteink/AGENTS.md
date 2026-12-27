@@ -249,7 +249,9 @@ The X4 Pro client of reader-hub: `lib/ReaderHub/` (protocol core, host-tested in
 
 Configuration: `/.reader-hub/config.json` on the SD card, `{"url": "https://reader-hub.example", "token": "..."}`
 (`http://` is accepted as written, for local tests). The token is a device token: in reader-hub's web UI,
-Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. The sync joins a Wi-Fi network
+Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. Copy the file over USB (File Transfer >
+USB Drive) or with a card reader: the web server, plugins and Dessen apps cannot read or write it
+(`src/network/ProtectedPaths.h`). The sync joins a Wi-Fi network
 already saved on the device (Settings, Wi-Fi). Files live next to it: `<document-id>-<version>.epub` and
 `state.bin`.
 
