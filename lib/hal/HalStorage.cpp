@@ -148,8 +148,20 @@ bool HalStorage::readFileToString(const char* moduleName, const std::string& pat
   return file.read(out.data(), size) == static_cast<int>(size);
 }
 
+// Parking the previous file as <path>.bak would move a folder away; with a trailing
+// slash the backup is inside the folder itself, which FAT then loses. Called under
+// StorageLock.
+static bool isFolderDestination(const char* path) {
+  FsFile existing = SDCard.open(path, O_RDONLY);
+  const bool folder = existing && existing.isDirectory();
+  existing.close();
+  if (folder) LOG_ERR("SD", "refusing to replace a folder: %s", path);
+  return folder;
+}
+
 bool HalStorage::writeFile(const char* path, const String& content) {
-  HAL_STORAGE_WRAPPED_CALL(writeFile, path, content);
+  StorageLock lock;
+  return !isFolderDestination(path) && SDCard.writeFile(path, content);
 }
 
 bool HalStorage::ensureDirectoryExists(const char* path) { HAL_STORAGE_WRAPPED_CALL(ensureDirectoryExists, path); }
@@ -191,7 +203,8 @@ bool HalStorage::rename(const char* oldPath, const char* newPath) {
 }
 
 bool HalStorage::replaceFile(const char* tmpPath, const char* path) {
-  HAL_STORAGE_WRAPPED_CALL(replaceFile, tmpPath, path);
+  StorageLock lock;
+  return !isFolderDestination(path) && SDCard.replaceFile(tmpPath, path);
 }
 
 bool HalStorage::rmdir(const char* path) { HAL_STORAGE_WRAPPED_CALL(rmdir, path); }

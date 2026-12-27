@@ -102,7 +102,7 @@ Hidden dotfiles are omitted unless the device setting `showHiddenFiles` is
 enabled. `System Volume Information` and `XTCache` are always hidden/protected.
 
 The saved-credential stores (`/.crosspoint/wifi.json`, `opds.json`,
-`koreader.json`) can never be downloaded, uploaded, renamed, moved, deleted or
+`koreader.json`) and `/.reader-hub/config.json` can never be downloaded, uploaded, renamed, moved, deleted or
 written by a plugin over the network, however the path is spelled.
 
 ### `GET /download`
@@ -227,8 +227,8 @@ Form parameters:
 | `path` | Yes, unless `paths` is provided | Single path to delete |
 | `paths` | Yes, unless `path` is provided | JSON array of paths to delete |
 
-`System Volume Information`, `XTCache` and the saved-credential stores cannot be
-deleted. Hidden items (names that start with `.`) can be deleted. Non-empty
+`System Volume Information`, `XTCache`, the saved-credential stores and
+`/.reader-hub/config.json` cannot be deleted. Hidden items (names that start with `.`) can be deleted. Non-empty
 folders are rejected. EPUB cache data for deleted files is cleared.
 
 ## Settings API

@@ -38,6 +38,7 @@ const std::string download =
 
 void setup(const std::vector<std::string>& names, const std::string& deviceJson, const std::string& outbox) {
   Storage.files.clear();
+  Storage.folders.clear();
   PluginLocations::entries.clear();
   freeink::fakeNow = 0;
   SecureHttpClient::sends = 0;
@@ -219,6 +220,17 @@ TEST(PluginDrainBudget, DownloadOnLastSlotCommits) {
   SecureHttpClient::replies = {{200, "replacement", 1}};
   pluginevents::drain(nullptr, 4, {1, 5000});
   EXPECT_EQ(Storage.files["/frame.dat"], "replacement");
+  EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
+}
+
+TEST(PluginDrainBudget, DownloadOntoFolderIsDropped) {
+  setup({"a"}, R"({"events":{"sleep.enter":{"download":{"url":"https://example.test/x","dest":"/.reader-hub"}}}})",
+        line);
+  Storage.folders.insert("/.reader-hub");
+  SecureHttpClient::replies = {{200, "payload", 1}};
+  pluginevents::drain(nullptr, 4, {4, 5000});
+  EXPECT_EQ(SecureHttpClient::sends, 0u);
+  EXPECT_FALSE(Storage.exists("/.reader-hub"));
   EXPECT_FALSE(Storage.exists("/plugins/a/events.jsonl"));
 }
 

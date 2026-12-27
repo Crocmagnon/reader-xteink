@@ -16,6 +16,16 @@ TEST(ProtectedPaths, CredentialStoresAreSensitive) {
   EXPECT_TRUE(isSensitivePath("/.CrossPoint/WIFI.json"));
 }
 
+TEST(ProtectedPaths, ReaderHubTokenIsSensitive) {
+  EXPECT_TRUE(isSensitivePath("/.reader-hub/config.json"));
+  EXPECT_TRUE(isSensitivePath("/.reader-hub/config.json.part"));
+  EXPECT_TRUE(isSensitivePath("/.Reader-Hub/../.READER-HUB/Config.json."));
+  EXPECT_TRUE(isSensitivePath("/READER~1/CONFIG~1.JSO"));
+  EXPECT_FALSE(isPluginPath("/.reader-hub/config.json"));
+  EXPECT_FALSE(isSensitivePath("/.reader-hub/settings.json"));
+  EXPECT_FALSE(isSensitivePath("/.reader-hub/42-1.epub"));
+}
+
 TEST(ProtectedPaths, SpellingVariantsCannotDodgeTheMatch) {
   EXPECT_TRUE(isSensitivePath("/.crosspoint/./wifi.json"));
   EXPECT_TRUE(isSensitivePath("//.crosspoint//wifi.json"));
