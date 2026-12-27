@@ -25,6 +25,7 @@ harness = r"""
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #define LOG_ERR(...) ((void)0)
 #define LOG_DBG(...) ((void)0)
 struct HalFile {
@@ -68,6 +69,14 @@ struct Section {
   int estimatedTotalPages() const { return pageCount; }
   std::optional<uint32_t> getVisibleTextOffsetForPage(uint16_t) const { return std::nullopt; }
 };
+namespace readerhub {
+struct Jump {
+  int spine;
+  uint32_t offset;
+};
+std::optional<Jump> pendingJump;
+std::optional<Jump> takeJump(const std::shared_ptr<Epub>&) { return std::exchange(pendingJump, std::nullopt); }
+}  // namespace readerhub
 struct EpubReaderActivity {
   std::shared_ptr<Epub> epub = std::make_shared<Epub>();
   std::unique_ptr<Section> section;
@@ -77,6 +86,7 @@ struct EpubReaderActivity {
   int cachedChapterTotalPageCount = 0;
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
+  std::optional<uint32_t> pendingOffsetJump;
   int fallbackSpineIndex = -1;
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
@@ -84,6 +94,7 @@ struct EpubReaderActivity {
   bool lastSavedAtEnd = false;
   bool onLastPageOfBook() const { return currentSpineIndex == 4 && section->currentPage == 9; }
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
+  void clearDeferredReposition() { pendingOffsetJump.reset(); }
   void load() {
 """ + load + r"""
   }
@@ -178,6 +189,13 @@ void check(const int textSpine) {
   assert(at(reader, textSpine, 0) && Storage.file == "x");
   reader.show(textSpine, 2);
   assert(Storage.file == saved(textSpine, 2, 10));
+
+  // A reader-hub position is saved even when the local one could not be read.
+  Storage.file = deep;
+  readerhub::pendingJump = readerhub::Jump{textSpine, 42};
+  reader = open(textSpine, true);
+  assert(at(reader, textSpine, 0) && reader.pendingOffsetJump == 42);
+  assert(Storage.file == saved(textSpine, 0, 10));
 }
 int main() {
   check(0);
