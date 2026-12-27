@@ -106,7 +106,14 @@ class HalGPIO {
   // True once since the last call if the touch controller signalled a report
   // (GT911 INT edge). Lets an idle wait end on a touch as it does on a button.
   bool consumeTouchEdge();
-  bool hasTouch() const;
+  // Constant false without FREEINK_CAP_TOUCH, so the compiler drops callers' touch branches.
+  bool hasTouch() const {
+#if FREEINK_CAP_TOUCH
+    return inputMgr.hasTouch();
+#else
+    return false;
+#endif
+  }
   // Capacitive Home key reported by the touch controller (X4 Pro). The tap
   // event fires on release and excludes a long hold.
   bool hasHomeKey() const;
@@ -136,8 +143,12 @@ class HalGPIO {
   // Ignore the remainder of the current contact (its continued hold and its
   // release edge). Self-clears once the contact ends.
   void suppressTouchContact();
+  void discardBufferedTouch() { inputMgr.discardBufferedTouch(); }
+  uint32_t touchFrameTime() const { return inputMgr.touchFrameTime(); }
   unsigned long lastTouchHeldMs() const;
   bool wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
+  // Two-finger pinch on release: scale < 1 pinched in, > 1 spread apart.
+  bool wasPinch(float& scale) const;
   bool wasTouchActivity() const;
 #ifdef CROSSPOINT_SERIAL_TEST_HOOKS
   // Serial test hook: touch down at normalized panel coordinates, held for

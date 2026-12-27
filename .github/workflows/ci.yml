@@ -97,6 +97,8 @@ jobs:
         include:
           - env: x4pro
             asset: firmware-x4pro.bin
+    env:
+      PIO_CORE_VERSION: ${{ matrix.env == 'metalio_eink4_plus' && '6.2.0' || '6.1.19' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,7 +116,7 @@ jobs:
 
       - name: Install PlatformIO Core
         run: |
-          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v${PIO_CORE_VERSION}.zip
           # platform-espressif32's builder/main.py imports these unconditionally; its own
           # penv bootstrap (builder/penv_setup.py) is supposed to install them automatically
           # but isn't picking them up reliably in this runner image, so pin them explicitly.
@@ -156,7 +158,7 @@ jobs:
           # core on the same version as the outer core installed above.
           # See https://github.com/pioarduino/platform-espressif32/issues/529
           pio pkg install -e ${{ matrix.env }}
-          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==6.1.19"
+          uv pip install --python ~/.platformio/penv/bin/python "pioarduino==${PIO_CORE_VERSION}"
           ~/.platformio/penv/bin/pio --version
 
       - name: Build ${{ matrix.env }} firmware
@@ -205,9 +207,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Test firmware comment and measurements
+      - name: Test firmware comment, measurements and i18n generator
         run: |
           python3 -m unittest discover -s test -p test_firmware_stats.py
+          python3 -m unittest discover -s test -p test_i18n_build_conditions.py
           node --test test/firmware_comment.test.js
 
       - name: Install build tools
