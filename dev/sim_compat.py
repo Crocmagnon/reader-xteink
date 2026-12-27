@@ -1,6 +1,6 @@
 """PlatformIO pre-script for [env:simulator_x4pro]: adds the HAL calls the pinned crosspoint-simulator lacks.
 
-Upstream firmware gained these with the 2026-12-11 and 2026-12-18 merges; crosspoint-simulator (pinned in platformio.ini) has
+Upstream firmware gained these with the merges of 2026-12-11, 2026-12-18 and 2026-12-27; crosspoint-simulator (pinned in platformio.ini) has
 no stub for them yet. Each patch edits the downloaded library in .pio/libdeps once (it checks its own text first).
 An anchor that is not found stops the build: the simulator changed, so drop the patch it now covers, and drop this
 script once none is left.
@@ -48,6 +48,27 @@ PATCHES = [
         "  bool localTime(struct tm &out) const;\n",
         "  bool utcNow(time_t& out) const {\n    if (!_available) return false;\n"
         "    out = time(nullptr);\n    return true;\n  }\n",
+        False,
+    ),
+    (
+        "HalDisplay.h",
+        "class HalDisplay {\n",
+        "#define CROSSPOINT_GRAY_UI 0\n#define CROSSPOINT_UI_SCALE 0\n#define CROSSPOINT_HIRES_UI_ICONS 0\n"
+        "#define CROSSPOINT_GRAY16_TUNING 0\n",
+        True,
+    ),
+    (
+        "HalDisplay.h",
+        "  // Display dimensions\n",
+        "  static constexpr float UI_SCALE = 1.0f;\n",
+        True,
+    ),
+    (
+        "HalDisplay.h",
+        "  void cleanupGrayscaleBuffers(const uint8_t *bwBuffer);\n",
+        "  void setGlassFrame(const uint8_t*) {}\n"
+        "  void displayGrayBuffer(bool turnOffScreen, void (*idleWork)(void*), void* ctx) {\n"
+        "    displayGrayBuffer(turnOffScreen);\n    if (idleWork) idleWork(ctx);\n  }\n",
         False,
     ),
 ]
