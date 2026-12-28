@@ -140,9 +140,10 @@ and percentage remain. *(Designer's call: no chapter is laid out just for the qu
   cycle is the same and no read or unread mark is queued for it: otherwise a new book shows as unread until the next
   sync ([issue 92](https://github.com/Crocmagnon/reader-xteink/issues/92)).
 - It also reports a **candidate**: a position with a revision higher than the adopted one, not written by this device,
-  in the same reading cycle, when both the manifest and the position name the file version that is open. A lower revision (server restored from a backup) or 0 is left to the next sync
-  with the book closed. "Written by this device" means the last write queued or any write sent in this sync: a page
-  turned and queued during the sync must not make the page sent just before look like another device's.
+  in the same reading cycle, when both the manifest and the position name the file version that is open. A lower
+  revision (server restored from a backup) or 0 is left to the next sync with the book closed. "Written by this device"
+  means the last write queued or any write sent in this sync: a page turned and queued during the sync must not make the
+  page sent just before look like another device's.
 - The candidate is **not** put in `toApply`, which the next opening applies without asking: it stays in memory. So a
   crash, a restart, a sleep or a KOReader sync before the answer never moves the page: the position is forgotten, and
   the next sync brings it back. The state file's format does not change.
