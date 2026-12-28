@@ -6,8 +6,10 @@
 #include <freertos/task.h>
 
 #include <atomic>
+#include <set>
 
 #include "HubSession.h"
+#include "ReaderHooks.h"
 #include "WifiManager.h"
 
 #define TAG "RHUB"
@@ -36,9 +38,13 @@ portMUX_TYPE passLock = portMUX_INITIALIZER_UNLOCKED;
 std::atomic<bool> taskRunning{false};  // from request() to the end of the task's last pass
 bool again = false;                    // a request during a pass: one more after it
 SyncTrigger nextTrigger = SyncTrigger::Manual;
+uint32_t nextBook = 0;             // the book number the next pass is for, 0: an ordinary pass
 const char* joinReason = nullptr;  // the task's first pass is a join
 
 std::atomic<bool> syncPass{false};
+// Changes with each other book opened. Relaxed: it publishes no data, openPath is read under a HubLock.
+std::atomic<uint32_t> bookNumber{0};
+std::string openPath;  // written by the main task under a HubLock
 // Not in `shown`: a join at boot must not load the hub session (HubLock) for nothing.
 std::atomic<bool> joinPass{false};
 std::atomic<unsigned long> joinStartedMs{0};
@@ -48,20 +54,24 @@ std::atomic<bool> stopRequested{false};
 // Under the session lock.
 Snapshot shown{};
 
-bool mustStop() { return stopRequested.load() || currentScreen() != Screen::SyncFriendly; }
+bool mustStop(const uint32_t book) {
+  return stopRequested.load() || passStops(currentScreen(), book, bookNumber.load(std::memory_order_relaxed));
+}
 
-const char* screenName(const Screen screen) {
-  switch (screen) {
+const char* dropReason(const uint32_t book) {
+  if (stopRequested.load()) return "a stop asked in front";
+  if (book != 0 && book != bookNumber.load(std::memory_order_relaxed)) return "another book opened";
+  switch (currentScreen()) {
     case Screen::Reading:
-      return "a book";
+      return "a book in front";
     case Screen::UsbDrive:
-      return "the USB drive";
+      return "the USB drive in front";
     case Screen::Busy:
-      return "another screen";
+      return "another screen in front";
     case Screen::SyncFriendly:
       break;
   }
-  return "the sync's screen";
+  return "the sync's screen in front";
 }
 
 void runJoin(const char* reason) {
@@ -71,8 +81,9 @@ void runJoin(const char* reason) {
   joinPass.store(false);
 }
 
-void runPass(const SyncTrigger trigger) {
+void runPass(const SyncTrigger trigger, const uint32_t book) {
   HubConfig config;
+  std::set<std::string> protectedDocs;
   {
     HubLock lock;
     shown = Snapshot{SyncPhase::Requesting, millis(), 0, 0, std::nullopt};
@@ -82,31 +93,40 @@ void runPass(const SyncTrigger trigger) {
       return;
     }
     config = *lock.config();
+    std::string doc, version;
+    // Another book opened since the check: mustStop() ends the pass before its request.
+    if (book != 0 && parseBookPath(openPath, doc, version)) protectedDocs.insert(doc);
   }
   bool stopped = false;
-  const SyncOutcome outcome =
-      sync(config, hub(), {},
-           {.trigger = trigger,
-            .stop =
-                [&] {
-                  if (!stopped && mustStop()) {
-                    stopped = true;
-                    LOG_INF(TAG, "sync worker: stop (%s)", stopRequested.load() ? "asked" : "screen");
-                  }
-                  return stopped;
-                },
-            .progress =
-                [](const size_t done, const size_t total) {
-                  HubLock lock;
-                  shown.done = unsigned(done);
-                  shown.total = unsigned(total);
-                },
-            .phase =
-                [](const SyncPhase phase) {
-                  HubLock lock;
-                  shown.phase = phase;
-                  shown.startedMs = millis();
-                }});
+  const SyncOutcome outcome = sync(config, hub(), protectedDocs,
+                                   {.trigger = trigger,
+                                    .stop =
+                                        [&] {
+                                          if (!stopped && mustStop(book)) {
+                                            stopped = true;
+                                            const bool otherBook =
+                                                book != 0 && book != bookNumber.load(std::memory_order_relaxed);
+                                            LOG_INF(TAG, "sync worker: stop (%s)",
+                                                    stopRequested.load() ? "asked"
+                                                    : otherBook          ? "another book"
+                                                                         : "screen");
+                                          }
+                                          return stopped;
+                                        },
+                                    .progress =
+                                        [](const size_t done, const size_t total) {
+                                          HubLock lock;
+                                          shown.done = unsigned(done);
+                                          shown.total = unsigned(total);
+                                        },
+                                    .phase =
+                                        [](const SyncPhase phase) {
+                                          HubLock lock;
+                                          shown.phase = phase;
+                                          shown.startedMs = millis();
+                                        },
+                                    .downloads = book == 0,
+                                    .detail = book == 0 ? "" : "book open, no downloads"});
   HubLock lock;
   shown.outcome = outcome;
 }
@@ -115,6 +135,7 @@ void taskMain(void*) {
   for (;;) {
     portENTER_CRITICAL(&passLock);
     const SyncTrigger trigger = nextTrigger;
+    const uint32_t book = nextBook;
     const char* join = joinReason;
     joinReason = nullptr;
     again = false;
@@ -122,13 +143,12 @@ void taskMain(void*) {
 
     if (join) {
       runJoin(join);
-    } else if (mustStop()) {
-      // A pass asked before the screen changed: it would start with a book or a busy screen in front.
-      LOG_INF(TAG, "sync worker: pass dropped, %s in front",
-              stopRequested.load() ? "a stop asked" : screenName(currentScreen()));
+    } else if (mustStop(book)) {
+      // A pass asked before the screen or the book changed: it would only be stopped.
+      LOG_INF(TAG, "sync worker: pass dropped, %s", dropReason(book));
     } else {
       syncPass.store(true);
-      runPass(trigger);
+      runPass(trigger, book);
       syncPass.store(false);
     }
     // Only a stop for sleep or the USB drive drops a pass asked meanwhile here; one asked before a screen stop is
@@ -165,14 +185,13 @@ bool startTask() {
   return false;
 }
 
-}  // namespace
-
-void request(const SyncTrigger trigger) {
-  publishScreen(Screen::SyncFriendly);
+// Starts the task, or merges with the pass asked after the running one: the last book wins, and Manual over Auto.
+void enqueue(const SyncTrigger trigger, const uint32_t book) {
   portENTER_CRITICAL(&passLock);
   const bool start = !taskRunning.load();
   // An automatic request never turns a pending manual pass into an automatic one (which may not join).
   if (start || !again || trigger == SyncTrigger::Manual) nextTrigger = trigger;
+  nextBook = book;
   if (start) {
     taskRunning.store(true);
   } else {
@@ -187,6 +206,33 @@ void request(const SyncTrigger trigger) {
     HubLock lock;
     shown.outcome = SyncOutcome::Error;
   }
+}
+
+}  // namespace
+
+void request(const SyncTrigger trigger) {
+  publishScreen(Screen::SyncFriendly);
+  enqueue(trigger, 0);
+}
+
+void noteBookOpened(const std::string& path) {
+  HubLock lock;
+  const bool other = path != openPath;
+  if (other) {
+    openPath = path;
+    bookNumber.fetch_add(1, std::memory_order_relaxed);
+  }
+  // One left from before; the pass running for this book keeps the one it may just have found.
+  if ((other || !syncing()) && lock.usable()) lock.client().candidate.reset();
+}
+
+void requestForBook() {
+  if (!isHubBook(openPath)) {
+    LOG_INF(TAG, "sync worker: no pass, the open book is not a reader-hub one");
+    return;
+  }
+  publishScreen(Screen::Reading);
+  enqueue(SyncTrigger::Manual, bookNumber.load(std::memory_order_relaxed));
 }
 
 bool requestJoin(const char* reason) {

@@ -20,6 +20,7 @@
 #include "XtcReaderActivity.h"
 #include "activities/RenderLock.h"
 #include "readerhub/ReaderHubActivity.h"  // reader-hub
+#include "readerhub/SyncWorker.h"         // reader-hub
 #include "sync/ReadingSessionLog.h"
 #include "util/PluginEvents.h"
 
@@ -81,6 +82,8 @@ void ReaderActivity::onEnter() {
     sdFontSystem.ensureLoaded(renderer);
   }
   applyInitialOrientation();
+
+  readerhub::worker::noteBookOpened(bookPath);  // reader-hub: stops the sync asked from another book
 
   if (!loadBook()) {
     if (!handleLoadFailure()) finish();
