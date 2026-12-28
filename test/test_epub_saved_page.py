@@ -6,10 +6,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "src/activities/reader/EpubReaderActivity.cpp").read_text()
+header = (ROOT / "src/activities/reader/EpubReaderActivity.h").read_text()
 
 
-def between(start, end):
-    return start + source.split(start, 1)[1].split(end, 1)[0]
+def between(start, end, text=source):
+    return start + text.split(start, 1)[1].split(end, 1)[0]
 
 
 load = between("  bool progressLoaded = false;", "  // A finished book reopens on its last page.")
@@ -18,6 +19,9 @@ save_after_render = between("  bool pageSaved = true;", "  showPendingSyncSaveEr
 jump_to_position = between("void EpubReaderActivity::jumpToPosition(", "ChapterPosition EpubReaderActivity::chapterPosition(")
 
 place_at_offset = between("    if (offsetJump.has_value()) {\n      if (const auto offsetPage", "    pendingOffsetJump.reset();")
+defers_extension = between("        if (section->isPartial() &&\n            (anchorJump", '          LOG_DBG("ERS", "Partial covers')
+clear_reposition = between("void EpubReaderActivity::clearDeferredReposition() {", "bool EpubReaderActivity::saveProgress(")
+pending_landing = between("  struct PendingLanding {", "  std::optional<PendingLanding> pendingLanding;", header)
 load_failed = between("      LOG_ERR(\"ERS\", \"Failed to load page from SD", "      if (giveUp) {")
 
 harness = r"""
@@ -72,8 +76,15 @@ struct Section {
   int pageCount = 10;
   int estimatedTotalPages() const { return pageCount; }
   std::optional<uint32_t> getVisibleTextOffsetForPage(uint16_t) const { return std::nullopt; }
-  std::optional<uint16_t> offsetPage;
-  std::optional<uint16_t> getPageForVisibleTextOffset(uint32_t) const { return offsetPage; }
+  bool resolves = true;
+  bool partial = false;
+  bool isPartial() const { return partial; }
+  std::optional<uint16_t> getPageForAnchor(const std::string& anchor) const {
+    return anchor == "built" ? std::optional<uint16_t>(1) : std::nullopt;
+  }
+  std::optional<uint16_t> getPageForVisibleTextOffset(uint32_t offset) const {
+    return resolves ? std::optional<uint16_t>(offset / 10) : std::nullopt;
+  }
   void abandonBuild() {}
   void clearCache() {}
 };
@@ -109,10 +120,7 @@ struct EpubReaderActivity {
   std::string pendingAnchor;
   bool pendingPercentJump = false;
   bool bookFinished = false;
-  struct PendingLanding {
-    int spine;
-    int64_t rev;
-  };
+""" + pending_landing + r"""\
   std::optional<PendingLanding> pendingLanding;
   void jumpToPosition(const readerhub::PendingJump& to);
   int fallbackSpineIndex = -1;
@@ -125,23 +133,34 @@ struct EpubReaderActivity {
   static constexpr int MAX_PAGE_LOAD_RETRIES = 3;
   bool onLastPageOfBook() const { return currentSpineIndex == 4 && section->currentPage == 9; }
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
-  void clearDeferredReposition() { pendingOffsetJump.reset(); }
+  void clearDeferredReposition();
   void load() {
 """ + load + r"""
   }
+  // renderBook(): a new chapter layout, placed by the offset jump, then by a percent jump.
+  void layout(bool resolves = true) {
+    section = std::make_unique<Section>();
+    section->resolves = resolves;
+    section->currentPage = nextPageNumber;
+    const bool explicitOffsetJump = pendingOffsetJump.has_value();
+    const std::optional<uint32_t> offsetJump = pendingOffsetJump;
+""" + place_at_offset + r"""
+    pendingOffsetJump.reset();
+    if (pendingPercentJump) section->currentPage = 1;
+    pendingPercentJump = false;
+  }
   void paint() {
-    if (!section) {
-      section = std::make_unique<Section>();
-      section->currentPage = nextPageNumber;
-    }
+    if (!section) layout();
     const int estimatedTotalPages = section->estimatedTotalPages();
 """ + save_after_render + r"""
   }
-  // renderBook()'s handling of an offset jump, on a new chapter layout.
-  void place(std::optional<uint32_t> offsetJump, bool explicitOffsetJump, std::optional<uint16_t> found) {
-    section = std::make_unique<Section>();
-    section->offsetPage = found;
-""" + place_at_offset + r"""
+  static constexpr int PARTIAL_REBUILD_START_MARGIN = 15;
+  bool defers([[maybe_unused]] bool anchorJump, [[maybe_unused]] bool explicitOffsetJump,
+              [[maybe_unused]] std::optional<uint32_t> offsetJump, int target) {
+""" + defers_extension + r"""
+      return true;
+    }
+    return false;
   }
   void failPageLoad() {
 """ + load_failed + r"""
@@ -153,7 +172,7 @@ struct EpubReaderActivity {
     paint();
   }
 };
-""" + save + jump_to_position + r"""
+""" + save + clear_reposition + jump_to_position + r"""
 // The card recovers between loading the book and painting its first page.
 EpubReaderActivity open(int textSpine, bool loadFails = false) {
   EpubReaderActivity reader;
@@ -236,8 +255,8 @@ void check(const int textSpine) {
   readerhub::landings = 0;
   readerhub::pendingJump = readerhub::PendingJump{{textSpine, 42}, 7};
   reader = open(textSpine, true);
-  assert(at(reader, textSpine, 0) && reader.pendingOffsetJump == 42);
-  assert(Storage.file == saved(textSpine, 0, 10));
+  assert(at(reader, textSpine, 4) && !reader.pendingOffsetJump);
+  assert(Storage.file == saved(textSpine, 4, 10));
   assert(readerhub::landings == 1 && readerhub::landedRev == 7);
   reader.show(textSpine, 1);
   assert(readerhub::landings == 1);
@@ -259,32 +278,56 @@ void check(const int textSpine) {
   assert(readerhub::landings == 2 && readerhub::landedRev == 8 && !reader.pendingLanding);
 
   // A page already saved counts as saved.
-  reader.pendingLanding = EpubReaderActivity::PendingLanding{3, 9};
+  reader.jumpToPosition({{3, 42}, 9});
   reader.paint();
   assert(readerhub::landings == 3 && readerhub::landedRev == 9);
 
-  // A page of another chapter shown first drops it.
+  // The same page number in another chapter drops it.
   reader.jumpToPosition({{1, 42}, 10});
   Storage.cardFails = true;
   reader.paint();
   Storage.cardFails = false;
-  reader.show(2, 0);
+  reader.show(2, 4);
   assert(readerhub::landings == 3 && !reader.pendingLanding);
 
-  // Only the page at the received offset counts: one not found, or lost to a failed page load, drops it.
+  // So does an offset the layout does not have, and the retry of a failed page load.
   reader.jumpToPosition({{3, 42}, 11});
-  reader.place(42, true, 6);
-  assert(reader.section->currentPage == 6 && reader.pendingLanding);
-  reader.place(42, false, std::nullopt);  // the saved offset of an ordinary opening
-  assert(reader.pendingLanding);
-  reader.place(42, true, std::nullopt);
-  assert(!reader.pendingLanding);
-  reader.jumpToPosition({{3, 42}, 12});
-  reader.place(42, true, 6);
-  reader.failPageLoad();
-  assert(!reader.section && !reader.pendingLanding);
+  reader.layout(false);
   reader.paint();
-  assert(readerhub::landings == 3);
+  assert(readerhub::landings == 3 && !reader.pendingLanding);
+  reader.jumpToPosition({{3, 42}, 12});
+  reader.layout();
+  reader.failPageLoad();
+  reader.paint();
+  assert(at(reader, 3, 0) && readerhub::landings == 3 && !reader.pendingLanding);
+
+  // The first layout fails, then a percent jump in the same chapter: another page, not adopted.
+  reader.jumpToPosition({{3, 42}, 13});
+  reader.clearDeferredReposition();
+  reader.pendingPercentJump = true;
+  reader.paint();
+  assert(at(reader, 3, 1) && readerhub::landings == 3 && !reader.pendingLanding);
+
+  // The first layout fails, then a jump to another chapter: it opens there, not at the received offset.
+  reader.jumpToPosition({{3, 42}, 14});
+  reader.clearDeferredReposition();
+  reader.currentSpineIndex = 1;
+  reader.nextPageNumber = 0;
+  reader.paint();
+  assert(at(reader, 1, 0) && readerhub::landings == 3 && !reader.pendingLanding);
+
+  // A partial layout is resumed up to an explicit offset it lacks, whatever page 0 says.
+  reader.section->partial = true;
+  reader.section->pageCount = 64;
+  assert(reader.defers(false, false, std::nullopt, 0));
+  assert(!reader.defers(false, false, std::nullopt, 60));
+  assert(reader.defers(false, true, 620, 60));
+  reader.section->resolves = false;
+  assert(!reader.defers(false, true, 620, 0));
+  reader.pendingAnchor = "built";
+  assert(reader.defers(true, false, std::nullopt, 0));
+  reader.pendingAnchor = "later";
+  assert(!reader.defers(true, false, std::nullopt, 0));
 }
 int main() {
   check(0);

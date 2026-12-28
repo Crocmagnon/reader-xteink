@@ -379,7 +379,7 @@ void EpubReaderActivity::jumpToPosition(const readerhub::PendingJump& to) {  // 
   bookFinished = false;
   fallbackSpineIndex = -1;  // a known position, saved like any other
   section.reset();
-  pendingLanding = PendingLanding{to.jump.spine, to.rev};
+  pendingLanding = PendingLanding{to.jump.spine, to.jump.offset, to.rev};
 }
 
 ChapterPosition EpubReaderActivity::chapterPosition() const {
@@ -2119,8 +2119,6 @@ void EpubReaderActivity::renderBook() {
       if (const auto offsetPage = section->getPageForVisibleTextOffset(*offsetJump)) {
         section->currentPage = *offsetPage;
         clearDeferredReposition();
-      } else if (explicitOffsetJump) {
-        pendingLanding.reset();  // reader-hub: the received page is not the one shown
       }
     }
     if (explicitOffsetJump) {
@@ -2225,7 +2223,6 @@ void EpubReaderActivity::renderBook() {
       section->abandonBuild();
       section->clearCache();
       section.reset();
-      pendingLanding.reset();  // reader-hub: the retry has lost the offset
       if (giveUp) {
         LOG_ERR("ERS", "Page load retry limit reached, aborting");
         pageLoadRetryCount = 0;
@@ -2265,9 +2262,12 @@ void EpubReaderActivity::renderBook() {
       lastSavedPageCount = estimatedTotalPages;
     }
   }
-  // reader-hub: a received position is adopted once its page is saved; a page of another chapter drops it.
+  // reader-hub: a received position is adopted once its page is saved; any other saved page drops it.
   if (pageSaved && pendingLanding) {
-    if (currentSpineIndex == pendingLanding->spine) readerhub::positionLanded(epub, pendingLanding->rev);
+    if (currentSpineIndex == pendingLanding->spine &&
+        section->getPageForVisibleTextOffset(pendingLanding->offset) == section->currentPage) {
+      readerhub::positionLanded(epub, pendingLanding->rev);
+    }
     pendingLanding.reset();
   }
 
@@ -2365,6 +2365,7 @@ bool EpubReaderActivity::applyDeferredReposition() {
 void EpubReaderActivity::clearDeferredReposition() {
   cachedChapterTotalPageCount = 0;
   cachedVisibleTextOffset.reset();
+  pendingOffsetJump.reset();  // reader-hub: a later jump replaces one no layout has applied yet
 }
 
 bool EpubReaderActivity::saveProgress(int spineIndex, int currentPage, int pageCount) {

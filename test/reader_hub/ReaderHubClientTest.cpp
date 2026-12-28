@@ -880,6 +880,7 @@ TEST_F(ClientTest, StayHereAfterFailedSyncsChangesNothing) {
   std::vector<std::string> sent;
   c.buildRequest(sent);
   EXPECT_EQ(sent, pages);
+  ASSERT_EQ(c.queue.size(), 2u);
   EXPECT_TRUE(current(c.queue[1], 5, pages[0]));
   openSync(state(1, "reading", 0.3, 6, pages[1]), sent);
   EXPECT_FALSE(c.candidate);

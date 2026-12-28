@@ -175,9 +175,10 @@ class EpubReaderActivity final : public ReaderActivity {
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
   int lastSavedPageCount = -1;
-  // reader-hub: a received position to adopt once a page of its chapter is saved.
+  // reader-hub: a received position, adopted if the first page saved is the one at its offset.
   struct PendingLanding {
     int spine;
+    uint32_t offset;
     int64_t rev;
   };
   std::optional<PendingLanding> pendingLanding;
