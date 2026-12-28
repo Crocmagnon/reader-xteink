@@ -70,10 +70,10 @@ each wake (Gabriel, 2026-12-28).
 - Unchanged: the sleep screen comes first (a background sync still running is waited for before it, up to 15 s; if it
   does not end in time, the sleep sync is skipped and the position stays queued), any key stops the sync and wakes the
   device, none runs below 20 % of battery, in the "off" Wi-Fi position without a connection, or during the pause.
-- No network found, or the 20 s spent while still joining: automatic syncs pause, so the next sleep or wake does not try again.
-  As today, a manual sync, a join that succeeds (at boot in the "always" position), a connection made on another screen,
-  a change of Wi-Fi position or a power loss lifts the pause. The 20 s spent waiting for the server: no pause, the
-  position stays queued.
+- No network found, or the 20 s spent while still joining: automatic syncs pause, so the next sleep or wake does not try
+  again. As today, a manual sync, a join that succeeds (at boot in the "always" position), a connection made on another
+  screen, a change of Wi-Fi position or a power loss lifts the pause. The 20 s spent waiting for the server: no pause,
+  the position stays queued.
 
 20 s comes from the Kobos' logs (7 to 8 s usually). It is a constant, to check against `sync.log` on the X4 Pro.
 
@@ -176,8 +176,8 @@ position received brings up PR 2's question, some seconds after the page.
 
 - It is an automatic sync: in the "off" Wi-Fi position or during the pause, unless the radio is already connected,
   nothing is started nor recorded, as at sleep. 20 s at most, Wi-Fi join included. In the "always" position it follows
-  the join made at boot, which has its own time limits. No network found, or the 20 s spent while still joining: automatic syncs pause, as at
-  sleep. The 20 s spent waiting for the server: no pause.
+  the join made at boot, which has its own time limits. No network found, or the 20 s spent while still joining:
+  automatic syncs pause, as at sleep. The 20 s spent waiting for the server: no pause.
 - None below 20 % of battery, as at sleep. *(Designer's call.)*
 - It also sends what is queued: a sleep sync cut short is made up for.
 - It starts only after the first page is shown, and only for a wake from sleep: not after a restart, a flash or a
