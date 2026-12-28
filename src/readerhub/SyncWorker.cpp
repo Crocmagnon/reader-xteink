@@ -225,7 +225,7 @@ void request(const SyncTrigger trigger) {
 }
 
 void noteBookOpened(const std::string& path) {
-  HubLock lock;
+  HubLock lock(hub(), false);  // every book comes here; a candidate only exists in a loaded state
   const bool other = path != openPath;
   if (other) {
     openPath = path;

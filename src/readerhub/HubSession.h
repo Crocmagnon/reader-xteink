@@ -45,7 +45,8 @@ HubSession& hub();
 // and never take the render lock while holding it (the render task takes this one under the render lock).
 class HubLock {
  public:
-  explicit HubLock(HubSession& session = hub());
+  // load false: what is not loaded yet stays so, and usable() is false.
+  explicit HubLock(HubSession& session = hub(), bool load = true);
   ~HubLock();
   HubLock(const HubLock&) = delete;
   HubLock& operator=(const HubLock&) = delete;
