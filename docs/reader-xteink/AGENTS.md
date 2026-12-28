@@ -97,7 +97,7 @@ Steps:
   `SWIPE:x1,y1,x2,y2[,duration_ms]`. Example: `TAP:240,400` taps the screen centre; a left swipe to
   turn a page is `SWIPE:400,400,80,400,200`.
 - `WAIT:<regex>`: block until a log line matches (no `;` in the regex). Lines logged since the last
-  input (key, touch, sleep) count. A `0:` WAIT written after timed steps is polled from the previous WAIT on, while
+  input (key, touch, sleep) count: its press, not its release (the simulator's `HalGPIO.cpp`). A `0:` WAIT written after timed steps is polled from the previous WAIT on, while
   they run: give it a later time when only what follows them may match it.
 - `SHOT`: screenshot to `shot-N.png` (the wrapper numbers them). `SHOT:<path>` is passed as is (BMP).
 
@@ -341,7 +341,8 @@ to use another clone or worktree):
   the book closed) and `-other` (another book stops it; its SD is not passed on); `-go` (the question, "Y aller",
   closing queues nothing, a page back is then taken by the server), `-stay` ("Rester ici": the server ends on the page
   here), `-dismiss` (tap outside, then Back: nothing moves, each sync asks again); through the proxy, `-unanswered`
-  (closed during its sync and reopened during the reader-hub screen's: no question) and `-held` (with
+  (closed during its sync and reopened during the reader-hub screen's: no question; it does not guard the worker's
+  `candidate.reset()` calls, as the reader's `BookSync` dies with the book) and `-held` (with
   `touchReaderControls` 0, a finger held while the question opens: its release answers nothing); `-end` (no sync entry
   in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
