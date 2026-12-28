@@ -133,22 +133,45 @@ committed, stood in for the feature: the sync does not stop for the reader, the 
 (radio off until then, `"on-demand"`), it downloads nothing and protects the open book. Book: the test EPUB held
 by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt`, run with
 `--sleep on` (guest time paced, so the reply held 12 s by `dev/slow_proxy.py` stays under the 15 s timeout).
-Internal heap in KB: low point from `[MEM]` "Min Free" (138.7 before the sync is asked), largest block sampled
-every 20 ms by the patch.
 
-| case, 3 runs each, no failure | internal low point | smallest largest block |
+Low points over the whole run, KB, from the emulator's heap walk:
+
+- **DRAM**: internal RAM without the RTC heap. The firmware's `[MEM]` "Min Free" also counts that heap (7.7 KB,
+  never used here), so it reads 7.7 KB higher.
+- **Main heap**: DRAM without the 32 KB region at 0x3fcf0000. In the first table that region stayed untouched.
+- Both add each region's own low point, which need not be reached at the same time.
+- Without a sync, the whole-run low point need not come from the page turns or the jump themselves.
+
+| case (3 runs; no failed sync or layout) | DRAM | main heap |
 |---|---|---|
-| sync, the page laid out, nothing else | 70.8 | 31.7 |
-| page turns during the sync (5 while the request is in flight) | 70.8 | 31.7 |
-| jump to the other chapter (53 KB, not laid out) while the reply is held | 61.7 | 31.7 |
-| the same jump just after asking, the layout running over the TLS handshake | **45.5-45.8** (2 runs), 70.7 (1 run, no overlap) | 31.7 |
-| no sync, radio connected: the same page turns | 108.7-108.8 | 49.1-63.5 |
-| no sync, radio connected: the same jump | 88.8-88.9 | 47.1 |
+| sync, the page laid out, nothing else (reply not held) | 63.1 | 31.1 |
+| page turns during the sync (5 while the request is in flight) | 63.1-63.2 | 31.1 |
+| jump to the other chapter (53 KB, not laid out) while the reply is held | 54.1 | 22.0 |
+| the same jump just after asking, the layout over the TLS handshake (3 overlaps of 4 runs) | **37.8-38.2** | 5.8-6.2 |
+| the same, the run without overlap | 63.1 | 31.0 |
+| no sync, radio connected: the same page turns | 81.4 | 49.3-49.4 |
+| no sync, radio connected: the same jump | 81.2 | 49.1-49.2 |
 
-- It fits (low point above 40 KB, largest block above 16 KB), with 5.5 KB to spare in the worst case: the
-  chapter's layout on top of the handshake. The handshake takes about 17 KB more than the open TLS session.
-- Page turns are not slowed (650 ms against 640 without a sync), nor is the chapter (1.08-1.11 s to its first
-  page in both).
-- Not measured: Bluetooth (the remote's radio takes about 50 KB, more than the margin), a full 408-document
-  manifest, the device.
+A heavier second chapter, made for this and not committed: 216 KB of XHTML, 155 CSS rules, 189 paragraphs (some
+long), lists, tables, 8 images (400x600 at most), footnotes; 341 pages. Same jump just after asking:
+
+| case (no failed sync or layout) | DRAM | main heap | main heap's largest block |
+|---|---|---|---|
+| heavier chapter, sync, 3 runs | **24.0-25.2** | **0.1-0.3** | 56-88 bytes |
+| heavier chapter, no sync, radio connected, 1 run | 54.7 | 22.7 | 19.4 |
+
+- The worst cases are under 40 KB of DRAM. Nothing failed: no allocation failure reported by the heap's callback,
+  no crash, every chapter laid out to its last page, every sync ended "ok".
+- With the heavier chapter the main heap ran out to within a few hundred bytes, after the handshake, while the reply
+  was held and the layout went on. Allocations then used the 32 KB region (down to 23.7-25.0 KB free).
+- Largest internal block, sampled every 20 ms: 31.7 KB at its smallest in the sync runs of the first table, 22.5 to
+  25.6 KB with the heavier chapter. It is the 32 KB region's, and says nothing of the main heap.
+- The handshake takes about 17 KB more than the open TLS session.
+- Page turns are not slowed (650 ms against 640 without a sync), nor is the 53 KB chapter (1.08-1.11 s to its first
+  page in both). The heavier one takes 10.5 s to lay out in full, 10.2 s without a sync.
+- Three earlier trials are not counted: their requests timed out with eink-qemu's default `--sleep off`, not for
+  lack of memory.
+- Not measured: a queued page sent by the sync ("0 updates sent" in every run), the menu and the dialog, a page turn
+  during the handshake itself, an image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB),
+  a full 408-document manifest, the device.
 - In these paced runs SNTP answered (no "clock not synced" line), unlike in the runs above.

@@ -163,11 +163,19 @@ with the order used for « Y aller » (Gabriel, 2026-12-28).
 
 ### Memory
 
-The low point of internal RAM, measured in the emulator, is about 75 KB when a book opens during an HTTPS sync, and
-45.5 KB in the worst case found with the book already open: a large chapter laid out during the TLS handshake
-(`docs/reader-xteink/benchmarks.md`). It fits, so the sync runs in the background. A Bluetooth page turner takes about
-50 KB more: with one connected the sync may fail for lack of memory. Not measured, Gabriel has none (2026-12-28). If the sync or a chapter layout fails for lack of memory, the fallback is a sync that blocks
-reading behind a notice, which the issue accepts; Gabriel is told before it is built.
+Internal RAM low points measured in the emulator, HTTPS, the book already open (`docs/reader-xteink/benchmarks.md`,
+"A sync behind an open book"; DRAM only, without the RTC heap that the firmware's `[MEM]` line also counts):
+
+- worst case, a 53 KB chapter laid out during the TLS handshake: 37.8 to 38.2 KB of DRAM, of which 5.8 to 6.2 KB in
+  the main heap, the rest being a 32 KB region that stayed untouched;
+- the same chapter laid out while the reply is awaited: 54.1 KB (main heap 22.0 KB);
+- page turns during the sync, or the sync alone: 63.1 KB (main heap 31.1 KB).
+
+Nothing failed. The worst case is under the 40 KB the plan had set. Gabriel chose the background sync on 2026-12-28
+with these figures, before a heavier chapter was measured. A Bluetooth page turner takes about 50 KB more: with one
+connected the sync may fail for lack of memory (not measured, Gabriel has none). If the device shows that the sync or
+a chapter layout fails for lack of memory, the fallback is a sync that blocks reading behind a notice, which the issue
+accepts; Gabriel is told before it is built.
 
 ## PR 3: the sync at wake
 
