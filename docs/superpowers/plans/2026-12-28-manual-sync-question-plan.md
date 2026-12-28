@@ -179,19 +179,20 @@ void requestForBook();
 }
 ```
 
-- [ ] **Step 1: test, failing.** `classifyScreen`: `ClipSelection`, `DictionaryDefinition`, `DictionaryWordSelect`,
+- [x] **Step 1: test, failing.** `classifyScreen`: `ClipSelection`, `DictionaryDefinition`, `DictionaryWordSelect`,
   `FootnotePopup`, `TextSettings`, `QrDisplay`, `LinkQr` and `PositionQuestion` are `Reading`. `Busy` and `Reading`
   stop an ordinary sync alike, so nothing changes for those; check the effect on `WifiPolicy::tick` (idle switch-off)
   and say it in the report.
-- [ ] **Step 2:** `noteBookOpened()` keeps the path (under a `HubLock`) and increments an atomic book number when it
+- [x] **Step 2:** `noteBookOpened()` keeps the path (under a `HubLock`) and increments an atomic book number when it
   changes. A pass carries the number it was asked for, 0 for an ordinary one. `mustStop()`: on `Reading`, stop unless
   the pass's number is not 0 and is still the current one; the other screens as today. The number goes with
   `nextTrigger` under `passLock` (integers only there): the last request's number wins, Manual still wins over Auto.
-- [ ] **Step 3:** `runPass()` for a book: `protectedDocs` is that document, `downloads = false`, `detail = "book open,
+- [x] **Step 3:** `runPass()` for a book: `protectedDocs` is that document, `downloads = false`, `detail = "book open,
   no downloads"`. `requestForBook()` publishes `Screen::Reading`, as `request()` publishes `SyncFriendly`.
-- [ ] **Step 4:** the opening of a book must not clear a candidate of the pass still running for it, but must clear one
-  left from before: `noteBookOpened()` resets `client.candidate` when no pass runs or the path changed.
-- [ ] **Step 5:** host tests, x4pro build, `readerhub-open-during-sync` still stops the ordinary sync; commit.
+- [x] **Step 4:** the opening of a book must not clear a candidate of the pass still running for it, but must clear one
+  left from before: `noteBookOpened()` resets `client.candidate` when no pass runs or the path changed, and each pass
+  resets it as it starts.
+- [x] **Step 5:** host tests, x4pro build, `readerhub-open-during-sync` still stops the ordinary sync; commit.
 
 ## Task 5: the menu entry, the notice and the question
 
@@ -262,6 +263,8 @@ does. The server is checked after each.
 - [ ] `readerhub-book-turns`, through `dev/slow_proxy.py <url> sync`: pages turn, the menu opens and closes during the
   sync, no question about the page sent; then the same with the book closed during it (the sync ends), and with another
   book opened (it stops).
+- [ ] A question left unanswered: the book closed during its sync, the reader-hub screen's own sync started, the book
+  reopened during that one: no question from the first sync.
 - [ ] Status (issue 92): a book never started, read, put to sleep open: "En cours" in the list out of network.
 - [ ] The whole `mise run e2e-readerhub` and `mise run emu-readerhub` pass; `AGENTS.md` describes the entry, the
   question, the new scenarios and the adoption order; commit.
@@ -271,9 +274,12 @@ does. The server is checked after each.
 - [ ] Task 1's emulator runs again on the final build, without the temporary patch; figures updated.
 - [ ] Final review of the whole branch, CI green.
 - [ ] On the X4 Pro, with Gabriel's agreement for the flash: both answers, page turns during the sync; the `[RHUB]` heap
-  lines of a sync with the book open.
+  lines of a sync with the book open; the frontlight panel opened during it; the render task's stack; how long the first
+  book takes to open after a boot (the reader-hub state is now loaded there, for any book).
 - [ ] The PR closes #92.
 
 ## Later
 
 - An answer given while one more sync is already running can be followed by a second question.
+- An ordinary sync still pending when a book is reopened can start behind that book's rename keyboard, the book not
+  protected: its file could be replaced while open. Very rare.
