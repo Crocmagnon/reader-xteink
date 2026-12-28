@@ -1,6 +1,6 @@
 # Small images drawn with the text
 
-Status: to approve. Size: a small change, one PR.
+Status: approved by Gabriel, 2026-12-28. Size: a small change, one PR.
 
 ## Why
 
@@ -8,7 +8,7 @@ Many novels separate scenes with a small picture ("La Huitième Couleur": 50x32 
 140x37 and 135x34 px, 139 times). On the X4 Pro every page holding one flashes, and its text loses its anti-aliasing.
 
 `EpubReaderActivity::renderContents` treats any page with an image as an illustrated page. From the code, on a UC8279
-panel (Gabriel's unit is assumed to have one, not checked):
+panel (Gabriel's unit has one, variant 0x02, read from its boot log):
 
 - the page is drawn with the photo waveform (`GrayscaleMode::Absolute`), after a B/W base, and on the first visit after
   an extra frame with an empty box;

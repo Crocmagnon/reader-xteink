@@ -210,6 +210,9 @@ page count varies between runs (78 vs 82), so scenarios match `\d+` for totals.
   free heap at each `heap:` step. Output in `dev/out/emu/smoke/`: `run/log.txt` (serial log), `run/shots/*.png`,
   `run/heaps/*.json`, `run/report.html`, `records.jsonl` (one JSON record per step); on failure also
   `run/fail/` (screen, heaps, last log lines) and a non-zero exit.
+- `mise run emu-small-images`: `dev/emu-steps/small-images.txt` on a book made by `dev/make_small_images_epub.py`: a
+  page whose images are all at most 64 px high (`Page::hasLargeImages()`) turns with the text waveform, a page with a
+  larger one with the image waveform; the log's `Wait complete` lines give each page's refreshes.
 - `mise run emu-compare <base-build-dir>`: the same steps on a saved build (copy `.pio/build/x4pro/`
   before your change) and on the current one, side by side from identical cards, into
   `dev/out/emu/compare/run/compare.md` (boot time, guest time per `mark:` window, heaps, error lines, screenshot

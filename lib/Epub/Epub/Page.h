@@ -178,6 +178,17 @@ class Page {
                        [](const std::unique_ptr<PageElement>& el) { return el->getTag() == TAG_PageImage; });
   }
 
+  // Images up to this height (scene separators, icons) are drawn with the text.
+  static constexpr int16_t SMALL_IMAGE_MAX_HEIGHT = 64;
+
+  // Check if page contains an image that needs the image grayscale waveform
+  bool hasLargeImages() const {
+    return std::any_of(elements.begin(), elements.end(), [](const std::unique_ptr<PageElement>& element) {
+      return element->getTag() == TAG_PageImage &&
+             static_cast<const PageImage&>(*element).getImageBlock().getHeight() > SMALL_IMAGE_MAX_HEIGHT;
+    });
+  }
+
   bool hasImagesNeedingDecode() const {
     return std::any_of(elements.begin(), elements.end(), [](const std::unique_ptr<PageElement>& element) {
       return element->getTag() == TAG_PageImage &&
