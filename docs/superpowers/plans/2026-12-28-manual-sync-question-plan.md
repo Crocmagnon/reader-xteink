@@ -143,23 +143,24 @@ as another device's.
 std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub);
 void positionLanded(const std::shared_ptr<Epub>& epub, int64_t rev);  // adopts and saves the state, one log line
 // EpubReaderActivity
-struct PendingLanding { int spine; int64_t rev; };
+struct PendingLanding { int spine; uint32_t offset; int64_t rev; };
 std::optional<PendingLanding> pendingLanding;
 void jumpToPosition(const readerhub::PendingJump& to);  // under the render lock, or from loadBook()
 ```
 
-- [ ] **Step 1: reproducer.** On the simulator, with the SD of `readerhub-position` and a newer position from another
+- [x] **Step 1: reproducer.** On the simulator, with the SD of `readerhub-position` and a newer position from another
   device (as `readerhub-position-in`), a temporary `abort()` at the start of `renderBook()`: after the crash,
   `state.bin` has the new base while `progress.bin` has the old page. Not committed; give its output in the report.
-- [ ] **Step 2:** `jumpToPosition()` takes what `loadBook()` does today (`clearDeferredReposition()`, spine, page 0,
+- [x] **Step 2:** `jumpToPosition()` takes what `loadBook()` does today (`clearDeferredReposition()`, spine, page 0,
   `pendingOffsetJump`, `fallbackSpineIndex = -1`) and also resets `section`, `pendingPageJump`, `pendingAnchor`,
   `pendingPercentJump` and `bookFinished`, then sets `pendingLanding`. `loadBook()` calls it.
-- [ ] **Step 3:** in `renderBook()`, right after the progress save: when that page is saved (just now, or already),
-  `pendingLanding` is cleared, and `positionLanded()` called if `currentSpineIndex` is its spine. A failed save or
-  layout leaves it for the next render; a page shown in another spine drops it.
-- [ ] **Step 4:** the crash of step 1 now leaves the old base, and the next opening lands on the received page.
+- [x] **Step 3:** in `renderBook()`, right after the progress save: when that page is saved (just now, or already),
+  `pendingLanding` is cleared, and `positionLanded()` called if that page is the one at its offset, in its spine.
+  A failed save or layout leaves it for the next render; any other saved page drops it. A partial cache that stops before
+  the offset is laid out up to it.
+- [x] **Step 4:** the crash of step 1 now leaves the old base, and the next opening lands on the received page.
   `readerhub-position-in` passes unchanged; closing right after it queues nothing.
-- [ ] **Step 5:** host tests, x4pro build; commit.
+- [x] **Step 5:** host tests, x4pro build; commit.
 
 ## Task 4: a sync pass for the open book
 
