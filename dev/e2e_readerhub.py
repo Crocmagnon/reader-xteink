@@ -242,9 +242,7 @@ def sleep_cut(env, seed):
     check_log(text, r"automatic syncs paused", 0, "a stopped sync sets no pause")
     assert same_position(server_position(), cut), (server_position(), cut)
 
-    slept = ROOT / "dev/out/seed-sleep-cut"
-    shutil.rmtree(slept, ignore_errors=True)
-    shutil.copytree(ROOT / "dev/out/sim/readerhub-sleep-cut/sd", slept)
+    slept = card_copy("sleep-cut", ROOT / "dev/out/sim/readerhub-sleep-cut/sd")
     log = sim("dev/scenarios/readerhub-sleep-resume.txt", env, SIM_SD_SEED=str(slept))
     back = queued_page(log, "closed")
     print(f"server before {before}, cut sync {cut}, page back {back}, server after {server_position()}")
@@ -256,9 +254,7 @@ def sleep_cut(env, seed):
 
 def sleep_short(env, seed):
     """A queued position makes a short sleep sync: it sends it and downloads nothing. Not during the pause."""
-    planted = ROOT / "dev/out/seed-sleep-short"
-    shutil.rmtree(planted, ignore_errors=True)
-    shutil.copytree(seed["SIM_SD_SEED"], planted)
+    planted = card_copy("sleep-short", seed["SIM_SD_SEED"])
     removed = removed_book(planted)
 
     log = sim("dev/scenarios/readerhub-sleep.txt", env, SIM_SD_SEED=str(planted))
