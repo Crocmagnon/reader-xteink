@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-#include "Position.h"
+#include "ReaderHubClient.h"
 
 class Epub;
 class Section;
@@ -25,16 +25,19 @@ bool parseBookPath(const std::string& path, std::string& doc, std::string& versi
 bool isHubBook(const std::string& path);
 
 // At opening: the position written on another device, in this very file version, that this
-// device has not applied yet (ReaderHubClient::jumpToApply).
-std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub);
+// device has not applied yet (ReaderHubClient::jumpToApply). Changes nothing: the reader calls
+// positionLanded() once the page is shown and saved, so a crash before that keeps the old base.
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub);
+// Adopts that position (ReaderHubClient::positionLanded) and saves the state.
+void positionLanded(const std::shared_ptr<Epub>& epub, int64_t rev);
 
 // Removes CrossPoint's own reading position of a reader-hub file (its cache's progress.bin and links.bin): after a
-// mark unread, it opens as never opened, where takeJump() has nothing to apply either.
+// mark unread, it opens as never opened, where jumpToApply() has nothing to apply either.
 void forgetReadingPosition(const std::string& path);
 
 // On closing the reader, at sleep too: queues set_position, and mark_read at the end of the book.
 // section: the current spine item's layout, or null. Nothing is queued when the reader is still
-// on the page of the last known position (reopened from it, or landed on it by takeJump()).
+// on the page of the last known position (reopened from it, or landed on it by jumpToApply()).
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
                    bool atEnd);
 

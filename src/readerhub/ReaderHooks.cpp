@@ -42,7 +42,7 @@ bool isHubBook(const std::string& path) {
   return parseBookPath(path, doc, version);
 }
 
-std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub) {
   std::string doc, version;
   if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
   HubLock lock;
@@ -51,12 +51,22 @@ std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
     return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
   };
   auto book = epub;
-  const auto pending = lock.client().jumpToApply(doc, version, epub->getSpineItemsCount(), count, &book);
-  if (!pending) return std::nullopt;
-  if (lock.client().positionLanded(doc, pending->rev) && !lock.save()) {
-    LOG_ERR(TAG, "state NOT saved after applying a position");
+  return lock.client().jumpToApply(doc, version, epub->getSpineItemsCount(), count, &book);
+}
+
+void positionLanded(const std::shared_ptr<Epub>& epub, const int64_t rev) {
+  std::string doc, version;
+  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return;
+  HubLock lock;
+  if (!lock.usable()) return;
+  if (!lock.client().positionLanded(doc, rev)) {
+    LOG_INF(TAG, "%s: position shown, rev %lld no longer pending, not adopted", doc.c_str(),
+            static_cast<long long>(rev));
+    return;
   }
-  return pending->jump;
+  const bool saved = lock.save();
+  LOG_INF(TAG, "%s: position shown, rev %lld adopted, state %s", doc.c_str(), static_cast<long long>(rev),
+          saved ? "saved" : "NOT saved");
 }
 
 void forgetReadingPosition(const std::string& path) {

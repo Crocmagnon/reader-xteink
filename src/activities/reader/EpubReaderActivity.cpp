@@ -355,13 +355,7 @@ bool EpubReaderActivity::loadBook() {
   if (!progressLoaded) fallbackSpineIndex = currentSpineIndex;
 
   // reader-hub: a position written on another device, applied at this opening.
-  if (const auto jump = readerhub::takeJump(epub)) {
-    clearDeferredReposition();
-    currentSpineIndex = jump->spine;
-    nextPageNumber = 0;
-    pendingOffsetJump = jump->offset;
-    fallbackSpineIndex = -1;  // a known position, saved like any other
-  }
+  if (const auto jump = readerhub::jumpToApply(epub)) jumpToPosition(*jump);
 
   // A finished book reopens on its last page.
   if (isAtEndOfBook()) onReturnFromEndOfBook();
@@ -372,6 +366,20 @@ bool EpubReaderActivity::loadBook() {
     LOG_ERR("CLIP", "Failed to load clippings for %s", epub->getPath().c_str());
   }
   return true;
+}
+
+void EpubReaderActivity::jumpToPosition(const readerhub::PendingJump& to) {  // reader-hub
+  clearDeferredReposition();
+  currentSpineIndex = to.jump.spine;
+  nextPageNumber = 0;
+  pendingOffsetJump = to.jump.offset;
+  pendingPageJump.reset();
+  pendingAnchor.clear();
+  pendingPercentJump = false;
+  bookFinished = false;
+  fallbackSpineIndex = -1;  // a known position, saved like any other
+  section.reset();
+  pendingLanding = PendingLanding{to.jump.spine, to.rev};
 }
 
 ChapterPosition EpubReaderActivity::chapterPosition() const {
@@ -2242,13 +2250,20 @@ void EpubReaderActivity::renderBook() {
   }
 
   const int estimatedTotalPages = section->estimatedTotalPages();
+  bool pageSaved = true;
   if (currentSpineIndex != lastSavedSpineIndex || section->currentPage != lastSavedPage ||
       estimatedTotalPages != lastSavedPageCount || onLastPageOfBook() != lastSavedAtEnd) {
-    if (saveProgress(currentSpineIndex, section->currentPage, estimatedTotalPages)) {
+    pageSaved = saveProgress(currentSpineIndex, section->currentPage, estimatedTotalPages);
+    if (pageSaved) {
       lastSavedSpineIndex = currentSpineIndex;
       lastSavedPage = section->currentPage;
       lastSavedPageCount = estimatedTotalPages;
     }
+  }
+  // reader-hub: a received position is adopted once its page is saved; a page of another chapter drops it.
+  if (pageSaved && pendingLanding) {
+    if (currentSpineIndex == pendingLanding->spine) readerhub::positionLanded(epub, pendingLanding->rev);
+    pendingLanding.reset();
   }
 
   showPendingSyncSaveError();

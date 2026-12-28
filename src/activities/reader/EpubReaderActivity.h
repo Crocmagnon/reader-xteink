@@ -22,6 +22,10 @@
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
 
+namespace readerhub {
+struct PendingJump;  // reader-hub
+}
+
 class EpubReaderActivity final : public ReaderActivity {
 #ifdef BOARD_HAS_PSRAM
   // Reused for this reader's lifetime; never consumes internal RAM.
@@ -171,6 +175,14 @@ class EpubReaderActivity final : public ReaderActivity {
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
   int lastSavedPageCount = -1;
+  // reader-hub: a received position to adopt once a page of its chapter is saved.
+  struct PendingLanding {
+    int spine;
+    int64_t rev;
+  };
+  std::optional<PendingLanding> pendingLanding;
+  // Under the render lock, or from loadBook().
+  void jumpToPosition(const readerhub::PendingJump& to);
   // The last save was the end-of-book position.
   bool lastSavedAtEnd = false;
   // Chapter title shown in the status bar, cached per spine item.

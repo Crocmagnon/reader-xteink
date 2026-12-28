@@ -14,7 +14,8 @@ def between(start, end):
 
 load = between("  bool progressLoaded = false;", "  // A finished book reopens on its last page.")
 save = between("bool EpubReaderActivity::saveProgress(", "void EpubReaderActivity::rememberCurrentContentOffset(")
-save_after_render = between("  if (currentSpineIndex != lastSavedSpineIndex ||", "  showPendingSyncSaveError();")
+save_after_render = between("  bool pageSaved = true;", "  showPendingSyncSaveError();")
+jump_to_position = between("void EpubReaderActivity::jumpToPosition(", "ChapterPosition EpubReaderActivity::chapterPosition(")
 
 harness = r"""
 #include <algorithm>
@@ -74,8 +75,18 @@ struct Jump {
   int spine;
   uint32_t offset;
 };
-std::optional<Jump> pendingJump;
-std::optional<Jump> takeJump(const std::shared_ptr<Epub>&) { return std::exchange(pendingJump, std::nullopt); }
+struct PendingJump {
+  Jump jump;
+  int64_t rev;
+};
+std::optional<PendingJump> pendingJump;
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>&) { return std::exchange(pendingJump, std::nullopt); }
+int64_t landedRev = 0;
+int landings = 0;
+void positionLanded(const std::shared_ptr<Epub>&, int64_t rev) {
+  landedRev = rev;
+  ++landings;
+}
 }  // namespace readerhub
 struct EpubReaderActivity {
   std::shared_ptr<Epub> epub = std::make_shared<Epub>();
@@ -87,6 +98,16 @@ struct EpubReaderActivity {
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
   std::optional<uint32_t> pendingOffsetJump;
+  std::optional<uint16_t> pendingPageJump;
+  std::string pendingAnchor;
+  bool pendingPercentJump = false;
+  bool bookFinished = false;
+  struct PendingLanding {
+    int spine;
+    int64_t rev;
+  };
+  std::optional<PendingLanding> pendingLanding;
+  void jumpToPosition(const readerhub::PendingJump& to);
   int fallbackSpineIndex = -1;
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
@@ -112,7 +133,7 @@ struct EpubReaderActivity {
     paint();
   }
 };
-""" + save + r"""
+""" + save + jump_to_position + r"""
 // The card recovers between loading the book and painting its first page.
 EpubReaderActivity open(int textSpine, bool loadFails = false) {
   EpubReaderActivity reader;
@@ -190,12 +211,45 @@ void check(const int textSpine) {
   reader.show(textSpine, 2);
   assert(Storage.file == saved(textSpine, 2, 10));
 
-  // A reader-hub position is saved even when the local one could not be read.
+  // A reader-hub position is saved even when the local one could not be read, then adopted, once.
   Storage.file = deep;
-  readerhub::pendingJump = readerhub::Jump{textSpine, 42};
+  readerhub::landings = 0;
+  readerhub::pendingJump = readerhub::PendingJump{{textSpine, 42}, 7};
   reader = open(textSpine, true);
   assert(at(reader, textSpine, 0) && reader.pendingOffsetJump == 42);
   assert(Storage.file == saved(textSpine, 0, 10));
+  assert(readerhub::landings == 1 && readerhub::landedRev == 7);
+  reader.show(textSpine, 1);
+  assert(readerhub::landings == 1);
+
+  // A jump drops whatever else was waiting to move the reader.
+  reader.pendingPageJump = 9;
+  reader.pendingAnchor = "a";
+  reader.pendingPercentJump = reader.bookFinished = true;
+  reader.jumpToPosition({{3, 42}, 8});
+  assert(!reader.section && !reader.pendingPageJump && reader.pendingAnchor.empty());
+  assert(!reader.pendingPercentJump && !reader.bookFinished);
+
+  // A failed save leaves the position pending; the next save adopts it.
+  Storage.cardFails = true;
+  reader.paint();
+  assert(readerhub::landings == 1 && reader.pendingLanding);
+  Storage.cardFails = false;
+  reader.paint();
+  assert(readerhub::landings == 2 && readerhub::landedRev == 8 && !reader.pendingLanding);
+
+  // A page already saved counts as saved.
+  reader.pendingLanding = EpubReaderActivity::PendingLanding{3, 9};
+  reader.paint();
+  assert(readerhub::landings == 3 && readerhub::landedRev == 9);
+
+  // A page of another chapter shown first drops it.
+  reader.jumpToPosition({{1, 42}, 10});
+  Storage.cardFails = true;
+  reader.paint();
+  Storage.cardFails = false;
+  reader.show(2, 0);
+  assert(readerhub::landings == 3 && !reader.pendingLanding);
 }
 int main() {
   check(0);
