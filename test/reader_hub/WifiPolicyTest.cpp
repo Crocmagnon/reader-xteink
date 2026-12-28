@@ -12,6 +12,15 @@ WifiPolicy policy(WifiMode mode, bool paused = false) {
   return WifiPolicy(s, paused);
 }
 
+// A use that ended at 1000 ms and asked for the radio it switched on to go off.
+WifiPolicy offAfterUsePolicy() {
+  WifiPolicy p = policy(WifiMode::OnDemand);
+  p.useStarted(0);
+  p.useEnded(1000);
+  p.offAfterUse();
+  return p;
+}
+
 }  // namespace
 
 TEST(WifiPolicyTest, ParseWifiSettingsDefaults) {
@@ -88,6 +97,55 @@ TEST(WifiPolicyTest, IdleSwitchesOffAfterIdleOnQuietScreens) {
     EXPECT_EQ(p.tick(2000 + 180000, Radio::Off, screen, true), RadioAction::None);
     EXPECT_EQ(p.tick(2000 + 180000, Radio::Connected, screen, false), RadioAction::None);
   }
+}
+
+TEST(WifiPolicyTest, OffAfterUseSkipsTheIdleDelay) {
+  for (Radio radio : {Radio::Connected, Radio::On}) {
+    WifiPolicy p = offAfterUsePolicy();
+    EXPECT_TRUE(p.offAfterUsePending());
+    EXPECT_EQ(p.tick(1001, radio, Screen::Reading, true), RadioAction::SwitchOff);
+    EXPECT_FALSE(p.offAfterUsePending());
+  }
+}
+
+TEST(WifiPolicyTest, OffAfterUseOnlyForOurRadio) {
+  WifiPolicy p = offAfterUsePolicy();
+  EXPECT_EQ(p.tick(1001, Radio::Connected, Screen::Reading, false), RadioAction::None);
+}
+
+TEST(WifiPolicyTest, OffAfterUseNotInAlways) {
+  WifiPolicy p = policy(WifiMode::Always);
+  p.useStarted(0);
+  p.useEnded(1000);
+  p.offAfterUse();
+  EXPECT_FALSE(p.offAfterUsePending());
+  EXPECT_EQ(p.tick(1001, Radio::Connected, Screen::Reading, true), RadioAction::None);
+}
+
+TEST(WifiPolicyTest, OffAfterUseForgottenByAnotherUse) {
+  WifiPolicy p = offAfterUsePolicy();
+  p.useStarted(1001);
+  p.useEnded(1002);
+  EXPECT_FALSE(p.offAfterUsePending());
+  EXPECT_EQ(p.tick(1003, Radio::Connected, Screen::Reading, true), RadioAction::None);
+  EXPECT_EQ(p.tick(1002 + 180000, Radio::Connected, Screen::Reading, true), RadioAction::SwitchOff);
+
+  WifiPolicy running = policy(WifiMode::OnDemand);
+  running.useStarted(0);
+  running.offAfterUse();
+  EXPECT_FALSE(running.offAfterUsePending());
+}
+
+TEST(WifiPolicyTest, OffAfterUseForgottenOnABusyScreen) {
+  WifiPolicy p = offAfterUsePolicy();
+  EXPECT_EQ(p.tick(1001, Radio::Connected, Screen::Busy, true), RadioAction::None);
+  EXPECT_EQ(p.tick(1002, Radio::Connected, Screen::Reading, true), RadioAction::None);
+}
+
+TEST(WifiPolicyTest, OffAfterUseForgottenByAModeChange) {
+  WifiPolicy p = offAfterUsePolicy();
+  p.setMode(WifiMode::Always, Radio::Connected);
+  EXPECT_FALSE(p.offAfterUsePending());
 }
 
 TEST(WifiPolicyTest, IdleWaitsOnBusyScreens) {
