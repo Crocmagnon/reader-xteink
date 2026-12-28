@@ -288,8 +288,8 @@ void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs, const St
 SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
                  const SyncOptions& options) {
   const unsigned long deadline = options.deadline;
-  // A stop asked stays asked: the check may consume an input edge. It is told from the deadline, which a join
-  // cut short does not count as a stop.
+  // A stop asked stays asked: the check may consume an input edge. Kept apart from the deadline: a join cut by the
+  // deadline is "no network", not a stop.
   bool stopAsked = false;
   const StopCheck stopNow = [&] {
     return stopAsked || (stopAsked = options.stop()) || (deadline != 0 && long(millis() - deadline) >= 0);
