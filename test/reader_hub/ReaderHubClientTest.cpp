@@ -131,17 +131,17 @@ class ClientTest : public ::testing::Test {
               StateLoad::Ok);
     c.held = held;
   }
-  // A candidate at revision 4 (0.7), unanswered, then two pages turned: 0.8 sent, its reply never adopted, and 0.3
-  // not sent. Returns the write of 0.8, which the server holds at revision 5.
-  std::string pagesBehindACandidate() {
+  // A candidate at revision 4 (0.7), unanswered, then two syncs that fail: the server applies the 0.8 of the first,
+  // at revision 5, and never gets the 0.3 of the second. Returns the writes of both pages.
+  std::vector<std::string> failedSyncsBehindACandidate() {
     reading();
-    d().lastWriteId = "w0";
     openSync(state(1, "reading", 0.7, 4, "other"));
-    c.queueSetPosition("d", pos(0.8));
     std::vector<std::string> sent;
+    c.queueSetPosition("d", pos(0.8));
     c.buildRequest(sent);
     c.queueSetPosition("d", pos(0.3));
-    return sent.at(0);
+    c.buildRequest(sent);
+    return sent;
   }
   // A sync while "d" is the open book.
   ApplyResult openSync(const AdoptedState& s, const std::vector<std::string>& sent = {},
@@ -785,14 +785,6 @@ TEST_F(ClientTest, ProtectedUnreadWithoutItsCycleNumberWaits) {
   EXPECT_FALSE(c.candidate);
 }
 
-TEST_F(ClientTest, CandidateIsNotSetWhileAMarkUnreadIsQueued) {
-  reading();
-  c.queueMarkUnread("d");
-  const std::string token = c.queue[0].newCycleToken;
-  applyJson(c, reply({{"d", state(1, "read", 0.7, 4, "other")}}, Tokens{{token, 1}}), {}, {"d"});
-  EXPECT_FALSE(c.candidate);
-}
-
 TEST_F(ClientTest, CandidateIsNotSetForABookThatIsNotProtected) {
   reading();
   applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
@@ -862,8 +854,6 @@ TEST_F(ClientTest, StayHereQueuesThePageOnTheReceivedRevision) {
 TEST_F(ClientTest, StayHereReplacesAPositionQueuedOnTheOldBase) {
   reading();
   c.queueSetPosition("d", pos(0.4));
-  std::vector<std::string> sent;
-  c.buildRequest(sent);  // sent, never answered: not coalesced
   openSync(state(1, "reading", 0.7, 4, "other"));
   ASSERT_TRUE(c.stayHere("d", 4, pos(0.4)));
   ASSERT_EQ(c.queue.size(), 1u);
@@ -881,31 +871,31 @@ TEST_F(ClientTest, StayHereKeepsAQueuedMarkRead) {
   EXPECT_EQ(c.queue[1].kind, Update::SetPosition);
 }
 
-TEST_F(ClientTest, StayHereAfterAnUnansweredPageIsCurrentForTheServer) {
-  const std::string applied = pagesBehindACandidate();
-  ASSERT_TRUE(c.stayHere("d", 4, pos(0.3)));
-  restart();
-  ASSERT_EQ(c.queue.size(), 1u);
-  EXPECT_EQ(c.queue[0].baseRev, 4);
-  EXPECT_EQ(c.queue[0].prevWriteId, applied);
-  EXPECT_TRUE(current(c.queue[0], 5, applied));
-}
+TEST_F(ClientTest, StayHereAfterFailedSyncsChangesNothing) {
+  const std::vector<std::string> pages = failedSyncsBehindACandidate();
+  const Snapshot before = snap(c);
+  EXPECT_FALSE(c.stayHere("d", 4, pos(0.3)));
+  EXPECT_EQ(snap(c), before);
 
-TEST_F(ClientTest, DroppedSentPageIsNotProposedAfterLanding) {
-  const std::string applied = pagesBehindACandidate();
-  ASSERT_TRUE(c.positionLanded("d", 4));
-  restart();
-  openSync(state(1, "reading", 0.8, 5, applied));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  EXPECT_EQ(sent, pages);
+  EXPECT_TRUE(current(c.queue[1], 5, pages[0]));
+  openSync(state(1, "reading", 0.3, 6, pages[1]), sent);
   EXPECT_FALSE(c.candidate);
 }
 
-TEST_F(ClientTest, DroppedSentPageIsNotAppliedAtNextOpening) {
-  const std::string applied = pagesBehindACandidate();
-  ASSERT_TRUE(c.positionLanded("d", 4));
-  restart();
-  applyJson(c, reply({{"d", state(1, "reading", 0.8, 5, applied)}}));
+TEST_F(ClientTest, LandingAfterFailedSyncsChangesNothing) {
+  const std::vector<std::string> pages = failedSyncsBehindACandidate();
+  const Snapshot before = snap(c);
+  EXPECT_FALSE(c.positionLanded("d", 4));
+  EXPECT_EQ(snap(c), before);
+
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(1, "reading", 0.3, 6, pages[1])}}), sent);
   EXPECT_EQ(c.positionToApply("d"), std::nullopt);
-  EXPECT_EQ(d().positionRev, 5);
+  EXPECT_EQ(d().localPosition, pos(0.3));
 }
 
 TEST_F(ClientTest, DroppingAnUnsentPageRestoresThePreviousWrite) {

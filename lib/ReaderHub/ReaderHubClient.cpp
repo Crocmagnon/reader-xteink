@@ -90,6 +90,8 @@ bool ReaderHubClient::queueSave(const std::string& url) {
 
 std::string ReaderHubClient::buildRequest(std::vector<std::string>& sentIds) {
   sentIds.clear();
+  // Answering it would drop queued positions the server may then have: their writes would look like another device's.
+  candidate.reset();
   sentIds.reserve(queue.size());
   for (Update& u : queue) {
     u.sent = true;
@@ -127,24 +129,18 @@ std::optional<Position> ReaderHubClient::positionToApply(const std::string& doc)
   return it->second.position;
 }
 
-bool ReaderHubClient::unreadQueued(const std::string& doc) const {
-  return std::any_of(queue.begin(), queue.end(),
-                     [&](const Update& u) { return u.documentId == doc && u.kind == Update::MarkUnread; });
-}
-
 bool ReaderHubClient::candidateValid(const std::string& doc, const int64_t rev) const {
   if (!candidate || candidate->doc != doc || candidate->rev != rev) return false;
   const auto d = docs.find(doc);
-  return d != docs.end() && rev > d->second.positionRev && d->second.pendingCycleToken.empty() && !unreadQueued(doc);
+  return d != docs.end() && rev > d->second.positionRev && d->second.pendingCycleToken.empty();
 }
 
 void ReaderHubClient::dropQueuedPositions(const std::string& doc, DocState& d) {
   const auto dropped = [&](const Update& u) { return u.documentId == doc && u.kind == Update::SetPosition; };
   const auto first = std::find_if(queue.begin(), queue.end(), dropped);
   if (first == queue.end()) return;
-  // The last write the server may have: an unsent one would hide our own write from the next reply.
-  const auto sent = std::find_if(queue.rbegin(), queue.rend(), [&](const Update& u) { return dropped(u) && u.sent; });
-  d.lastWriteId = sent != queue.rend() ? sent->id : first->prevWriteId;
+  // None was sent: lastWriteId goes back to the write they follow, or the next reply would not know it.
+  d.lastWriteId = first->prevWriteId;
   queue.erase(std::remove_if(first, queue.end(), dropped), queue.end());
 }
 
@@ -221,7 +217,7 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
   });
   const bool ownWrite = followed || (!d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId) ||
                         std::find(sentIds.begin(), sentIds.end(), s.positionWriteId) != sentIds.end();
-  if (s.positionRev <= d.positionRev || !sameFile || ownWrite || unreadQueued(doc)) return;
+  if (s.positionRev <= d.positionRev || !sameFile || ownWrite) return;
   candidate = Candidate{doc, s.position, s.positionRev};
   LOG_INF("RHUB", "%s: newer position from another device (rev %lld): spine %d fraction %.4f, here %d %.4f",
           doc.c_str(), static_cast<long long>(s.positionRev), s.position.spine, s.position.fraction,

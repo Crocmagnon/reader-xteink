@@ -71,7 +71,7 @@ class ReaderHubClient {
   // Queues a link to save to Readeck; false, nothing added, when that URL is already queued.
   bool queueSave(const std::string& url);
 
-  // The request body for the whole queue; sentIds receives the IDs it carries.
+  // The request body for the whole queue; sentIds receives the IDs it carries. Resets `candidate`.
   std::string buildRequest(std::vector<std::string>& sentIds);
 
   // Adopts a reply, or changes nothing if the reader did not accept it. Consumes the reader: its
@@ -110,14 +110,14 @@ class ReaderHubClient {
   Manifest manifest;
   // Not persisted: the files on the card (document id -> version), set by the storage layer.
   std::map<std::string, std::string> held;
-  // Not persisted. Reset by every adopted reply.
+  // Not persisted. Reset by buildRequest(), by every adopted reply and by the answer: while it is set, no queued
+  // update has been sent.
   std::optional<Candidate> candidate;
 
  private:
   Update makeUpdate(const std::string& doc, const DocState& d, Update::Kind kind, const Position* position = nullptr);
   void adoptProtected(const std::string& doc, const std::string& file, const AdoptedState& s,
                       const std::vector<std::string>& sentIds);
-  bool unreadQueued(const std::string& doc) const;
   // The candidate is for `doc` at `rev`, and nothing since has moved the base or restarted the position.
   bool candidateValid(const std::string& doc, int64_t rev) const;
   void dropQueuedPositions(const std::string& doc, DocState& d);
