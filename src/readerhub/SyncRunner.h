@@ -22,8 +22,8 @@ namespace readerhub {
 class HubSession;
 
 // Polled while the sync waits or transfers; true stops it (the user left the screen, a time
-// budget ran out). A stop before the reply is fully adopted changes nothing; after it, the files
-// not downloaded yet wait for the next sync.
+// budget ran out). A stop before the reply is fully adopted adopts nothing, and the updates stay
+// queued, those sent marked so; after it, the files not downloaded yet wait for the next sync.
 using StopCheck = std::function<bool()>;
 // Called before each file download: done files so far, files to download.
 using Progress = std::function<void(size_t done, size_t total)>;

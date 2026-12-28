@@ -1,0 +1,15 @@
+# Sleep sync cut after the server took the position: SIM_SD_SEED = part 1's SD of the end-to-end run, READER_HUB_URL
+# on dev/slow_proxy.py <stack url> sync 30, CROSSPOINT_SIM_WAIT_TIMEOUT_MS=40000. Three pages, so that the page
+# readerhub-sleep-resume.txt then goes back is not one the server already had.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:RIGHT
+1500:RIGHT
+2000:RIGHT
+2500:SLEEP
+0:WAIT:closed: spine \d+ fraction [0-9.]+, \d+ queued, state saved
+0:WAIT:sleep sync: last sync
+0:WAIT:sync outcome
+2000:QUIT

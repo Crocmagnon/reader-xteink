@@ -3,8 +3,9 @@
 press Back during one. Prints the proxy's URL, then serves until killed.
   dev/slow_proxy.py <upstream-url> [delay-seconds, default 3]
   dev/slow_proxy.py <upstream-url> cut|norange
-  dev/slow_proxy.py <upstream-url> sync
-With `sync`, POST /api/v1/sync is held 15 s instead (files are not held), for the elapsed counter.
+  dev/slow_proxy.py <upstream-url> sync [seconds, default 15]
+With `sync`, the reply to POST /api/v1/sync is held instead, the server having taken the request (files are not
+held), for the elapsed counter or a sync cut short.
 With `cut`, nothing is held: a firmware download (/api/v1/firmware/<sha256>) without a Range header gets its
 headers and half its body, then the connection closes; requests with a Range pass whole. `norange` cuts the
 same way, then ignores the Range: 200 and the whole file, as a server without Range support. Both are logged on
@@ -18,7 +19,7 @@ NORANGE = sys.argv[2:3] == ["norange"]
 CUT = NORANGE or sys.argv[2:3] == ["cut"]
 SYNC = sys.argv[2:3] == ["sync"]
 DELAY = 0.0 if CUT or SYNC else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
-SYNC_DELAY = 15.0
+SYNC_DELAY = float(sys.argv[3]) if SYNC and len(sys.argv) > 3 else 15.0
 FIRMWARE = re.compile(r"/api/v1/firmware/[0-9a-f]{64}$")
 
 

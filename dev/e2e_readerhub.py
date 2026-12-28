@@ -208,6 +208,39 @@ def last_sync_time(sd):
     return struct.unpack_from("<q", (sd / ".reader-hub/state.bin").read_bytes(), 8)[0]
 
 
+def closed_position(log):
+    spine, fraction = re.search(r"closed: spine (\d+) fraction ([0-9.]+), \d+ queued", log).groups()
+    return int(spine), float(fraction)
+
+
+def server_position():
+    pos = manifest_doc(BOOK)["state"]["position"]
+    return pos.get("spine", 0), round(pos.get("fraction", 0), 4)
+
+
+def sleep_cut(env, seed):
+    """A sleep sync cut after the server took the position: the page back read next still replaces it there."""
+    before = server_position()
+    with slow_proxy(env["READER_HUB_URL"], "sync", "30") as url:
+        log = sim("dev/scenarios/readerhub-sleep-cut.txt", env, READER_HUB_URL=url,
+                  CROSSPOINT_SIM_WAIT_TIMEOUT_MS="40000", **seed)
+    cut = closed_position(log)
+    text = sync_log("readerhub-sleep-cut")
+    check_log(text, r"sync sleep: stopped", 1, "the reply held 30 s, the sleep sync stops")
+    check_log(text, r"automatic syncs paused", 0, "a stopped sync sets no pause")
+    assert server_position() == cut, (server_position(), cut)
+
+    slept = ROOT / "dev/out/seed-sleep-cut"
+    shutil.rmtree(slept, ignore_errors=True)
+    shutil.copytree(ROOT / "dev/out/sim/readerhub-sleep-cut/sd", slept)
+    log = sim("dev/scenarios/readerhub-sleep-resume.txt", env, SIM_SD_SEED=str(slept))
+    back = closed_position(log)
+    print(f"server before {before}, cut sync {cut}, page back {back}, server after {server_position()}")
+    assert len({before, cut, back}) == 3, "the three positions must differ"
+    assert server_position() == back, f"server at {server_position()}, the page back closed at {back}"
+    assert "sync request: HTTP 200, 2 updates sent" in log, "the cut sync's position did not stay queued"
+
+
 def sleep_short(env, seed):
     """A queued position makes a short sleep sync: it sends it and downloads nothing. Not during the pause."""
     planted = ROOT / "dev/out/seed-sleep-short"
@@ -228,6 +261,8 @@ def sleep_short(env, seed):
     sd = ROOT / "dev/out/sim/readerhub-sleep/sd"
     assert not (sd / ".reader-hub" / removed.name).exists(), "the short sync downloaded a file"
     assert last_sync_time(sd) == last_sync_time(planted), "the short sync, a file missing, counted as the last sync"
+
+    sleep_cut(env, seed)
 
     sim("dev/scenarios/readerhub-sleep-paused.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail", **seed)
     check_log(sync_log("readerhub-sleep-paused"), r"sync sleep", 0, "paused: a queued position starts no sleep sync")

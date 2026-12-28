@@ -145,14 +145,18 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     return SyncOutcome::Error;
   }
 
-  // Marks the queue sent: from here a failure leaves the updates queued, resent next time.
+  // Marks the queue sent: from here a failure leaves the updates queued, resent next time. The mark is saved before
+  // the request: the server may apply an update whose reply never arrives, so a later position must not replace it.
   std::vector<std::string> sentIds;
   std::string body;
   size_t savesSent = 0;
   {
     HubLock lock(session);
-    [[maybe_unused]] PsramFirst psram;
-    body = lock.client().buildRequest(sentIds);
+    {
+      [[maybe_unused]] PsramFirst psram;
+      body = lock.client().buildRequest(sentIds);
+    }
+    if (!sentIds.empty() && !lock.save()) LOG_ERR(TAG, "sent marks NOT saved");
     savesSent = lock.client().saves.size();
   }
   beginRequest(*http, config, "/api/v1/sync", capped(HTTP_TIMEOUT_MS, deadline));
