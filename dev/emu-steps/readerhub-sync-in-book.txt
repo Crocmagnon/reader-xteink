@@ -1,38 +1,49 @@
 # A sync running behind an open book, over HTTPS: the internal heap's low point while a large chapter is laid out
-# during it (the second chapter, by a long press of Down).
-# NEEDS A TEMPORARY PATCH, not in the tree: the sync does not stop for the reader, the second page turn asks for it,
-# it downloads nothing, and it logs [MEAS] lines. Once the feature exists, replace that trigger (the second
-# "press:down") and the two [MEAS] lines below with its own.
+# during it (the second chapter, by a long press of Down). The sync is asked by the reader menu's "Sync with
+# reader-hub" entry (More, then the entry) and sends the page turned to.
 # Card: a reader-hub book, held and first on Home's continue reading. To make it: the EPUB in the dev stack's books,
 # then a dev/sim.py run that enters reader-hub, syncs, opens the book from Livres and goes back; copy that run's sd/,
 # remove .crosspoint/epub_* (the layout cache, else nothing is laid out), .crosspoint/state.json,
 # .reader-hub/config.json and sync.log, and set {"longPressButtonBehavior": 1} (chapter skip) in
-# /.crosspoint/settings.json. READER_HUB_URL on dev/tlstest.go's proxy in front of dev/slow_proxy.py <stack url>
-# sync 12, EMU_BUILD=.pio/build-tls/x4pro and EMU_ARGS="--sleep on" (without it guest time runs ahead while idle and
-# the held request times out).
+# /.crosspoint/settings.json. Make it anew before EACH run, after another device moved the book back to its start
+# (POST /api/v1/sync, as move_elsewhere in dev/e2e_readerhub.py): else the server already holds the page turned to
+# and nothing is sent, or holds a write the card does not know and the question opens.
+# READER_HUB_URL on dev/tlstest.go's proxy in front of dev/slow_proxy.py <stack url> sync 12,
+# EMU_BUILD=.pio/build-tls/x4pro and EMU_ARGS="--sleep on" (without it guest time runs ahead while idle and the
+# held request times out).
 # A run counts only if "[SecureClient] handshake ok" falls between "Page N processed" lines of the second chapter.
-# Other cases: "wait:10" instead of "wait:2" lays the chapter out while the reply is held; five "press:down" /
-# "wait-log:Page render" pairs after "wait:7" instead of the long press turn pages during it; neither is the sync alone
-# (that case goes to the proxy without slow_proxy). A chapter longer than about 20 s to lay out needs a longer "wait:20".
+# Other cases, from the entry's "wait-log:Page render" on: page turns, "wait:4", five "press:down" /
+# "wait-log:Page render" pairs, "wait:25"; the sync alone, "wait:30", without slow_proxy. A chapter of 10 s to lay
+# out: "wait:2" before the long press and "wait:90" after it.
+# The question, without slow_proxy: once the card is made, another device moves the book to the second chapter;
+# then, after the entry, "wait-log:Entering activity: PositionQuestion", "wait-screen", "wait-quiet:3", a "heap:"
+# step, "touch:240,520" (Go there) and the second chapter's "Page render".
 ready
 touch:240,220
 wait-log:Page render
 wait-quiet:4
 press:down
 wait-log:Page render
-heap:before-trigger
 press:down
-wait-log:\[MEAS\] trigger
 wait-log:Page render
-wait:2
+wait-quiet:2
+heap:before-sync
+touch:240,400
+wait-screen
+touch:386,752
+wait-screen
+touch:200,377
+wait-log:Page render
+wait:5
 press:down:1500
 wait-log:Loading file: \S+, index: 1
 wait-log:Page render
 heap:jumped
 shot:jumped
 wait:20
-expect-log:\[MEAS\] sync pass ends
+expect-log:sync request: HTTP 200, 1 updates sent
 expect-log:sync outcome: ok
+expect-no-log:Entering activity: PositionQuestion
 wait-log:Min Free
 heap:end
 shot:end
