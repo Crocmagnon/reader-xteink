@@ -4,7 +4,7 @@ Date: 2026-12-28 · Issue: https://github.com/Crocmagnon/reader-xteink/issues/86
 (Gabriel, 2026-12-28)
 
 Same feature as reader-kobo's [issue 125](https://github.com/Crocmagnon/reader-kobo/issues/125), whose
-[design](https://github.com/Crocmagnon/reader-kobo/blob/sync-livre-ouvert/docs/plans/2026-12-28-sync-livre-ouvert-design.md)
+[design](https://github.com/Crocmagnon/reader-kobo/blob/main/docs/plans/2026-12-28-sync-livre-ouvert-design.md)
 is the reference for the rules on positions. "Designer's call" marks a choice
 made while writing, accepted with the design.
 
@@ -58,14 +58,17 @@ Order: the sleep sync first, the reverse of the Kobo's. It is the smaller part, 
 - Due only for that reason, the sync is **short**: request and reply, no download, 20 s at most, Wi-Fi join included.
 - Due for one of today's reasons, it stays as today: downloads, 60 s. *(Designer's call: otherwise no file would
   download during sleep any more.)*
-- A sync without downloads that leaves files missing does not count as the last sync: `sleepSyncDue` keeps the time and
-  outcome of the last full one, so today's rules for files are unchanged. With nothing missing, it counts.
+- A sync without downloads that leaves files missing does not count as the last sync, so today's rules for files are
+  unchanged: `lastSyncTime` and `outcome` keep the values of the last full one. The attempt itself is recorded:
+  `lastAttemptTime` is now and `lastAttemptOutcome` "ok", so an older failure leaves the status line; but a "stopped"
+  already there stays, because it says that downloads were cut short and are due at once. With nothing missing, it
+  counts as a full one.
 - Unchanged: the sleep screen comes first (a background sync still running is waited for before it, up to 15 s; if it
   does not end in time, the sleep sync is skipped and the position stays queued), any key stops the sync and wakes the
   device, none runs below 20 % of battery, in the "off" Wi-Fi position without a connection, or during the pause.
 - No network found, or the 20 s spent while still joining: automatic syncs pause, so the next sleep does not try
-  again. As today, only a manual sync, a connection made on another screen, a change of Wi-Fi position or a power loss
-  lifts the pause. The 20 s spent waiting for the server: no pause, the position stays queued.
+  again. As today, a manual sync, a join that succeeds (at boot in the "always" position), a connection made on another
+  screen, a change of Wi-Fi position or a power loss lifts the pause. The 20 s spent waiting for the server: no pause, the position stays queued.
 
 20 s comes from the Kobos' logs (7 to 8 s usually). It is a constant, to check against `sync.log` on the X4 Pro.
 
@@ -80,7 +83,8 @@ from KOReader's « sync progress » entry when both show. A tap:
    marks the book read;
 2. starts a manual sync: it may join in every Wi-Fi position and lifts the pause;
 3. shows a short notice, « Synchronisation… », then the result in the words of the reader-hub screen's status line.
-   The question replaces that second notice.
+   The question replaces that second notice. A success gives the time of this very sync, even when files are missing
+   and it does not count as the last one.
 
 This sync downloads nothing: the files come with the sync that already starts on returning to the reader-hub screen.
 *(Designer's call, differs from the Kobo: page turns do not compete with a download for the SD card and memory.)*
@@ -126,15 +130,20 @@ and percentage remain. *(Designer's call: no chapter is laid out just for the qu
 
 ### How it fits
 
-- `applyReply` still leaves the open document untouched, but reports a **candidate**: a position with a revision other
+- `applyReply` still leaves the open document untouched, but reports a **candidate**: a position with a revision higher
   than the adopted one, not written by this device, in the same reading cycle, when both the manifest and the position
-  name the file version that is open.
+  name the file version that is open. A lower revision (server restored from a backup) or 0 is left to the next sync
+  with the book closed. "Written by this device" means the last write queued or any write sent in this sync: a page
+  turned and queued during the sync must not make the page sent just before look like another device's.
 - The candidate is **not** put in `toApply`, which the next opening applies without asking. After a manual sync it stays
   in memory. After a sleep sync it goes to a small file next to `wake-screen`, read and removed at boot, used only if
   the wake reopens that book. So a crash, a restart or a KOReader sync before the answer never moves the page: the
   position is forgotten, and the next sync brings it back. The state file's format does not change.
 - The answer is a pure operation of `ReaderHubClient`, tested on the host. It carries the revision shown, and does
   nothing if the state has moved on since.
+- « Y aller » moves first and records after: the state takes the new write base only once the received page is shown and
+  written to `progress.bin` (its page number needs the chapter laid out). A crash in between leaves the old base, so the
+  old page can never be sent as an update of the position it did not follow.
 - The book open when the sync starts stays protected until the sync ends, even if it closes meanwhile.
 - `HubLock` is never held while laying out a page, and the render lock is never taken under it.
 
@@ -164,7 +173,8 @@ sending the old page.
 ## What shows it works
 
 Host tests: when the sleep sync is due, short or full, and what a short one records with files missing; the candidate
-(other version in the manifest or in the position, new cycle, own write); both answers, with a position queued, and «
+(other version in the manifest or in the position, new cycle, lower revision or 0, own write, own write followed by
+another one queued during the sync); both answers, with a position queued, and «
 Rester ici » behind the received position; an answer to a revision already replaced.
 
 Simulator with the local stack: sleep in a book minutes after a sync, and the server has the page; a position written
@@ -174,6 +184,12 @@ On the X4 Pro, before each merge:
 
 - PR 1: read, sleep, and find the page on the Kobo. Out of Wi-Fi range, sleep twice: the second tries nothing.
 - PR 2: both answers, page turns during the sync, the question at wake.
+
+## To decide before PR 2
+
+- `takeJump` has the same crash window today, when a book opens: it saves the new write base before the page is laid out
+  and `progress.bin` written. A crash there reopens the old page, which can then overwrite the newer one. Proposed: fix
+  it in PR 2, with the order used for « Y aller ». Gabriel decides.
 
 ## Later
 
