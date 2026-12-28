@@ -127,20 +127,59 @@ std::optional<Position> ReaderHubClient::positionToApply(const std::string& doc)
   return it->second.position;
 }
 
-void ReaderHubClient::positionApplied(const std::string& doc) {
-  const auto it = toApply.find(doc);
-  const auto d = docs.find(doc);
-  if (it == toApply.end() || d == docs.end()) return;
-  d->second.positionRev = it->second.rev;
-  d->second.localPosition = it->second.position;
-  toApply.erase(it);
+bool ReaderHubClient::unreadQueued(const std::string& doc) const {
+  return std::any_of(queue.begin(), queue.end(),
+                     [&](const Update& u) { return u.documentId == doc && u.kind == Update::MarkUnread; });
 }
 
-std::optional<Jump> ReaderHubClient::takeJump(const std::string& doc, const std::string& version, const int spineCount,
-                                              const CountVisible countVisible, void* const countCtx) {
-  const auto position = positionToApply(doc);
+bool ReaderHubClient::candidateValid(const std::string& doc, const int64_t rev) const {
+  if (!candidate || candidate->doc != doc || candidate->rev != rev) return false;
+  const auto d = docs.find(doc);
+  return d != docs.end() && rev > d->second.positionRev && d->second.pendingCycleToken.empty() && !unreadQueued(doc);
+}
+
+void ReaderHubClient::dropQueuedPositions(const std::string& doc) {
+  queue.erase(std::remove_if(queue.begin(), queue.end(),
+                             [&](const Update& u) { return u.documentId == doc && u.kind == Update::SetPosition; }),
+              queue.end());
+}
+
+bool ReaderHubClient::positionLanded(const std::string& doc, const int64_t rev) {
+  const auto d = docs.find(doc);
+  if (d == docs.end()) return false;
+  const auto pending = toApply.find(doc);
+  if (pending != toApply.end() && pending->second.rev == rev) {
+    d->second.localPosition = pending->second.position;
+  } else if (candidateValid(doc, rev)) {
+    d->second.localPosition = candidate->position;
+  } else {
+    return false;
+  }
+  d->second.positionRev = rev;
+  dropQueuedPositions(doc);
+  toApply.erase(doc);
+  if (candidate && candidate->doc == doc) candidate.reset();
+  return true;
+}
+
+bool ReaderHubClient::stayHere(const std::string& doc, const int64_t rev, const Position& here) {
+  if (!candidateValid(doc, rev)) return false;
+  DocState& d = docs.find(doc)->second;
+  dropQueuedPositions(doc);
+  d.positionRev = rev;
+  d.localPosition.reset();  // queued even when the page has not changed
+  candidate.reset();
+  queueSetPosition(doc, here);
+  return true;
+}
+
+std::optional<PendingJump> ReaderHubClient::jumpToApply(const std::string& doc, const std::string& version,
+                                                        const int spineCount, const CountVisible countVisible,
+                                                        void* const countCtx) const {
+  const auto it = toApply.find(doc);
   // Written for another version: applied once that version is downloaded and opened.
-  if (!position || position->file != version) return std::nullopt;
+  if (it == toApply.end() || it->second.position.file != version) return std::nullopt;
+  const Position* const position = &it->second.position;
 
   if (position->spine < 0 || position->spine >= spineCount) {
     LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d of %d, left pending", doc.c_str(),
@@ -156,8 +195,29 @@ std::optional<Jump> ReaderHubClient::takeJump(const std::string& doc, const std:
   const Jump jump{position->spine, offsetFromFraction(position->fraction, *total)};
   LOG_INF("RHUB", "%s: position from another device: spine %d, fraction %.4f -> offset %u of %u", doc.c_str(),
           jump.spine, position->fraction, unsigned(jump.offset), unsigned(*total));
-  positionApplied(doc);
-  return jump;
+  return PendingJump{jump, it->second.rev};
+}
+
+void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& file, const AdoptedState& s,
+                                     const std::vector<std::string>& sentIds) {
+  const auto it = docs.find(doc);
+  if (it == docs.end()) return;
+  DocState& d = it->second;
+  if (s.cycle != d.cycle || !d.pendingCycleToken.empty()) return;
+  if (std::none_of(queue.begin(), queue.end(), [&](const Update& u) { return u.documentId == doc && isStatus(u); })) {
+    d.status = s.status;
+  }
+
+  const auto h = held.find(doc);
+  const bool sameFile = h != held.end() && h->second == file && s.position.file == file;
+  // A page sent in this sync is ours even when another one was queued since.
+  const bool ownWrite = (!d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId) ||
+                        std::find(sentIds.begin(), sentIds.end(), s.positionWriteId) != sentIds.end();
+  if (s.positionRev <= d.positionRev || !sameFile || ownWrite || unreadQueued(doc)) return;
+  candidate = Candidate{doc, s.position, s.positionRev};
+  LOG_INF("RHUB", "%s: newer position from another device (rev %lld): spine %d fraction %.4f, here %d %.4f",
+          doc.c_str(), static_cast<long long>(s.positionRev), s.position.spine, s.position.fraction,
+          d.localPosition ? d.localPosition->spine : -1, d.localPosition ? d.localPosition->fraction : 0.0);
 }
 
 ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
@@ -165,6 +225,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
   ApplyResult result;
   if (!reply.accepted()) return result;
   result.accepted = true;
+  candidate.reset();
 
   // The server applied or absorbed every update it was sent; those queued since stay.
   queue.erase(
@@ -203,14 +264,8 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     const std::string& id = documents[i].id;
     const std::string& file = documents[i].file;
     if (protectedDocs.count(id)) {
-      // Only the status: the position, its revision and the base are the reader's until the book closes.
-      const auto d = docs.find(id);
-      const AdoptedState& s = reply.states[i];
-      const bool statusQueued =
-          std::any_of(queue.begin(), queue.end(), [&](const Update& u) { return u.documentId == id && isStatus(u); });
-      if (d != docs.end() && s.cycle == d->second.cycle && d->second.pendingCycleToken.empty() && !statusQueued) {
-        d->second.status = s.status;
-      }
+      // The position, its revision and the base are the reader's until the book closes.
+      adoptProtected(id, file, reply.states[i], sentIds);
       continue;
     }
     const auto h = held.find(id);
@@ -241,7 +296,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
       d.positionRev = s.positionRev;
       toApply.erase(id);
     } else if (!positionQueued && !unreadQueued) {
-      // Written elsewhere: the base advances once the position is applied (positionApplied). A queued unread
+      // Written elsewhere: the base advances once the position is applied (positionLanded). A queued unread
       // restarts the position, so the server's, even our own write sent before it, is already stale.
       toApply[id] = PendingPosition{s.position, s.positionRev};
     }

@@ -25,7 +25,7 @@ bool parseBookPath(const std::string& path, std::string& doc, std::string& versi
 bool isHubBook(const std::string& path);
 
 // At opening: the position written on another device, in this very file version, that this
-// device has not applied yet (ReaderHubClient::takeJump).
+// device has not applied yet (ReaderHubClient::jumpToApply).
 std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub);
 
 // Removes CrossPoint's own reading position of a reader-hub file (its cache's progress.bin and links.bin): after a

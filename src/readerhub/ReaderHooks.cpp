@@ -51,10 +51,12 @@ std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
     return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
   };
   auto book = epub;
-  const auto jump = lock.client().takeJump(doc, version, epub->getSpineItemsCount(), count, &book);
-  // Only an applied position changes the state.
-  if (jump && !lock.save()) LOG_ERR(TAG, "state NOT saved after applying a position");
-  return jump;
+  const auto pending = lock.client().jumpToApply(doc, version, epub->getSpineItemsCount(), count, &book);
+  if (!pending) return std::nullopt;
+  if (lock.client().positionLanded(doc, pending->rev) && !lock.save()) {
+    LOG_ERR(TAG, "state NOT saved after applying a position");
+  }
+  return pending->jump;
 }
 
 void forgetReadingPosition(const std::string& path) {
