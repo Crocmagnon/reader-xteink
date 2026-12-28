@@ -202,7 +202,17 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
   for (size_t i = 0; i < documents.size(); i++) {
     const std::string& id = documents[i].id;
     const std::string& file = documents[i].file;
-    if (protectedDocs.count(id)) continue;
+    if (protectedDocs.count(id)) {
+      // Only the status: the position, its revision and the base are the reader's until the book closes.
+      const auto d = docs.find(id);
+      const AdoptedState& s = reply.states[i];
+      const bool statusQueued =
+          std::any_of(queue.begin(), queue.end(), [&](const Update& u) { return u.documentId == id && isStatus(u); });
+      if (d != docs.end() && s.cycle == d->second.cycle && d->second.pendingCycleToken.empty() && !statusQueued) {
+        d->second.status = s.status;
+      }
+      continue;
+    }
     const auto h = held.find(id);
     if (h == held.end() || h->second != file) result.downloads.emplace_back(id, file);
 

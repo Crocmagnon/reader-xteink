@@ -582,6 +582,41 @@ TEST_F(ClientTest, ProtectedDocumentIsNotReversionedOrRepositioned) {
   EXPECT_EQ(c.status("d"), "read");
 }
 
+// Issue 92: a book never read before is open during the sync that sends its first position.
+TEST_F(ClientTest, ProtectedNewBookKeepsReadingStatus) {
+  c.docs["d"] = DocState{1, "unread", 0, "", std::nullopt, ""};
+  c.held["d"] = "v1";
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "reading", 0.4, 1, sent[0])}}), sent, {"d"}).accepted);
+  EXPECT_EQ(c.status("d"), "reading");
+}
+
+TEST_F(ClientTest, ProtectedStatusIsAdoptedWithoutThePosition) {
+  reading();
+  const DocState before = d();
+  ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "read", 0.7, 4, "other")}}), {}, {"d"}).accepted);
+  DocState expected = before;
+  expected.status = "read";
+  EXPECT_EQ(d(), expected);
+}
+
+TEST_F(ClientTest, ProtectedStatusOfAnotherCycleIsNotAdopted) {
+  reading();
+  applyJson(c, reply({{"d", state(2, "read", 0.7, 4, "other")}}), {}, {"d"});
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_EQ(d().cycle, 1);
+}
+
+TEST_F(ClientTest, ProtectedStatusWaitsForAQueuedMarkRead) {
+  reading();
+  c.queueMarkRead("d");
+  applyJson(c, reply({{"d", state(1, "unread", 0.1, 3, "w0")}}), {}, {"d"});
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_EQ(c.status("d"), "read");
+}
+
 // The server moved to a new file version and translated our own last write into it without a new
 // revision. CrossPoint's progress is kept per file path, so the new file opens without it: the
 // manifest's position is applied there, even across syncs before it is opened.
