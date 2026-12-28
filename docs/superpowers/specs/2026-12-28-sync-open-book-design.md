@@ -60,8 +60,8 @@ Order: the sleep sync first, the reverse of the Kobo's. It is the smaller part, 
 - A sync without downloads that leaves files missing does not count as the last sync: `sleepSyncDue` keeps the time and
   outcome of the last full one, so today's rules for files are unchanged. With nothing missing, it counts.
 - Unchanged: the sleep screen comes first (a background sync still running is waited for before it, up to 15 s; if it
-  does not end in time, the sleep sync is skipped and the position stays queued), any key stops the sync and wakes the device, none runs below 20 % of battery,
-  in the "off" Wi-Fi position without a connection, or during the pause.
+  does not end in time, the sleep sync is skipped and the position stays queued), any key stops the sync and wakes the
+  device, none runs below 20 % of battery, in the "off" Wi-Fi position without a connection, or during the pause.
 - No network found, or the 20 s spent while still joining: automatic syncs pause, so the next sleep does not try
   again. As today, only a manual sync, a connection made on another screen, a change of Wi-Fi position or a power loss
   lifts the pause. The 20 s spent waiting for the server: no pause, the position stays queued.
@@ -85,8 +85,8 @@ This sync downloads nothing: the files come with the sync that already starts on
 *(Designer's call, differs from the Kobo: page turns do not compete with a download for the SD card and memory.)*
 
 It goes on while pages turn, in the book's own screens (menu, contents, dictionary, footnotes) and after the book is
-closed. It stops when another book opens, on a screen that needs the network, for the USB drive and at sleep. What was not
-sent stays queued, and makes the sleep sync due.
+closed. It stops when another book opens, on a screen that needs the network, for the USB drive and at sleep. What was
+not sent stays queued, and makes the sleep sync due.
 
 ### The question
 
@@ -163,8 +163,8 @@ it more often. Notes shown in the popup are not concerned.
 ## What shows it works
 
 Host tests: when the sleep sync is due, short or full, and what a short one records with files missing; the candidate
-(other version in the manifest or in the position, new cycle, own write); both answers, with a position queued, and « Rester ici » behind the received position; an answer to a
-revision already replaced.
+(other version in the manifest or in the position, new cycle, own write); both answers, with a position queued, and «
+Rester ici » behind the received position; an answer to a revision already replaced.
 
 Simulator with the local stack: sleep in a book minutes after a sync, and the server has the page; a position written
 by another device, then each answer, checked on the server; page turns during a slow sync; the question at wake.
