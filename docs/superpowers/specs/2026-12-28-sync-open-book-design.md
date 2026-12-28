@@ -148,6 +148,12 @@ and percentage remain. *(Designer's call: no chapter is laid out just for the qu
 - The book open when the sync starts stays protected until the sync ends, even if it closes meanwhile.
 - `HubLock` is never held while laying out a page, and the render lock is never taken under it.
 
+### A crash while a book opens
+
+`takeJump` has the same crash window today, when a book opens: it saves the new write base before the page is laid out
+and `progress.bin` written. A crash there reopens the old page, which can then overwrite the newer one. PR 2 fixes it,
+with the order used for « Y aller » (Gabriel, 2026-12-28).
+
 ### Memory
 
 The low point of internal RAM, measured in the emulator, is about 75 KB when a book opens during an HTTPS sync. A sync
@@ -185,12 +191,6 @@ On the X4 Pro, before each merge:
 
 - PR 1: read, sleep, and find the page on the Kobo. Out of Wi-Fi range, sleep twice: the second tries nothing.
 - PR 2: both answers, page turns during the sync, the question at wake.
-
-## To decide before PR 2
-
-- `takeJump` has the same crash window today, when a book opens: it saves the new write base before the page is laid out
-  and `progress.bin` written. A crash there reopens the old page, which can then overwrite the newer one. Proposed: fix
-  it in PR 2, with the order used for « Y aller ». Gabriel decides.
 
 ## Later
 
