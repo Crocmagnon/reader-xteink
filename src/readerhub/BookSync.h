@@ -23,8 +23,9 @@ class BookSync {
   bool expire();
   // The pass's result as a notice. Under the render lock.
   void tellResult() { say(bookSyncResult()); }
-  // Render task, where the reader draws its other notices: the framebuffer holds this page.
-  void draw(const GfxRenderer& renderer, int spine, int page);
+  // Render task, where the reader draws its other notices: the framebuffer holds this page. saved: progress.bin
+  // holds it too.
+  void draw(const GfxRenderer& renderer, int spine, int page, bool saved);
 
   struct Step {
     bool redraw = false;
@@ -45,6 +46,7 @@ class BookSync {
   bool noticeOnScreen = false;
   int shownSpine = -1;
   int shownPage = -1;
+  bool shownSaved = false;
 };
 
 }  // namespace readerhub

@@ -400,6 +400,23 @@ def book_sync(env, card):
         assert "PositionQuestion" not in log, "a question about this device's own page"
 
 
+def book_unsaved(env, card):
+    """The received position is the page shown: adopted only once that page is saved."""
+    before = position_rev()
+    move_elsewhere(env, *server_position())
+    assert position_rev() > before, "the other device's write was not taken"
+    (progress,) = card.sd.glob(".crosspoint/epub_*/progress.bin")
+    blocker = progress.with_name("progress.bin.tmp")
+    blocker.mkdir()  # reading progress.bin still works, writing it does not
+    log = card.run("unsaved", keep=False)
+    blocker.rmdir()
+    assert "saving progress to" in log, "the save did not fail"
+    assert "PositionQuestion" not in log and "position shown" not in log, "an unsaved position was adopted"
+    log = card.run("unsaved")
+    assert re.search(r"position shown, rev \d+ adopted", log), "the saved position was not adopted"
+    print("unsaved page: the received position adopted only once it was saved")
+
+
 def book_during_sync(env, card):
     """While the sync waits for its reply: pages turn, the book closes, another book opens."""
     log = card.run("turns", proxy="8")
@@ -490,6 +507,7 @@ def book(env):
     sim("dev/scenarios/readerhub-e2e.txt", env)
     card = Card(env, card_copy("book-start", ROOT / "dev/out/sim/readerhub-e2e/sd"))
     book_sync(env, card)
+    book_unsaved(env, card)
     book_during_sync(env, card)
     book_question(env, card)
     book_end(env, card)

@@ -2344,7 +2344,7 @@ void EpubReaderActivity::renderBook() {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
 
-  bookSync.draw(renderer, currentSpineIndex, section->currentPage);  // reader-hub
+  bookSync.draw(renderer, currentSpineIndex, section->currentPage, pageSaved);  // reader-hub
 
   pageBufferStale = false;  // the page is back in the framebuffer
 

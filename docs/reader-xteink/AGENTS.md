@@ -336,7 +336,8 @@ to use another clone or worktree):
   book never started, read and put to sleep open, is "En cours" in the list out of network). Then, on a copy of the SD
   of a new `readerhub-e2e` run, each on the SD the one before left, "another device" writing through the device API and
   the server checked after each: `-sync` and `-sync-list` (both menu styles: the page is sent, the book stays open, a
-  removed file is not downloaded); through `dev/slow_proxy.py <url> sync 8`, `-turns` (pages turn and the menu opens
+  removed file is not downloaded); `-unsaved` (the other device writes the page shown: with `progress.bin` unwritable
+  it is not adopted, once writable it is); through `dev/slow_proxy.py <url> sync 8`, `-turns` (pages turn and the menu opens
   and closes during the sync, the entry chosen again, no question about the page sent), `-close` (the sync ends after
   the book closed) and `-other` (another book stops it; its SD is not passed on); `-go` (the question, "Y aller",
   closing queues nothing, a page back is then taken by the server), `-stay` ("Rester ici": the server ends on the page

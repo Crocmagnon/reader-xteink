@@ -32,9 +32,10 @@ bool BookSync::expire() {
   return true;
 }
 
-void BookSync::draw(const GfxRenderer& renderer, const int spine, const int page) {
+void BookSync::draw(const GfxRenderer& renderer, const int spine, const int page, const bool saved) {
   shownSpine = spine;
   shownPage = page;
+  shownSaved = saved;
   noticeOnScreen = !notice.empty();
   if (noticeOnScreen) GUI.drawPopup(renderer, notice.c_str());
 }
@@ -67,7 +68,8 @@ BookSync::Step BookSync::step(const std::shared_ptr<Epub>& epub, const Section& 
     asked = false;
     return {false, std::exchange(found, std::nullopt)};
   }
-  if (found) positionLanded(epub, found->to.rev);  // nothing to ask: it is the page shown
+  // Nothing to ask: it is the page shown. Unsaved, it stays for a later sync to bring back.
+  if (found && shownSaved) positionLanded(epub, found->to.rev);
   found.reset();
   asked = false;
   say(bookSyncResult());
