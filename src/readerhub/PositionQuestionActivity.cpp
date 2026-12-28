@@ -117,10 +117,10 @@ bool PositionQuestionActivity::inputUnderWay() const {
   int y = 0;
   if (mappedInput.isScreenTouchHeld(x, y) || mappedInput.wasScreenTouchReleased()) return true;
   using Button = MappedInputManager::Button;
-  for (const Button button : {Button::Back, Button::Confirm, Button::Left, Button::Right, Button::Up, Button::Down}) {
-    if (mappedInput.isPressed(button) || mappedInput.wasReleased(button)) return true;
-  }
-  return false;
+  constexpr Button buttons[] = {Button::Back, Button::Confirm, Button::Left, Button::Right, Button::Up, Button::Down};
+  return std::any_of(std::begin(buttons), std::end(buttons), [this](const Button button) {
+    return mappedInput.isPressed(button) || mappedInput.wasReleased(button);
+  });
 }
 
 void PositionQuestionActivity::loop() {
