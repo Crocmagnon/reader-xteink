@@ -17,6 +17,9 @@ save = between("bool EpubReaderActivity::saveProgress(", "void EpubReaderActivit
 save_after_render = between("  bool pageSaved = true;", "  showPendingSyncSaveError();")
 jump_to_position = between("void EpubReaderActivity::jumpToPosition(", "ChapterPosition EpubReaderActivity::chapterPosition(")
 
+place_at_offset = between("    if (offsetJump.has_value()) {\n      if (const auto offsetPage", "    pendingOffsetJump.reset();")
+load_failed = between("      LOG_ERR(\"ERS\", \"Failed to load page from SD", "      if (giveUp) {")
+
 harness = r"""
 #include <algorithm>
 #include <cassert>
@@ -69,6 +72,10 @@ struct Section {
   int pageCount = 10;
   int estimatedTotalPages() const { return pageCount; }
   std::optional<uint32_t> getVisibleTextOffsetForPage(uint16_t) const { return std::nullopt; }
+  std::optional<uint16_t> offsetPage;
+  std::optional<uint16_t> getPageForVisibleTextOffset(uint32_t) const { return offsetPage; }
+  void abandonBuild() {}
+  void clearCache() {}
 };
 namespace readerhub {
 struct Jump {
@@ -113,6 +120,9 @@ struct EpubReaderActivity {
   int lastSavedPage = -1;
   int lastSavedPageCount = -1;
   bool lastSavedAtEnd = false;
+  bool automaticPageTurnActive = false;
+  int pageLoadRetryCount = 0;
+  static constexpr int MAX_PAGE_LOAD_RETRIES = 3;
   bool onLastPageOfBook() const { return currentSpineIndex == 4 && section->currentPage == 9; }
   bool saveProgress(int spineIndex, int currentPage, int pageCount);
   void clearDeferredReposition() { pendingOffsetJump.reset(); }
@@ -126,6 +136,16 @@ struct EpubReaderActivity {
     }
     const int estimatedTotalPages = section->estimatedTotalPages();
 """ + save_after_render + r"""
+  }
+  // renderBook()'s handling of an offset jump, on a new chapter layout.
+  void place(std::optional<uint32_t> offsetJump, bool explicitOffsetJump, std::optional<uint16_t> found) {
+    section = std::make_unique<Section>();
+    section->offsetPage = found;
+""" + place_at_offset + r"""
+  }
+  void failPageLoad() {
+""" + load_failed + r"""
+    (void)giveUp;
   }
   void show(int spine, int page) {
     currentSpineIndex = spine;
@@ -250,6 +270,21 @@ void check(const int textSpine) {
   Storage.cardFails = false;
   reader.show(2, 0);
   assert(readerhub::landings == 3 && !reader.pendingLanding);
+
+  // Only the page at the received offset counts: one not found, or lost to a failed page load, drops it.
+  reader.jumpToPosition({{3, 42}, 11});
+  reader.place(42, true, 6);
+  assert(reader.section->currentPage == 6 && reader.pendingLanding);
+  reader.place(42, false, std::nullopt);  // the saved offset of an ordinary opening
+  assert(reader.pendingLanding);
+  reader.place(42, true, std::nullopt);
+  assert(!reader.pendingLanding);
+  reader.jumpToPosition({{3, 42}, 12});
+  reader.place(42, true, 6);
+  reader.failPageLoad();
+  assert(!reader.section && !reader.pendingLanding);
+  reader.paint();
+  assert(readerhub::landings == 3);
 }
 int main() {
   check(0);

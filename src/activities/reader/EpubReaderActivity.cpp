@@ -2028,7 +2028,9 @@ void EpubReaderActivity::renderBook() {
 
         if (section->isPartial() &&
             (anchorJump ? section->getPageForAnchor(pendingAnchor).has_value()
-                        : target + PARTIAL_REBUILD_START_MARGIN < static_cast<int>(section->pageCount))) {
+             : explicitOffsetJump  // reader-hub: page 0 says nothing of an offset past the partial
+                 ? section->getPageForVisibleTextOffset(*offsetJump).has_value()
+                 : target + PARTIAL_REBUILD_START_MARGIN < static_cast<int>(section->pageCount))) {
           LOG_DBG("ERS", "Partial covers target %d of %d; deferring extension build", target, section->pageCount);
         } else {
           const size_t spineBytes =
@@ -2117,6 +2119,8 @@ void EpubReaderActivity::renderBook() {
       if (const auto offsetPage = section->getPageForVisibleTextOffset(*offsetJump)) {
         section->currentPage = *offsetPage;
         clearDeferredReposition();
+      } else if (explicitOffsetJump) {
+        pendingLanding.reset();  // reader-hub: the received page is not the one shown
       }
     }
     if (explicitOffsetJump) {
@@ -2221,6 +2225,7 @@ void EpubReaderActivity::renderBook() {
       section->abandonBuild();
       section->clearCache();
       section.reset();
+      pendingLanding.reset();  // reader-hub: the retry has lost the offset
       if (giveUp) {
         LOG_ERR("ERS", "Page load retry limit reached, aborting");
         pageLoadRetryCount = 0;
