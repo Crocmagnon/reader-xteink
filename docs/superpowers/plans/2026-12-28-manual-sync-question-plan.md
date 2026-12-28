@@ -82,7 +82,8 @@ struct PendingJump {
   int64_t rev = 0;
 };
 
-// ReaderHubClient, next to `held` (not persisted). Reset by every adopted reply, then set for a protected document.
+// ReaderHubClient, next to `held` (not persisted). Reset by every request built and every adopted reply, then set
+// for a protected document.
 std::optional<Candidate> candidate;
 
 // Replaces takeJump(): same rules, but changes nothing. The caller then calls positionLanded().
@@ -97,18 +98,21 @@ bool positionLanded(const std::string& doc, int64_t rev);
 bool stayHere(const std::string& doc, int64_t rev, const Position& here);
 ```
 
-A candidate is **valid** while `rev > docs[doc].positionRev`, `pendingCycleToken` is empty and no `MarkUnread` is
-queued for the document.
+A candidate is **valid** while `rev > docs[doc].positionRev` and `pendingCycleToken` is empty (a queued `MarkUnread`
+always sets it).
+
+Dropping a queued position sets `lastWriteId` back to the last write the server may have, else our own write comes back
+as another device's.
 
 `applyReply`, for a protected document that has a `DocState`:
 
 - `status` is adopted when `s.cycle == d.cycle`, `pendingCycleToken` is empty and no status update is queued (issue 92);
 - a candidate is set when also: `s.positionRev > d.positionRev`; `held[doc] == file == s.position.file`;
-  `s.positionWriteId` is neither `d.lastWriteId` nor in `sentIds`; no `MarkUnread` queued. A queued position does not
-  prevent it;
+  `s.positionWriteId` is neither `d.lastWriteId`, nor in `sentIds`, nor the `prevWriteId` of a queued position. A
+  queued position does not prevent it;
 - everything else stays untouched, as today. One `LOG_INF` for a candidate: both positions and the revision.
 
-- [ ] **Step 1: tests, failing.** Reproducer of issue 92 first (`ProtectedNewBookKeepsReadingStatus`: position queued,
+- [x] **Step 1: tests, failing.** Reproducer of issue 92 first (`ProtectedNewBookKeepsReadingStatus`: position queued,
   sent, reply with the book protected and state "reading", `status()` is "reading"). Then, one test each:
   - `ProtectedStatus...`: not adopted in another cycle, nor with a `MarkRead` queued; position, revision and base
     unchanged when it is.
@@ -122,11 +126,11 @@ queued for the document.
   - `stayHere`: one position queued, `baseRev == rev`, also when `here` equals `localPosition` and when another was
     queued with the old base; a `MarkRead` queued stays; stale: false, unchanged.
   - `jumpToApply`: today's `takeJump` tests, with base and `toApply` unchanged after the call.
-- [ ] **Step 2:** run them; they fail to compile, and the issue 92 one fails on "unread" once the rest is stubbed.
-- [ ] **Step 3:** implement. In `stayHere`, remove the document's queued positions, set `positionRev`, reset
+- [x] **Step 2:** run them; they fail to compile, and the issue 92 one fails on "unread" once the rest is stubbed.
+- [x] **Step 3:** implement. In `stayHere`, remove the document's queued positions, set `positionRev`, reset
   `localPosition`, then `queueSetPosition()`.
-- [ ] **Step 4:** the `takeJump` hook keeps its behaviour for now: `jumpToApply()` then `positionLanded()` at once.
-- [ ] **Step 5:** host tests and x4pro build pass; commit.
+- [x] **Step 4:** the `takeJump` hook keeps its behaviour for now: `jumpToApply()` then `positionLanded()` at once.
+- [x] **Step 5:** host tests and x4pro build pass; commit.
 
 ## Task 3: a position is adopted once its page is saved
 
