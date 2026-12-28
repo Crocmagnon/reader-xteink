@@ -270,6 +270,8 @@ On the X4 Pro, before each merge:
   PR 3 is tried on the X4 Pro.
 - A minimum delay between two syncs at wake, if `sync.log` shows that they cost too much battery.
 - A Home key gesture for this sync.
+- An automatic page turn may turn the page right after « Rester ici ».
+- Never exercised: no memory when the question opens, and the menu entry on an empty chapter.
 - A sync with a Bluetooth page turner connected: measure its memory, and stop the remote during the sync if needed.
 
 ## Left to the builder
