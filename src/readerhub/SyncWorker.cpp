@@ -59,9 +59,10 @@ bool mustStop(const uint32_t book) {
   return stopRequested.load() || passStops(currentScreen(), book, bookNumber.load(std::memory_order_relaxed));
 }
 
-const char* dropReason(const uint32_t book) {
-  if (stopRequested.load()) return "a stop asked in front";
-  if (book != 0 && book != bookNumber.load(std::memory_order_relaxed)) return "another book opened";
+// For the log, once mustStop().
+const char* stopReason(const uint32_t book) {
+  if (stopRequested.load()) return "asked to stop";
+  if (book != 0 && book != bookNumber.load(std::memory_order_relaxed)) return "another book";
   switch (currentScreen()) {
     case Screen::Reading:
       return "a book in front";
@@ -107,12 +108,7 @@ void runPass(const SyncTrigger trigger, const uint32_t book) {
                                         [&] {
                                           if (!stopped && mustStop(book)) {
                                             stopped = true;
-                                            const bool otherBook =
-                                                book != 0 && book != bookNumber.load(std::memory_order_relaxed);
-                                            LOG_INF(TAG, "sync worker: stop (%s)",
-                                                    stopRequested.load() ? "asked"
-                                                    : otherBook          ? "another book"
-                                                                         : "screen");
+                                            LOG_INF(TAG, "sync worker: stop (%s)", stopReason(book));
                                           }
                                           return stopped;
                                         },
@@ -149,7 +145,7 @@ void taskMain(void*) {
       runJoin(join);
     } else if (mustStop(book)) {
       // A pass asked before the screen or the book changed: it would only be stopped.
-      LOG_INF(TAG, "sync worker: pass dropped, %s", dropReason(book));
+      LOG_INF(TAG, "sync worker: pass dropped, %s", stopReason(book));
       if (book != 0) {
         // Else the reader that asked would be told the previous pass's outcome.
         HubLock lock;
