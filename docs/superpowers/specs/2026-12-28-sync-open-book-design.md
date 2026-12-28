@@ -10,8 +10,8 @@ made while writing, accepted with the design.
 
 ## Intent
 
-Go from one reader to the other without closing the book. Today a position is queued when the book closes or the
-device sleeps, and it leaves with the next sync, which a sleep often does not start.
+Go from one reader to the other without closing the book. Before PR 1, a position was queued when the book closed or
+the device slept, and it left with the next sync, which a sleep often did not start.
 
 ## Goals
 
@@ -33,7 +33,7 @@ device sleeps, and it leaves with the next sync, which a sleep often does not st
 - Losing a position, or overwriting a newer one unasked.
 - Wi-Fi switched on at every sleep or wake far from any known network.
 
-## Today
+## Before PR 1
 
 - `syncOnSleep` (`src/readerhub/ReaderHooks.cpp`) runs after the sleep screen is drawn and the reader closed, so the
   position is queued by then. It syncs only when `sleepSyncDue` says so: last sync an hour old, or files left to
@@ -70,7 +70,7 @@ each wake (Gabriel, 2026-12-28).
 - Unchanged: the sleep screen comes first (a background sync still running is waited for before it, up to 15 s; if it
   does not end in time, the sleep sync is skipped and the position stays queued), any key stops the sync and wakes the
   device, none runs below 20 % of battery, in the "off" Wi-Fi position without a connection, or during the pause.
-- No network found, or the 20 s spent while still joining: automatic syncs pause, so the next sleep does not try again.
+- No network found, or the 20 s spent while still joining: automatic syncs pause, so the next sleep or wake does not try again.
   As today, a manual sync, a join that succeeds (at boot in the "always" position), a connection made on another screen,
   a change of Wi-Fi position or a power loss lifts the pause. The 20 s spent waiting for the server: no pause, the
   position stays queued.
@@ -174,8 +174,9 @@ As on the Kobo. A wake from sleep that reopens a reader-hub book shows the page,
 PR 2's, positions and statuses, no download, and it goes on while pages turn. Reading never waits for it. A newer
 position received brings up PR 2's question, some seconds after the page.
 
-- It is an automatic sync: in the "off" Wi-Fi position or during the pause it does not switch the radio on. 20 s at
-  most, Wi-Fi join included. No network found, or the 20 s spent while still joining: automatic syncs pause, as at
+- It is an automatic sync: in the "off" Wi-Fi position or during the pause, unless the radio is already connected,
+  nothing is started nor recorded, as at sleep. 20 s at most, Wi-Fi join included. In the "always" position it follows
+  the join made at boot, which has its own time limits. No network found, or the 20 s spent while still joining: automatic syncs pause, as at
   sleep. The 20 s spent waiting for the server: no pause.
 - None below 20 % of battery, as at sleep. *(Designer's call.)*
 - It also sends what is queued: a sleep sync cut short is made up for.
@@ -183,16 +184,21 @@ position received brings up PR 2's question, some seconds after the page.
   crash, nor when the wake lands on Home or on the reader-hub screen.
 - Going back to sleep meanwhile stops it as any background sync, then the sleep sync follows its own rules.
 - If its join switched the radio on, the radio goes off as soon as it ends, rather than after the idle delay of 3
-  minutes, except in the "always" position or when another sync was asked meanwhile (Gabriel, 2026-12-28).
+  minutes (Gabriel, 2026-12-28). It stays on in the "always" position, when another sync was asked meanwhile, and when
+  a screen that needs the network is in front (the KOReader sync for instance): the radio is then that screen's.
 - No notice, neither at its start nor at its end: only the question shows. *(Designer's call: nobody asked
   for this sync.)*
 - `sync.log` names it (`sync wake`), with its outcome and duration as for the others.
+
+It depends on PR 2's sync running in the background. If PR 2 has to fall back on a sync that blocks reading (Memory
+above), PR 3 is not built without a new decision by Gabriel.
 
 Accepted by Gabriel (2026-12-28): Wi-Fi goes on at each wake in a reader-hub book, and the question can come once
 reading has started again.
 
 Rejected: keeping the position received by the sleep sync in a file, to ask right at wake. The sync at wake brings it
-back, with less code and no second path to the question. The cost: no question at a wake out of Wi-Fi range.
+back, with less code and no second path to the question. The cost: no question at a wake out of Wi-Fi range, or
+during the pause.
 
 ## Accepted case: a position lost after a cut sync
 
@@ -229,7 +235,8 @@ Rester ici » behind the received position; an answer to a revision already repl
 
 Simulator with the local stack: sleep in a book minutes after a sync, and the server has the page; a position written
 by another device, then each answer, checked on the server; page turns during a slow sync. At wake: the question
-and each answer, nothing tried during the pause, a slow server, sleep during the sync, the radio off once it ends.
+and each answer, nothing tried during the pause, a slow server, sleep during the sync, the radio off once
+it ends but left on under a screen that uses it, the "always" position.
 
 On the X4 Pro, before each merge:
 
@@ -246,6 +253,10 @@ On the X4 Pro, before each merge:
 - Going back to the previous page after « Y aller » (the Kobo has a navigation history).
 - Going back on one device and turning a page on the other before syncing: the furthest wins, unasked (server rule).
 - A sync at intervals while reading, or at a wake on Home or on the reader-hub screen.
+- After a sleep far from any network, the pause also stops the syncs at wake once back in range, until a manual sync or
+  a connection (same on the Kobo).
+- Back to sleep right after a wake: the sleep screen can wait up to 15 s for the sync at wake to stop. To look at when
+  PR 3 is tried on the X4 Pro.
 - A minimum delay between two syncs at wake, if `sync.log` shows that they cost too much battery.
 - A Home key gesture for this sync.
 
