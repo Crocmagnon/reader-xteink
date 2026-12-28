@@ -1,0 +1,14 @@
+# Through dev/slow_proxy.py sync: the book closed during its sync, which goes on to its end.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:LEFT
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:joining
+1000:BACK
+0:WAIT:Entering activity: Home
+0:WAIT:sync outcome: ok
+500:QUIT

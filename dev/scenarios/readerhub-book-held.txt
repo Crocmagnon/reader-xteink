@@ -1,0 +1,16 @@
+# Through dev/slow_proxy.py sync 8, touchReaderControls off (else the long press takes the contact): a finger held
+# while the question opens answers nothing at its release; a new tap answers ("Y aller"). The last WAIT is timed
+# after that tap: a "0:" one would take the answer the release gave.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+900:SWIPE:240,536,240,536,12000
+15000:SHOT
+16000:TAP:240,536
+16500:WAIT:position shown, rev \d+ adopted
+1000:SHOT
+1500:QUIT

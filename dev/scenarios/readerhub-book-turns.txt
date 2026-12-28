@@ -1,0 +1,25 @@
+# Through dev/slow_proxy.py sync (the reply held): pages turn and the menu opens and closes during the sync; the
+# entry chosen again queues the new page for one more pass. No question about the page this device sent.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:LEFT
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:joining
+500:RIGHT
+1000:ENTER
+1800:BACK
+2500:RIGHT
+3500:ENTER
+4300:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:sync worker: running, one more pass after it
+500:LEFT
+0:WAIT:sync worker: one more pass$
+0:WAIT:SCREEN: .*Synchronisé à \d+
+1000:SHOT
+1500:QUIT

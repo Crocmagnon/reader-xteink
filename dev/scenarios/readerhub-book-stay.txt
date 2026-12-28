@@ -1,0 +1,19 @@
+# A position further on: "Rester ici", then sync again: the server takes the page here.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:Entering activity: PositionQuestion
+1000:ENTER
+0:WAIT:stayed on
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:1 updates sent
+0:WAIT:SCREEN: .*Synchronisé à \d+
+500:SHOT
+800:QUIT

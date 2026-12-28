@@ -2,7 +2,8 @@
 """reader-hub end to end against reader-hub's local stack (READER_HUB_REPO, default
 ~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
   mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline, open a book during a sync,
-                           automatic syncs and the Wi-Fi position; checks the server and the card's sync.log
+                           automatic syncs and the Wi-Fi position, the sync from an open book and its question;
+                           checks the server and the card's sync.log
   mise run emu-readerhub   eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap)
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
@@ -252,9 +253,7 @@ def sleep_short(env, seed):
     planted = ROOT / "dev/out/seed-sleep-short"
     shutil.rmtree(planted, ignore_errors=True)
     shutil.copytree(seed["SIM_SD_SEED"], planted)
-    book = manifest_doc(BOOK)["id"]
-    removed = next(p for p in sorted(planted.glob(".reader-hub/*.epub")) if not p.name.startswith(book + "-"))
-    removed.unlink()
+    removed = removed_book(planted)
 
     log = sim("dev/scenarios/readerhub-sleep.txt", env, SIM_SD_SEED=str(planted))
     assert re.search(r"closed: spine \d+ fraction [0-9.]+, 1 queued", log), "one update must be queued"
@@ -265,7 +264,7 @@ def sleep_short(env, seed):
     check_log(text, r"sync sleep \(queue, no downloads\)$", 1, "the sleep sync is short")
     check_log(text, r"sync sleep: ok", 1, "it succeeds")
     sd = ROOT / "dev/out/sim/readerhub-sleep/sd"
-    assert not (sd / ".reader-hub" / removed.name).exists(), "the short sync downloaded a file"
+    assert not (sd / ".reader-hub" / removed).exists(), "the short sync downloaded a file"
     assert last_sync_time(sd) == last_sync_time(planted), "the short sync, a file missing, counted as the last sync"
 
     sleep_cut(env, seed)
@@ -301,22 +300,194 @@ def book_percent(spine, fraction):
     return round((sum(sizes[:spine]) + fraction * sizes[spine]) * 100 / sum(sizes))
 
 
-def list_progress(env, seed):
-    """Another device moves the book; once synced, the list shows that position's percentage."""
+def move_elsewhere(env, spine, fraction):
+    """Another device moves the book there."""
     d = manifest_doc(BOOK)
     s = d["state"]
-    spine, fraction = 2, 0.5
     update = {"id": str(uuid.uuid4()), "document_id": d["id"], "cycle": s["cycle"], "kind": "set_position",
               "position": {"format": 1, "file": d["file"], "spine": spine, "fraction": fraction, "approximate": True},
               "new_cycle_token": "", "base_rev": s["position_rev"], "prev_write_id": s["position_write_id"]}
     stack.request("POST", env["READER_HUB_URL"] + "/api/v1/sync", env["READER_HUB_TOKEN"],
                   {"updates": [update], "held": {}})
-    wait_for(lambda: manifest_doc(BOOK)["state"]["position"].get("spine") == spine, "the other device's position")
+    wait_for(lambda: same_position(server_position(), (spine, fraction)), "the other device's position")
+
+
+def list_progress(env, seed):
+    """Another device moves the book; once synced, the list shows that position's percentage."""
+    spine, fraction = 2, 0.5
+    move_elsewhere(env, spine, fraction)
     log = sim("dev/scenarios/readerhub-list-progress.txt", env, **seed)
     shown = int(re.findall(r"Three Stories \| Reading (\d+)%", log)[-1])
     expected = book_percent(spine, fraction)
     assert shown == expected, f"list shows {shown}%, the other device's position is {expected}%"
     print(f"list: {BOOK} at {shown}%, the other device's position")
+
+
+def removed_book(sd):
+    """Removes from that card a held EPUB other than the book: a sync with downloads would fetch it again."""
+    book = manifest_doc(BOOK)["id"]
+    removed = next(p for p in sorted(sd.glob(".reader-hub/*.epub")) if not p.name.startswith(book + "-"))
+    removed.unlink()
+    return removed.name
+
+
+def card_copy(name, sd):
+    seed = ROOT / f"dev/out/seed-{name}"
+    shutil.rmtree(seed, ignore_errors=True)
+    shutil.copytree(sd, seed)
+    return seed
+
+
+class Card:
+    """The card the book scenarios hand on to each other, so that it knows what the server holds."""
+
+    def __init__(self, env, sd):
+        self.env, self.sd = env, sd
+
+    def run(self, scenario, proxy=None, settings=None, keep=True):
+        seed = card_copy("book", self.sd)
+        language = {"SIM_LANGUAGE": "FR"}
+        if settings is not None:  # SIM_LANGUAGE would overwrite them
+            (seed / ".crosspoint/settings.json").write_text(json.dumps({"language": "FR", **settings}))
+            language = {}
+        name = f"readerhub-book-{scenario}"
+        with slow_proxy(self.env["READER_HUB_URL"], "sync", proxy) if proxy else contextlib.nullcontext() as url:
+            log = sim(f"dev/scenarios/{name}.txt", self.env, SIM_SD_SEED=str(seed), **language,
+                      **({"READER_HUB_URL": url} if url else {}))
+        if keep:
+            self.sd = ROOT / f"dev/out/sim/{name}/sd"
+        return log
+
+
+def queued_page(log, why="synced while open"):
+    """The position of the last page queued for that reason."""
+    spine, fraction = re.findall(why + r": spine (\d+) fraction ([0-9.]+), \d+ queued", log)[-1]
+    return int(spine), float(fraction)
+
+
+def answers_logged(log):
+    """The firmware's lines only, not the simulator echoing the one a WAIT matched."""
+    return re.findall(r"^\[\d+\] .*received position, rev \d+: (.*)$", log, re.M)
+
+
+def status_after_sleep(env):
+    """Issue 92: a book never started, read and put to sleep open, shows "En cours" out of network."""
+    reset()
+    sim("dev/scenarios/readerhub-book-status-sleep.txt", env)
+    assert manifest_doc(BOOK)["state"]["status"] == "reading", "the sleep sync sent no position"
+    slept = card_copy("book-status", ROOT / "dev/out/sim/readerhub-book-status-sleep/sd")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        sim("dev/scenarios/readerhub-book-status.txt", env, SIM_SD_SEED=str(slept), SIM_LANGUAGE="FR",
+            READER_HUB_URL=f"http://127.0.0.1:{s.getsockname()[1]}")
+    print('list out of network: "En cours"')
+
+
+def book_sync(env, card):
+    """The sync asked from the open book, in both menu styles: the page is sent, nothing is downloaded."""
+    removed = removed_book(card.sd)
+    for scenario, settings in (("sync", None), ("sync-list", {"readerMenuStyle": 0})):
+        log = card.run(scenario, settings=settings)
+        sent = queued_page(log)
+        assert same_position(server_position(), sent), (server_position(), sent)
+        assert "1 updates sent" in log and "1 to download" in log, "no page sent, or no file was missing"
+        assert not (card.sd / ".reader-hub" / removed).exists(), "the sync from the book downloaded a file"
+        text = (card.sd / ".reader-hub/sync.log").read_text()
+        check_log(text, r"sync manual \(book open, no downloads\)$", 1 if scenario == "sync" else 2,
+                  f"{scenario}: a sync without downloads")
+        assert "PositionQuestion" not in log, "a question about this device's own page"
+
+
+def book_during_sync(env, card):
+    """While the sync waits for its reply: pages turn, the book closes, another book opens."""
+    log = card.run("turns", proxy="8")
+    first = log[:log.index("sync request: HTTP 200")]
+    held = first[first.index("joining"):]
+    pages = re.findall(r"synced while open: spine \d+ fraction [0-9.]+", held)
+    assert len(pages) == 1, "the page turned to was not queued while the sync waited"
+    assert queued_page(first) != queued_page(log[:log.index("joining")]), "pages did not turn during the sync"
+    assert "PositionQuestion" not in log and "newer position" not in log, "a question about the page sent"
+    assert "sync worker: stop" not in log
+    assert same_position(server_position(), queued_page(log)), (server_position(), queued_page(log))
+
+    log = card.run("close", proxy="8")
+    assert "sync worker: stop" not in log, "closing the book stopped its sync"
+    assert same_position(server_position(), queued_page(log)), (server_position(), queued_page(log))
+    print("server: the page of the book closed during its sync")
+
+    log = card.run("other", proxy="8", keep=False)  # its card would continue with the other book
+    assert "sync worker: stop (another book)" in log
+    print("another book opened: the sync stopped")
+
+
+def book_question(env, card):
+    """The question about a position written by another device, and its three answers."""
+    other = (2, 0.5)
+    move_elsewhere(env, *other)
+    log = card.run("go")
+    assert answers_logged(log) == ["go there"]
+    landed = log[log.index("position shown"):log.index("Entering activity: Home", log.index("position shown"))]
+    assert "queued" not in landed, f"closing on the received page queued it:\n{landed}"
+    back = queued_page(log)
+    assert back[0] == other[0] and back[1] < other[1], f"not a page before the received one: {back}"
+    assert same_position(server_position(), back), f"server at {server_position()}, not sent on the new base: {back}"
+    print(f"go: there, then a page back at {back} taken by the server")
+
+    other = (2, 0.9)
+    move_elsewhere(env, *other)
+    log = card.run("stay")
+    assert answers_logged(log) == ["stay here"]
+    here = re.search(r"stayed on spine (\d+) fraction ([0-9.]+), queued", log).groups()
+    here = (int(here[0]), float(here[1]))
+    assert here[1] < other[1] and same_position(server_position(), here), (server_position(), here)
+    print(f"stay: the server back at {here}")
+
+    other = (0, 0.5)
+    move_elsewhere(env, *other)
+    log = card.run("dismiss")
+    assert answers_logged(log) == ["dismissed", "dismissed"]
+    closing = log.index("Entering activity: Home", log.index("dismissed"))
+    pages = re.findall(r"^\[SIM\] SCREEN: (.*\| \d+/\d+ +\d+%)$", log[:closing], re.M)
+    assert pages[0] == pages[-1], "the page changed"
+    assert " queued," not in log and "position shown" not in log, "a dismissed question moved or queued"
+    assert same_position(server_position(), other), server_position()
+    print("dismiss: nothing queued, the server unchanged, asked again")
+
+    other = (1, 0.5)
+    move_elsewhere(env, *other)
+    log = card.run("unanswered", proxy="8")
+    received = re.findall(r"^\[\d+\] .*newer position from another device", log, re.M)
+    assert len(received) == 1, "the first sync received no position"
+    assert "PositionQuestion" not in log and "position from another device: spine" not in log
+    assert same_position(server_position(), other), server_position()
+    print("unanswered: no question nor jump at the reopening")
+
+    other = (2, 1.0)  # the last page, for book_end
+    move_elsewhere(env, *other)
+    log = card.run("held", proxy="8", settings={"touchReaderControls": 0})
+    opened = log_ms(log, r"Entering activity: PositionQuestion") - log_ms(log, r"joining")
+    assert opened < 11000, f"the question opened {opened} ms after the join, maybe after the finger was lifted"
+    assert answers_logged(log) == ["go there"]
+    print("held finger: its release answered nothing, the next tap did")
+
+
+def book_end(env, card):
+    log = card.run("end")
+    panel = re.findall(r"SCREEN: Fin du livre \| Plus \|.*$", log, re.M)[-1]
+    assert "Synchroniser avec reader-hub" not in panel, panel
+    print("end screen: no sync entry")
+
+
+def book(env):
+    status_after_sleep(env)
+    reset()
+    sim("dev/scenarios/readerhub-e2e.txt", env)
+    card = Card(env, card_copy("book-start", ROOT / "dev/out/sim/readerhub-e2e/sd"))
+    book_sync(env, card)
+    book_during_sync(env, card)
+    book_question(env, card)
+    book_end(env, card)
+    reset()
 
 
 def e2e(env):
@@ -360,6 +531,7 @@ def e2e(env):
 
     open_during_sync(env)
     automatic(env)
+    book(env)
     print("server reset: the book unread, bookmarks unarchived, no group")
 
 

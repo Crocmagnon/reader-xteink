@@ -1,0 +1,25 @@
+# Through dev/slow_proxy.py sync: the book closed during its sync, the reader-hub screen's sync asked, the book
+# reopened during that one: the position the first sync received is never asked about.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:joining
+1000:BACK
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:sync worker: running, one more pass after it
+0:WAIT:sync worker: one more pass$
+500:HOME
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+0:WAIT:sync outcome: stopped
+3000:SHOT
+3500:QUIT

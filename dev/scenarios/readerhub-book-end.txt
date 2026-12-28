@@ -1,0 +1,11 @@
+# On the last page: one more turn to the end screen, whose menu has no sync entry.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:RIGHT
+0:WAIT:SCREEN: Fin du livre
+1000:TAP:240,400
+2500:TAP:386,752
+0:WAIT:SCREEN: Fin du livre \| Plus \|
+500:SHOT
+800:QUIT
