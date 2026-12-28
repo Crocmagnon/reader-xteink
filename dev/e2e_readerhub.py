@@ -209,9 +209,15 @@ def last_sync_time(sd):
     return struct.unpack_from("<q", (sd / ".reader-hub/state.bin").read_bytes(), 8)[0]
 
 
-def closed_position(log):
-    spine, fraction = re.search(r"closed: spine (\d+) fraction ([0-9.]+), \d+ queued", log).groups()
+def queued_page(log, why="synced while open"):
+    """The position of the last page queued for that reason."""
+    spine, fraction = re.findall(why + r": spine (\d+) fraction ([0-9.]+), \d+ queued", log)[-1]
     return int(spine), float(fraction)
+
+
+def position_rev():
+    """Goes up with each position write the server takes."""
+    return manifest_doc(BOOK)["state"]["position_rev"]
 
 
 def server_position():
@@ -230,7 +236,7 @@ def sleep_cut(env, seed):
     with slow_proxy(env["READER_HUB_URL"], "sync", "30") as url:
         log = sim("dev/scenarios/readerhub-sleep-cut.txt", env, READER_HUB_URL=url,
                   CROSSPOINT_SIM_WAIT_TIMEOUT_MS="40000", **seed)
-    cut = closed_position(log)
+    cut = queued_page(log, "closed")
     text = sync_log("readerhub-sleep-cut")
     check_log(text, r"sync sleep: stopped", 1, "the reply held 30 s, the sleep sync stops")
     check_log(text, r"automatic syncs paused", 0, "a stopped sync sets no pause")
@@ -240,7 +246,7 @@ def sleep_cut(env, seed):
     shutil.rmtree(slept, ignore_errors=True)
     shutil.copytree(ROOT / "dev/out/sim/readerhub-sleep-cut/sd", slept)
     log = sim("dev/scenarios/readerhub-sleep-resume.txt", env, SIM_SD_SEED=str(slept))
-    back = closed_position(log)
+    back = queued_page(log, "closed")
     print(f"server before {before}, cut sync {cut}, page back {back}, server after {server_position()}")
     assert not any(same_position(a, b) for a, b in ((before, cut), (cut, back), (before, back))), \
         "the three positions must differ"
@@ -257,7 +263,7 @@ def sleep_short(env, seed):
 
     log = sim("dev/scenarios/readerhub-sleep.txt", env, SIM_SD_SEED=str(planted))
     assert re.search(r"closed: spine \d+ fraction [0-9.]+, 1 queued", log), "one update must be queued"
-    closed = closed_position(log)
+    closed = queued_page(log, "closed")
     assert same_position(server_position(), closed), (server_position(), closed)
     print(f"server: {BOOK} at spine {closed[0]} fraction {closed[1]}, sent at sleep")
     text = sync_log("readerhub-sleep")
@@ -359,12 +365,6 @@ class Card:
         return log
 
 
-def queued_page(log, why="synced while open"):
-    """The position of the last page queued for that reason."""
-    spine, fraction = re.findall(why + r": spine (\d+) fraction ([0-9.]+), \d+ queued", log)[-1]
-    return int(spine), float(fraction)
-
-
 def answers_logged(log):
     """The firmware's lines only, not the simulator echoing the one a WAIT matched."""
     return re.findall(r"^\[\d+\] .*received position, rev \d+: (.*)$", log, re.M)
@@ -387,7 +387,9 @@ def book_sync(env, card):
     """The sync asked from the open book, in both menu styles: the page is sent, nothing is downloaded."""
     removed = removed_book(card.sd)
     for scenario, settings in (("sync", None), ("sync-list", {"readerMenuStyle": 0})):
+        before = position_rev()  # the server may hold that page already
         log = card.run(scenario, settings=settings)
+        assert position_rev() > before, f"{scenario}: the server took no write"
         sent = queued_page(log)
         assert same_position(server_position(), sent), (server_position(), sent)
         assert "1 updates sent" in log and "1 to download" in log, "no page sent, or no file was missing"
@@ -417,6 +419,7 @@ def book_during_sync(env, card):
 
     log = card.run("other", proxy="8", keep=False)  # its card would continue with the other book
     assert "sync worker: stop (another book)" in log
+    assert same_position(server_position(), queued_page(log)), (server_position(), queued_page(log))
     print("another book opened: the sync stopped")
 
 
@@ -468,11 +471,14 @@ def book_question(env, card):
     opened = log_ms(log, r"Entering activity: PositionQuestion") - log_ms(log, r"joining")
     assert opened < 11000, f"the question opened {opened} ms after the join, maybe after the finger was lifted"
     assert answers_logged(log) == ["go there"]
+    assert same_position(server_position(), other), server_position()
     print("held finger: its release answered nothing, the next tap did")
 
 
 def book_end(env, card):
+    before = position_rev()
     log = card.run("end")
+    assert position_rev() == before, "a position was written from the end screen"
     panel = re.findall(r"SCREEN: Fin du livre \| Plus \|.*$", log, re.M)[-1]
     assert "Synchroniser avec reader-hub" not in panel, panel
     print("end screen: no sync entry")

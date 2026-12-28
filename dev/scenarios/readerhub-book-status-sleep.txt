@@ -1,11 +1,10 @@
-# Issue 92, part 1: a fresh card and a book never started. Sync, open "Three Stories" from Livres, turn a page,
-# sleep: the sleep sync sends the position of the open book.
+# Issue 92, part 1: a fresh card and a book never started. The sync of entering the screen, then open "Three
+# Stories" from Livres, turn a page, sleep: the sleep sync sends the position of the open book.
 0:WAIT:Entering activity: Home
 500:DOWN
 800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
-500:ENTER
 0:WAIT:status line: Synced at \d+
 # Livres from the Library dropdown (ring: Sync, Search, Library, then the books; its menu: All,
 # Readeck, Flux, Livres without readerhub-browse's group), then its second book.
