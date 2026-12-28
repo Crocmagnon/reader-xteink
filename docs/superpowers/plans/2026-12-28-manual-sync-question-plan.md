@@ -220,7 +220,8 @@ void forgetReceived();
 
 - Menu: `MenuAction::HUB_SYNC`, shown for a reader-hub book, right after the chapters entry (so first in the toolbar's
   "More" panel); `MAX_MENU_ITEMS` becomes 20. Label `STR_RH_SYNC_BOOK`: "Synchroniser avec reader-hub", "Sync with
-  reader-hub". It stays apart from « Synchro progression » (KOReader).
+  reader-hub". It stays apart from « Synchro progression » (KOReader). Not offered with no page shown (end screen, empty
+  chapter): closing the book from the end screen already queues the end and the read mark.
 - Question: `STR_RH_NEWER_POSITION` "Position plus récente trouvée"; `STR_RH_HERE` "Ici : %s", `STR_RH_RECEIVED`
   "Reçue : %s"; `STR_RH_STAY` "Rester ici", `STR_RH_GO` "Y aller". English: "Newer position found", "Here: %s",
   "Received: %s", "Stay here", "Go there".
@@ -231,11 +232,12 @@ void forgetReceived();
 - `PositionQuestionActivity` (name `PositionQuestion`) draws an `OptionPopup` over the page: the title, "Ici" as its
   headline, "Reçue" as its message, the two buttons one above the other (the component's layout), « Rester ici »
   selected first. Its result: `Stay`, `Go`, or cancelled (tap outside, Back).
+  Only input started once it is fully on screen answers it.
 
-- [ ] **Step 1:** `SyncText`, with no change on the reader-hub screen (`readerhub-pause`, `readerhub-wifi-off` pass).
-- [ ] **Step 2:** the entry in both menu styles, and `syncFromBook()`; the notice `STR_RH_SYNCING`, then the result,
+- [x] **Step 1:** `SyncText`, with no change on the reader-hub screen (`readerhub-pause`, `readerhub-wifi-off` pass).
+- [x] **Step 2:** the entry in both menu styles, and `syncFromBook()`; the notice `STR_RH_SYNCING`, then the result,
   each for `BOOKMARK_MESSAGE_DURATION_MS`, drawn where `renderBook()` draws the other messages.
-- [ ] **Step 3:** in the reader's `loop()`, after the overlay's handling (so never behind a menu or a dictionary) and
+- [x] **Step 3:** in the reader's `loop()`, after the overlay's handling (so never behind a menu or a dictionary) and
   only with a page shown (`section` set, not the end screen): once the pass asked here has ended
   (`!worker::running()`), ask `receivedPosition()`.
   - None: the result notice.
@@ -243,7 +245,7 @@ void forgetReceived();
     then the result notice.
   - Otherwise the question, in place of the notice. `Go`: `jumpToPosition()`. `Stay`: `stayHere()`. Cancelled:
     `forgetReceived()`. One log line per answer, with the revision.
-- [ ] **Step 4:** x4pro build, host tests; look at the question's screenshots in portrait and landscape, with a long
+- [x] **Step 4:** x4pro build, host tests; look at the question's screenshots in portrait and landscape, with a long
   chapter title and without a title; commit.
 
 ## Task 6: end-to-end scenarios
@@ -265,6 +267,8 @@ does. The server is checked after each.
   book opened (it stops).
 - [ ] A question left unanswered: the book closed during its sync, the reader-hub screen's own sync started, the book
   reopened during that one: no question from the first sync.
+- [ ] A finger held while the question opens: its release answers nothing, a new tap does. The end screen's menu has no
+  sync entry.
 - [ ] Status (issue 92): a book never started, read, put to sleep open: "En cours" in the list out of network.
 - [ ] The whole `mise run e2e-readerhub` and `mise run emu-readerhub` pass; `AGENTS.md` describes the entry, the
   question, the new scenarios and the adoption order; commit.
@@ -273,7 +277,8 @@ does. The server is checked after each.
 
 - [ ] Task 1's emulator runs again on the final build, without the temporary patch; figures updated.
 - [ ] Final review of the whole branch, CI green.
-- [ ] On the X4 Pro, with Gabriel's agreement for the flash: both answers, page turns during the sync; the `[RHUB]` heap
+- [ ] On the X4 Pro, with Gabriel's agreement for the flash: both answers, page turns during the sync; a tap
+  while the question is being drawn, which must not answer it; the `[RHUB]` heap
   lines of a sync with the book open; the frontlight panel opened during it; the render task's stack; how long the first
   book takes to open after a boot (the reader-hub state is now loaded there, for any book).
 - [ ] The PR closes #92.
@@ -283,3 +288,6 @@ does. The server is checked after each.
 - An answer given while one more sync is already running can be followed by a second question.
 - An ordinary sync still pending when a book is reopened can start behind that book's rename keyboard, the book not
   protected: its file could be replaced while open. Very rare.
+- With Power or Home set to « Confirm » (not the default), a press made while the question is drawn can answer « Stay
+  here »: the double-click delay releases it afterwards.
+- Asking the question deletes the received chapter's cached layout when it was made with other layout settings.
