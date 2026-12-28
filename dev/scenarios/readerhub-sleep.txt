@@ -1,6 +1,6 @@
 # Sleep sync: with SIM_SD_SEED an SD whose reader-hub book is Home's continue reading. Opens it,
-# turns a page, sleeps: the reader queues its position on closing, then the sleep sync runs if due
-# (stale last sync: dev/readerhub_age.py <sd> 7200) or not (fresh, nothing to download).
+# turns a page, sleeps: the reader queues its position on closing, then the sleep sync runs: short (no download)
+# on a fresh SD, full with a stale last sync (dev/readerhub_age.py <sd> 7200).
 0:WAIT:Entering activity: Home
 800:ENTER
 0:WAIT:Entering activity: EpubReader

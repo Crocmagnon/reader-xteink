@@ -130,7 +130,7 @@ uint32_t capped(const uint32_t ms, const unsigned long deadline) {
 // The session is locked in short scopes, never across a network wait.
 SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
                      const StopCheck& stop, const Progress& progress, const PhaseChange& phase,
-                     const unsigned long deadline) {
+                     const unsigned long deadline, const bool downloads) {
   removeLeftovers();
   size_t knownDocuments;
   {
@@ -198,7 +198,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
             unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
     SyncStatus& status = lock.status();
-    recordAdoption(status, nowSeconds(), true, result.downloads.size());
+    recordAdoption(status, nowSeconds(), downloads, result.downloads.size());
     if (!lock.save()) return SyncOutcome::Error;
     LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
             unsigned(lock.client().manifest.documents.size()), unsigned(result.downloads.size()),
@@ -209,6 +209,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
       lock.client().held.erase(doc);
     }
   }
+  if (!downloads) return SyncOutcome::Ok;
   if (phase && !result.downloads.empty()) phase(SyncPhase::Downloading);
   bool failed = false;
   for (size_t i = 0; i < result.downloads.size(); i++) {
@@ -283,14 +284,15 @@ void syncClockForTls(const HubConfig& config, const uint32_t timeoutMs, const St
 SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<std::string>& protectedDocs,
                  const SyncOptions& options) {
   const unsigned long deadline = options.deadline;
-  // Once stopped, stays stopped (the check may consume an input edge).
-  bool stopped = false;
+  // A stop asked stays asked: the check may consume an input edge. It is told from the deadline, which a join
+  // cut short does not count as a stop.
+  bool stopAsked = false;
   const StopCheck stopNow = [&] {
-    return stopped || (stopped = options.stop() || (deadline != 0 && long(millis() - deadline) >= 0));
+    return stopAsked || (stopAsked = options.stop()) || (deadline != 0 && long(millis() - deadline) >= 0);
   };
   logHeap("before");
   const unsigned long start = millis();
-  appendSyncLog(syncLogStart(localNow(), options.trigger));
+  appendSyncLog(syncLogStart(localNow(), options.trigger, options.detail));
   const Actor actor = options.trigger == SyncTrigger::Manual ? Actor::Gesture : Actor::Automatic;
   if (actor == Actor::Gesture) wifi::liftPause("manual sync");
   bool joined = false;
@@ -304,33 +306,36 @@ SyncOutcome sync(const HubConfig& config, HubSession& session, const std::set<st
       if (options.phase) options.phase(SyncPhase::Requesting);
       WifiPowerSaveGuard powerSave;
       syncClockForTls(config, capped(CLOCK_WAIT_MS, deadline), stopNow);
-      outcome = stopNow()
-                    ? SyncOutcome::Stopped
-                    : exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline);
+      outcome = stopNow() ? SyncOutcome::Stopped
+                          : exchange(config, session, protectedDocs, stopNow, options.progress, options.phase, deadline,
+                                     options.downloads);
       break;
     }
     case wifi::Acquire::NotAllowed:
       outcome = SyncOutcome::NotAllowed;
       break;
     case wifi::Acquire::NoNetwork:
-      outcome = SyncOutcome::Offline;
-      break;
     case wifi::Acquire::Stopped:
-      outcome = SyncOutcome::Stopped;
+      outcome = joinEnded(stopAsked);
       break;
   }
   // The radio stays on: the manager switches it off when idle or at sleep.
   if (network != wifi::Acquire::NotAllowed) wifi::release();
   // Once stopped, nothing more is saved: an adopted reply was saved then, as stopped while files were left.
-  if (outcome != SyncOutcome::Ok && stopNow()) outcome = SyncOutcome::Stopped;
+  // "Offline" is kept past the deadline, for the attempt to be recorded and the pause set.
+  if (outcome != SyncOutcome::Ok && stopNow() && (stopAsked || outcome != SyncOutcome::Offline)) {
+    outcome = SyncOutcome::Stopped;
+  }
   if (outcome == SyncOutcome::Offline && actor == Actor::Automatic) wifi::automaticNoNetwork();
   LOG_INF(TAG, "sync outcome: %s", outcomeCode(outcome));
   if (outcome != SyncOutcome::Stopped) {
     HubLock lock(session);
     SyncStatus& status = lock.status();
-    // Ok without downloads was saved where the reply was adopted; a refusal already recorded changes nothing.
-    const bool recorded = (outcome == SyncOutcome::Ok || outcome == SyncOutcome::NotAllowed) &&
-                          status.lastAttemptOutcome == outcomeCode(outcome);
+    // Ok with nothing left to write was saved where the reply was adopted (without downloads it must not erase a
+    // kept ATTEMPT_STOPPED); a refusal already recorded changes nothing.
+    const bool recorded = (outcome == SyncOutcome::Ok && !options.downloads) ||
+                          ((outcome == SyncOutcome::Ok || outcome == SyncOutcome::NotAllowed) &&
+                           status.lastAttemptOutcome == outcomeCode(outcome));
     if (!recorded) {
       status.lastAttemptTime = nowSeconds();
       status.lastAttemptOutcome = outcomeCode(outcome);

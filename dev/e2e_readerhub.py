@@ -7,7 +7,7 @@
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
 """
-import contextlib, json, os, re, shutil, socket, subprocess, sys, time, uuid, zipfile
+import contextlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -203,6 +203,36 @@ def reset():
     wait_for(lambda: stack.hub_sync()["count"] == 7, "the stack's 7 documents back on the server")
 
 
+def last_sync_time(sd):
+    """lastSyncTime of the card's state file (layout: dev/readerhub_age.py)."""
+    return struct.unpack_from("<q", (sd / ".reader-hub/state.bin").read_bytes(), 8)[0]
+
+
+def sleep_short(env, seed):
+    """A queued position makes a short sleep sync: it sends it and downloads nothing. Not during the pause."""
+    planted = ROOT / "dev/out/seed-sleep-short"
+    shutil.rmtree(planted, ignore_errors=True)
+    shutil.copytree(seed["SIM_SD_SEED"], planted)
+    book = manifest_doc(BOOK)["id"]
+    removed = next(p for p in sorted(planted.glob(".reader-hub/*.epub")) if not p.name.startswith(book + "-"))
+    removed.unlink()
+
+    log = sim("dev/scenarios/readerhub-sleep.txt", env, SIM_SD_SEED=str(planted))
+    spine, fraction = re.search(r"closed: spine (\d+) fraction ([0-9.]+), 1 queued", log).groups()
+    pos = manifest_doc(BOOK)["state"]["position"]
+    assert pos["spine"] == int(spine) and abs(pos["fraction"] - float(fraction)) < 1e-4, (pos, spine, fraction)
+    print(f"server: {BOOK} at spine {spine} fraction {fraction}, sent at sleep")
+    text = sync_log("readerhub-sleep")
+    check_log(text, r"sync sleep \(queue, no downloads\)$", 1, "the sleep sync is short")
+    check_log(text, r"sync sleep: ok", 1, "it succeeds")
+    sd = ROOT / "dev/out/sim/readerhub-sleep/sd"
+    assert not (sd / ".reader-hub" / removed.name).exists(), "the short sync downloaded a file"
+    assert last_sync_time(sd) == last_sync_time(planted), "the short sync, a file missing, counted as the last sync"
+
+    sim("dev/scenarios/readerhub-sleep-paused.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail", **seed)
+    check_log(sync_log("readerhub-sleep-paused"), r"sync sleep", 0, "paused: a queued position starts no sleep sync")
+
+
 def mark_new(env, seed):
     """The book in progress marked unread from the list stays unread once reopened and closed; a footnote's way back,
     left by closing the book on a note, is forgotten too (Back then leaves the reader)."""
@@ -261,6 +291,7 @@ def e2e(env):
     assert pos["file"] == d["file"], "position written for another version"
 
     seed = {"SIM_SD_SEED": str(ROOT / "dev/out/sim/readerhub-e2e/sd")}
+    sleep_short(env, seed)  # before the server's book is moved and its cycle changed
     list_progress(env, seed)
     mark_new(env, seed)
     # From the card that knows the new cycle: part 1's would send mark_read in a stale cycle.

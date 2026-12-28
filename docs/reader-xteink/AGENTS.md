@@ -161,7 +161,9 @@ Scenarios (`dev/scenarios/`):
   `prev_write_id` are the server's current ones; opening the book from Home lands there);
   `readerhub-finish.txt` (page to the end of an article, Home: `set_position` at 1.0 and `mark_read` queued);
   `readerhub-sleep.txt` (open Home's continue-reading book, turn a page, `SLEEP`: position queued, then the sleep
-  sync runs or logs "not due") and `readerhub-sleep-resume.txt` (the same on an SD that slept in the book, which
+  sync runs, short if nothing else makes it due), `readerhub-sleep-paused.txt` (`SIM_SD_SEED` = the SD of
+  `readerhub-e2e`, `SIM_LANGUAGE=FR`, `CROSSPOINT_SIM_WIFI_CONNECT=fail`: after the reader-hub screen's sync paused
+  the automatic ones, the queued position starts no sleep sync) and `readerhub-sleep-resume.txt` (the same on an SD that slept in the book, which
   wakes into it). `dev/readerhub_age.py <sd> 7200` moves an SD's last sync two hours back, to make it due.
   `readerhub-sleep-budget.txt`: a fresh SD against `dev/slow_proxy.py <stack url> 70` with
   `CROSSPOINT_SIM_WAIT_TIMEOUT_MS=90000`: the sleep sync stops at its 60 s ceiling and records the files left.
@@ -278,7 +280,11 @@ kept in `/.reader-hub/settings.json` (`{"wifi": "on-demand", "wifi-idle-off": 3.
 automatic syncs (`En pause` on the status line) until a manual sync, a join, a connection made by another screen, a
 change of position or a power loss; the pause survives deep sleep. Syncs run on a worker task
 (`src/readerhub/SyncWorker.cpp`), started by Sync and by the reader-hub screen's triggers (entering it, back from a
-document, mark read or unread); the sleep sync runs in the sleep path. Each sync, each switch on or off and each
+document, mark read or unread); the sleep sync runs in the sleep path. It is due (`sleepSyncKind`, design:
+`docs/superpowers/specs/2026-12-28-sync-open-book-design.md`) when the last complete sync is an hour old, when files are
+left to download, or when an update waits in the queue. Due for that last reason only, it is short: no download, 20 s
+at most, Wi-Fi join included; else it downloads and stops at 60 s. 20 s spent still joining count as no network. The
+log line and `sync.log` say why it was due (`sync sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or off and each
 pause change is a line of `/.reader-hub/sync.log` (local time); past 64 KB it is renamed `sync.log.1`, replacing the
 older one.
 
@@ -288,8 +294,10 @@ to use another clone or worktree):
 - `mise run e2e-readerhub`: starts the stack if it is not running (and stops it at the end only then), then on the
   simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync
   sends it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the
-  book `reading` at the device's spine and fraction), `readerhub-list-progress` (on that SD, after another device
-  wrote spine 2, fraction 0.5 through the device API: once synced, the list shows that position's percentage, 84 %,
+  book `reading` at the device's spine and fraction), `readerhub-sleep` (on a copy of that SD with another book's file
+  removed: the short sleep sync sends the page just turned, the file stays missing and the last sync time unchanged),
+  `readerhub-sleep-paused` (on that SD, the pause on: no sleep sync), `readerhub-list-progress` (on that SD, after
+  another device wrote spine 2, fraction 0.5 through the device API: once synced, the list shows that position's percentage, 84 %,
   not the 33 % this device left), `readerhub-mark-new` (on a copy of that SD with a footnote's
   `links.bin` in the book's cache: mark the book in progress unread from the list, reopen it, Back leaves it; the
   script checks closing queued no position and the server keeps it unread at the start), `readerhub-e2e-read` (on

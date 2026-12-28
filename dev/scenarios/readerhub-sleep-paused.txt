@@ -1,0 +1,25 @@
+# The pause also holds a queued position back: SIM_SD_SEED = part 1's SD of the end-to-end run, SIM_LANGUAGE=FR,
+# CROSSPOINT_SIM_WIFI_CONNECT=fail, environment as readerhub-sync.txt. The reader-hub screen's automatic sync finds no
+# network and pauses; then a page turned in Home's continue-reading book and SLEEP: queued, no sleep sync.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:automatic syncs paused: no network
+800:BACK
+0:WAIT:Entering activity: Home
+# Home keeps reader-hub selected; up to the continue reading card.
+500:UP
+800:UP
+1100:UP
+1400:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:RIGHT
+1500:SLEEP
+0:WAIT:closed: spine \d+ fraction [0-9.]+, 1 queued, state saved
+0:WAIT:sleep sync skipped: network not allowed
+0:WAIT:Entering deep sleep
+1000:QUIT

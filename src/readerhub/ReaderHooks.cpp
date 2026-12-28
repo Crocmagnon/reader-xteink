@@ -27,6 +27,7 @@ namespace readerhub {
 namespace {
 
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
+constexpr unsigned long SHORT_SLEEP_BUDGET_MS = 20000;  // for a queued position alone
 
 }  // namespace
 
@@ -161,6 +162,7 @@ bool syncOnSleep(const std::string& sleepBook) {
   hub().reload();
   HubConfig config;
   int64_t lastSync;
+  SleepSync kind;
   {
     HubLock lock;
     if (!lock.config()) return false;
@@ -175,7 +177,8 @@ bool syncOnSleep(const std::string& sleepBook) {
     const int64_t now = trustedtime::trustedNow();
     const size_t pending = client.pendingDownloads(open);
     const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
-    if (sleepSyncKind(status, now, pending, 0) == SleepSync::None) {
+    kind = sleepSyncKind(status, now, pending, client.queue.size());
+    if (kind == SleepSync::None) {
       LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
               status.outcome.c_str());
       return false;
@@ -186,11 +189,13 @@ bool syncOnSleep(const std::string& sleepBook) {
       LOG_INF(TAG, "sleep sync skipped: battery %u%%", unsigned(battery));
       return false;
     }
-    LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s", age, unsigned(pending),
-            unsigned(client.queue.size()), open.empty() ? "none" : open.c_str());
+    LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s, due: %s", age,
+            unsigned(pending), unsigned(client.queue.size()), open.empty() ? "none" : open.c_str(),
+            sleepSyncReason(kind));
     lastSync = status.lastSyncTime;
   }
   const unsigned long start = millis();
+  const bool full = kind != SleepSync::Queue;
   // Any key stops it: the user is waking the device.
   bool keyPressed = false;
   sync(config, hub(), protectedDocs,
@@ -200,8 +205,12 @@ bool syncOnSleep(const std::string& sleepBook) {
               gpio.update();
               return keyPressed = keyPressed || gpio.wasAnyPressed();
             },
-        .deadline = start + SLEEP_BUDGET_MS});
+        .deadline = start + (full ? SLEEP_BUDGET_MS : SHORT_SLEEP_BUDGET_MS),
+        .downloads = full,
+        .detail = sleepSyncReason(kind)});
   LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");
+  // A short one leaves missing files for a full one.
+  if (!full) return keyPressed;
   HubLock lock;
   ReaderHubClient& client = lock.client();
   SyncStatus& status = lock.status();
