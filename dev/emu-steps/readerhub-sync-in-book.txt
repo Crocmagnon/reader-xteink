@@ -1,0 +1,32 @@
+# A sync running behind an open book, over HTTPS: the internal heap's low point while a large chapter is laid out
+# during it (the test EPUB's second chapter, by a long press of Down). Needs a firmware that syncs with a book in
+# front (the figures of benchmarks.md used a temporary patch: the sync does not stop for the reader, the second page
+# turn asks for it, nothing is downloaded, and it logs [MEAS] lines).
+# Card: the test EPUB as a reader-hub book, held and first on Home's continue reading, and
+# {"longPressButtonBehavior": 1} (chapter skip) in /.crosspoint/settings.json. READER_HUB_URL on dev/tlstest.go's
+# proxy in front of dev/slow_proxy.py <stack url> sync 12, EMU_BUILD=.pio/build-tls/x4pro and EMU_ARGS="--sleep on"
+# (without it guest time runs ahead while idle and the held request times out).
+# Other cases: "wait:10" instead of "wait:2" lays the chapter out while the reply is held; five "press:down" /
+# "wait-log:Page render" pairs after "wait:7" instead of the long press turn pages during it; neither is the sync alone.
+ready
+touch:240,220
+wait-log:Page render
+wait-quiet:4
+press:down
+wait-log:Page render
+heap:before-trigger
+press:down
+wait-log:\[MEAS\] trigger
+wait-log:Page render
+wait:2
+press:down:1500
+wait-log:Loading file: \S+, index: 1
+wait-log:Page render
+heap:jumped
+shot:jumped
+wait:20
+expect-log:\[MEAS\] sync pass ends
+expect-log:sync outcome: ok
+wait-log:Min Free
+heap:end
+shot:end

@@ -125,3 +125,30 @@ simulator's `readerhub-e2e` card with the first collection's 3 documents kept an
   `WiFi.mode(WIFI_STA)`) replaced by `WiFi.disconnect(false, true)` 0/30. A crash with none of our other tasks calling the
   driver during the join rules out the main task's calls as the cause. Switching Wi-Fi off is what breaks eink-qemu's heap
   (see above), which fits the 0/30, but at about 6 % the 0/30 could be luck (p = 0.16). Not seen on a device: none yet.
+
+## A sync behind an open book (manual sync from a book, before it is built)
+
+eink-qemu 0.9.3, TLS test build (`mise run build-tls`) of e50261c9, 2026-12-28, HTTPS. A temporary patch, not
+committed, stood in for the feature: the sync does not stop for the reader, the second page turn asks for it
+(radio off until then, `"on-demand"`), it downloads nothing and protects the open book. Book: the test EPUB held
+by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt`, run with
+`--sleep on` (guest time paced, so the reply held 12 s by `dev/slow_proxy.py` stays under the 15 s timeout).
+Internal heap in KB: low point from `[MEM]` "Min Free" (138.7 before the sync is asked), largest block sampled
+every 20 ms by the patch.
+
+| case, 3 runs each, no failure | internal low point | smallest largest block |
+|---|---|---|
+| sync, the page laid out, nothing else | 70.8 | 31.7 |
+| page turns during the sync (5 while the request is in flight) | 70.8 | 31.7 |
+| jump to the other chapter (53 KB, not laid out) while the reply is held | 61.7 | 31.7 |
+| the same jump just after asking, the layout running over the TLS handshake | **45.5-45.8** (2 runs), 70.7 (1 run, no overlap) | 31.7 |
+| no sync, radio connected: the same page turns | 108.7-108.8 | 49.1-63.5 |
+| no sync, radio connected: the same jump | 88.8-88.9 | 47.1 |
+
+- It fits (low point above 40 KB, largest block above 16 KB), with 5.5 KB to spare in the worst case: the
+  chapter's layout on top of the handshake. The handshake takes about 17 KB more than the open TLS session.
+- Page turns are not slowed (650 ms against 640 without a sync), nor is the chapter (1.08-1.11 s to its first
+  page in both).
+- Not measured: Bluetooth (the remote's radio takes about 50 KB, more than the margin), a full 408-document
+  manifest, the device.
+- In these paced runs SNTP answered (no "clock not synced" line), unlike in the runs above.
