@@ -1,0 +1,38 @@
+# Pages of dev/make_small_images_epub.py: a page with only a small separator turns like a text page (one-pass text
+# waveform), a page with a large image keeps the image waveform. Run with `mise run emu-small-images`.
+ready
+touch:240,346
+wait-log:Entering activity: FileBrowser
+touch:240,138
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=0
+shot:page1
+mark:page2
+press:down
+wait-log:one-pass text AA
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=1
+shot:page2
+mark:page3
+press:down
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=2
+shot:page3
+mark:page4
+press:down
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=3
+shot:page4
+expect-no-log:absolute grayscale waveform
+mark:page5
+press:down
+wait-log:Image page: absolute grayscale waveform
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=4
+shot:page5
+mark:page6
+press:down
+wait-log:Page render
+# The last page is saved as the end of the book.
+wait-log:Progress saved: spine=1 offset=0 page=0
+shot:page6

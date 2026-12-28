@@ -417,6 +417,21 @@ TEST_F(ChapterHtmlSlimParserTest, BlockFontScaleInheritsAndUsesHeadingDefaults) 
   EXPECT_FLOAT_EQ(inherited.fontScale, 1.5f);
 }
 
+TEST(Page, LargeImagesAreTallerThanSmallImageLimit) {
+  Page page;
+  const auto addImage = [&page](const int16_t width, const int16_t height) {
+    page.elements.push_back(
+        std::make_unique<PageImage>(std::make_unique<ImageBlock>("a.jpg", "", width, height), int16_t{0}, int16_t{0}));
+  };
+  EXPECT_FALSE(page.hasLargeImages());
+  addImage(140, 37);
+  addImage(480, 64);
+  EXPECT_TRUE(page.hasImages());
+  EXPECT_FALSE(page.hasLargeImages());
+  addImage(20, 65);
+  EXPECT_TRUE(page.hasLargeImages());
+}
+
 TEST_F(ChapterHtmlSlimParserTest, PageImageDeserializeRejectsMissingImageBlock) {
   const ScopedTempDir tempDir;
   const auto path = tempDir.path() / "missing-image-cache.bin";

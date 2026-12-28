@@ -2432,8 +2432,9 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     GfxRenderer& renderer;
     ~DitherScope() { renderer.setDitherImagesInBw(false); }
   } ditherScope{renderer};
-  renderer.setDitherImagesInBw(!imageGrayscale);
-  const bool pageHasImages = imageGrayscale && page->hasImages();
+  // Small images go through the text's gray pass, or dither when there is none.
+  const bool pageHasImages = imageGrayscale && page->hasLargeImages();
+  renderer.setDitherImagesInBw(!imageGrayscale || (!pageHasImages && !SETTINGS.textAntiAliasing));
   // Images keep every gray level on panels that otherwise render the text
   // overlay with fewer.
   struct FullToneScope {

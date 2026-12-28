@@ -417,6 +417,8 @@ void ImageBlock::render(GfxRenderer& renderer, const int logicalX, const int log
   renderer.physicalRect(x, y, width, height);
   const GfxRenderer::PhysicalScope physical(renderer);
   const auto placeholder = [&]() {
+    // Overlay gray planes: the B/W base already holds the frame, and a white fill would show as gray.
+    if (renderer.getRenderMode() != GfxRenderer::BW && !renderer.grayPlanesAreAbsolute()) return;
     renderer.fillRect(x, y, width, height, true);
     if (width > 2 && height > 2) renderer.fillRect(x + 1, y + 1, width - 2, height - 2, false);
   };

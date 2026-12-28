@@ -69,6 +69,14 @@ description = "Emulator smoke, headless: boot, open the test EPUB, turn a page -
 depends = ["build"]
 run = "python3 dev/emu.py smoke dev/emu-steps/smoke.txt"
 
+[tasks.emu-small-images]
+description = "Refreshes of pages with small and large images, on the book of dev/make_small_images_epub.py -> dev/out/emu/small-images/"
+depends = ["build"]
+run = [
+  "mise run shell -- python3 dev/make_small_images_epub.py",
+  "EMU_SD_SEED=dev/out/seed-small-images python3 dev/emu.py smoke dev/emu-steps/small-images.txt",
+]
+
 [tasks.emu-compare]
 description = "Compare a saved build dir with the current build (boot, heap, screens): mise run emu-compare <base-build-dir>"
 depends = ["build"]
