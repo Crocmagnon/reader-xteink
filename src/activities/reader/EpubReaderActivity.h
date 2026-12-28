@@ -186,6 +186,8 @@ class EpubReaderActivity final : public ReaderActivity {
   readerhub::BookSync bookSync;  // reader-hub: the sync asked from the menu
   // Under the render lock, or from loadBook().
   void jumpToPosition(const readerhub::PendingJump& to);
+  // reader-hub: the menu entry, only with a page to show.
+  bool offersHubSync() const;
   // reader-hub: from loop(), with no overlay. True when the newer position question was opened.
   bool hubSync();
   // The last save was the end-of-book position.

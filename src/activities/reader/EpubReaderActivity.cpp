@@ -389,6 +389,11 @@ ChapterPosition EpubReaderActivity::chapterPosition() const {
 }
 
 // reader-hub
+bool EpubReaderActivity::offersHubSync() const {
+  return readerhub::isHubBook(epub->getPath()) && !isAtEndOfBook() && chapterPosition().totalPages > 0;
+}
+
+// reader-hub
 bool EpubReaderActivity::hubSync() {
   if (!bookSync.due()) return false;
   RenderLock lock(RenderLock::Mode::Try);
@@ -449,7 +454,7 @@ void EpubReaderActivity::openReaderMenu() {
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
                              !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction,
-                             readerhub::isHubBook(epub->getPath())),  // reader-hub
+                             offersHubSync()),  // reader-hub
                          [this](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
@@ -3720,8 +3725,7 @@ void EpubReaderActivity::applyReaderTextSettings() {
 void EpubReaderActivity::buildMoreActions() {
   using MA = EpubReaderMenuActivity::MenuAction;
   EpubReaderMenuActivity::buildMenuItems(moreItems, !currentPageFootnotes.empty(), !cachedBookmarks.empty(),
-                                         CLIPPINGS.hasClippings(),
-                                         readerhub::isHubBook(epub->getPath()));  // reader-hub
+                                         CLIPPINGS.hasClippings(), offersHubSync());  // reader-hub
   moreItems.erase(std::remove_if(moreItems.begin(), moreItems.end(),
                                  [](const auto& item) {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;
