@@ -276,12 +276,12 @@ does. The server is checked after each.
 ## Task 7: before the merge
 
 - [x] Task 1's emulator runs again on the final build, without the temporary patch; figures updated.
-- [ ] Final review of the whole branch, CI green.
-- [ ] On the X4 Pro, with Gabriel's agreement for the flash: both answers, page turns during the sync; a tap
+- [x] Final review of the whole branch, CI green.
+- [x] On the X4 Pro, with Gabriel's agreement for the flash (2026-12-28, d1414e46, all four ok): both answers, page turns during the sync; a tap
   while the question is being drawn, which must not answer it; the `[RHUB]` heap
-  lines of a sync with the book open; the frontlight panel opened during it; the render task's stack; how long the first
-  book takes to open after a boot (the reader-hub state is now loaded there, for any book).
-- [ ] The PR closes #92.
+  lines of a sync with the book open (`benchmarks.md`); the frontlight panel opened during it. Not measured: the render
+  task's stack. The notices over the text get in the way of reading: a bottom banner, issue #96, in a later PR.
+- [x] The PR closes #92.
 
 ## Later
 

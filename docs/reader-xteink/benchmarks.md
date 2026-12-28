@@ -151,19 +151,31 @@ same heap walk. Low points over the whole run, KB, next to the earlier figures o
   there), not in internal RAM. Right after it opens, the main heap's largest block is 45.2-51.5 KB. The sync has
   ended by then, so the chapter is laid out without a TLS session.
 - Page turns during the sync take 636-650 ms. The 53 KB chapter shows its first page in 1.08-1.17 s; the heavier one
-  takes 10.4-10.65 s to lay out in full.
+  takes 10.60-10.65 s to lay out in full (10.27-10.30 s after "Go there", the sync ended).
 - To get a page sent and no question, the card is made anew before each run (see the steps file).
 - Not rerun: the jump while the reply is held, the runs without a sync.
 - Not measured: what happens once memory runs out, "Stay here", the question over a chapter still being laid out, an
   image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB), a full 408-document manifest,
-  the device. The largest block was not sampled during the runs, only read at the heap walks.
+  the device (below). The largest block was not sampled during the runs, only read at the heap walks.
+
+### On the X4 Pro
+
+d1414e46, 2026-12-28, Gabriel's own book and server (151 documents), HTTPS, from the serial log. "Min Free" is the
+firmware's `[MEM]` figure since the boot: it counts the RTC heap (7.7 KB), unlike the tables above.
+
+- Eight syncs asked from the open book, pages turned during the first: all ended "ok". No allocation error, no panic.
+- Min Free: 42.3 KB in the first session, 43.6 KB in the second. Both fell during a sync from the book. Smallest
+  largest block: 31.7 KB.
+- Sync worker's stack: at least 6.2 KB of 12.3 KB never used.
+- Pages rendered in 0.71 to 0.83 s around the first sync.
+- Not measured: the render task's stack (the firmware does not log it), a chapter laid out during a sync.
 
 ### Before it was built
 
 eink-qemu 0.9.3, TLS test build (`mise run build-tls`) of e50261c9, 2026-12-28, HTTPS. A temporary patch, not
 committed, stood in for the feature: the sync does not stop for the reader, the second page turn asks for it
 (radio off until then, `"on-demand"`), it downloads nothing and protects the open book. Book: the test EPUB held
-by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt` as of e50261c9, run with
+by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt` as of 51862f9a, run with
 `--sleep on` (guest time paced, so the reply held 12 s by `dev/slow_proxy.py` stays under the 15 s timeout).
 
 Low points over the whole run, KB, from the emulator's heap walk:
