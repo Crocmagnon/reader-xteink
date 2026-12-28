@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "ManifestReader.h"
+#include "Persistence.h"
 #include "ReaderHubClient.h"
 
 using namespace readerhub;
@@ -93,6 +94,11 @@ struct Snapshot {
 };
 Snapshot snap(const ReaderHubClient& c) { return {c.queue, c.docs, c.toApply, c.manifest}; }
 
+// What reader-hub compares to take a position write as current rather than concurrent.
+bool current(const Update& u, int64_t rev, const std::string& write) {
+  return u.baseRev == rev || (!u.prevWriteId.empty() && u.prevWriteId == write);
+}
+
 class ClientTest : public ::testing::Test {
  protected:
   int ids = 0;
@@ -104,6 +110,39 @@ class ClientTest : public ::testing::Test {
     c.held["d"] = "v1";
   }
   DocState& d() { return c.docs.at("d"); }
+  // The state saved, then loaded by a new client; `held` comes back from the card.
+  void restart() {
+    std::string bytes;
+    ASSERT_TRUE(writeState(c, {}, [&](const void* data, size_t len) {
+      bytes.append(static_cast<const char*>(data), len);
+      return true;
+    }));
+    const auto held = c.held;
+    c = ReaderHubClient{seqId, &ids};
+    size_t at = 0;
+    SyncStatus status;
+    ASSERT_EQ(readState(
+                  [&](void* data, size_t len) {
+                    const size_t n = bytes.copy(static_cast<char*>(data), len, at);
+                    at += n;
+                    return n;
+                  },
+                  c, status),
+              StateLoad::Ok);
+    c.held = held;
+  }
+  // A candidate at revision 4 (0.7), unanswered, then two pages turned: 0.8 sent, its reply never adopted, and 0.3
+  // not sent. Returns the write of 0.8, which the server holds at revision 5.
+  std::string pagesBehindACandidate() {
+    reading();
+    d().lastWriteId = "w0";
+    openSync(state(1, "reading", 0.7, 4, "other"));
+    c.queueSetPosition("d", pos(0.8));
+    std::vector<std::string> sent;
+    c.buildRequest(sent);
+    c.queueSetPosition("d", pos(0.3));
+    return sent.at(0);
+  }
   // A sync while "d" is the open book.
   ApplyResult openSync(const AdoptedState& s, const std::vector<std::string>& sent = {},
                        const std::string& file = "v1") {
@@ -661,7 +700,9 @@ TEST_F(ClientTest, CandidateIsSetWithAMarkReadQueued) {
 
 TEST_F(ClientTest, CandidateIsNotSetForAnotherVersionInTheManifest) {
   reading();
-  openSync(state(1, "reading", 0.7, 4, "other"), {}, "v2");
+  AdoptedState translated = state(1, "reading", 0.7, 4, "other");
+  translated.position.file = "v2";
+  openSync(translated, {}, "v2");
   EXPECT_FALSE(c.candidate);
 }
 
@@ -706,6 +747,49 @@ TEST_F(ClientTest, CandidateIsNotSetForAWriteSentBeforeAPageTurnedDuringTheSync)
   c.buildRequest(sent);
   c.queueSetPosition("d", pos(0.5));
   openSync(state(1, "reading", 0.4, 4, sent[0]), sent);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForThePreviousWriteOfThisDevice) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> first;
+  c.buildRequest(first);
+  openSync(state(1, "reading", 0.4, 4, first[0]), first);
+  restart();
+  std::vector<std::string> second;
+  c.buildRequest(second);
+  c.queueSetPosition("d", pos(0.5));  // turned during the second sync
+  restart();
+  openSync(state(1, "reading", 0.4, 4, first[0]), second);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, ProtectedUnreadMarkedDuringTheSyncWaits) {
+  reading();
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueMarkUnread("d");
+  openSync(state(1, "read", 0.7, 4, "other"), sent);
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, ProtectedUnreadWithoutItsCycleNumberWaits) {
+  reading();
+  c.queueMarkUnread("d");
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  openSync(state(1, "read", 0.7, 4, "other"), sent);  // no token in the reply
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetWhileAMarkUnreadIsQueued) {
+  reading();
+  c.queueMarkUnread("d");
+  const std::string token = c.queue[0].newCycleToken;
+  applyJson(c, reply({{"d", state(1, "read", 0.7, 4, "other")}}, Tokens{{token, 1}}), {}, {"d"});
   EXPECT_FALSE(c.candidate);
 }
 
@@ -795,6 +879,42 @@ TEST_F(ClientTest, StayHereKeepsAQueuedMarkRead) {
   ASSERT_EQ(c.queue.size(), 2u);
   EXPECT_EQ(c.queue[0].kind, Update::MarkRead);
   EXPECT_EQ(c.queue[1].kind, Update::SetPosition);
+}
+
+TEST_F(ClientTest, StayHereAfterAnUnansweredPageIsCurrentForTheServer) {
+  const std::string applied = pagesBehindACandidate();
+  ASSERT_TRUE(c.stayHere("d", 4, pos(0.3)));
+  restart();
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].baseRev, 4);
+  EXPECT_EQ(c.queue[0].prevWriteId, applied);
+  EXPECT_TRUE(current(c.queue[0], 5, applied));
+}
+
+TEST_F(ClientTest, DroppedSentPageIsNotProposedAfterLanding) {
+  const std::string applied = pagesBehindACandidate();
+  ASSERT_TRUE(c.positionLanded("d", 4));
+  restart();
+  openSync(state(1, "reading", 0.8, 5, applied));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, DroppedSentPageIsNotAppliedAtNextOpening) {
+  const std::string applied = pagesBehindACandidate();
+  ASSERT_TRUE(c.positionLanded("d", 4));
+  restart();
+  applyJson(c, reply({{"d", state(1, "reading", 0.8, 5, applied)}}));
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().positionRev, 5);
+}
+
+TEST_F(ClientTest, DroppingAnUnsentPageRestoresThePreviousWrite) {
+  reading();
+  d().lastWriteId = "w0";
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  c.queueSetPosition("d", pos(0.4));
+  ASSERT_TRUE(c.positionLanded("d", 4));
+  EXPECT_EQ(d().lastWriteId, "w0");
 }
 
 TEST_F(ClientTest, StaleStayHereChangesNothing) {

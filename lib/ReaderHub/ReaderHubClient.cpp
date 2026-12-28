@@ -138,10 +138,14 @@ bool ReaderHubClient::candidateValid(const std::string& doc, const int64_t rev) 
   return d != docs.end() && rev > d->second.positionRev && d->second.pendingCycleToken.empty() && !unreadQueued(doc);
 }
 
-void ReaderHubClient::dropQueuedPositions(const std::string& doc) {
-  queue.erase(std::remove_if(queue.begin(), queue.end(),
-                             [&](const Update& u) { return u.documentId == doc && u.kind == Update::SetPosition; }),
-              queue.end());
+void ReaderHubClient::dropQueuedPositions(const std::string& doc, DocState& d) {
+  const auto dropped = [&](const Update& u) { return u.documentId == doc && u.kind == Update::SetPosition; };
+  const auto first = std::find_if(queue.begin(), queue.end(), dropped);
+  if (first == queue.end()) return;
+  // The last write the server may have: an unsent one would hide our own write from the next reply.
+  const auto sent = std::find_if(queue.rbegin(), queue.rend(), [&](const Update& u) { return dropped(u) && u.sent; });
+  d.lastWriteId = sent != queue.rend() ? sent->id : first->prevWriteId;
+  queue.erase(std::remove_if(first, queue.end(), dropped), queue.end());
 }
 
 bool ReaderHubClient::positionLanded(const std::string& doc, const int64_t rev) {
@@ -156,7 +160,7 @@ bool ReaderHubClient::positionLanded(const std::string& doc, const int64_t rev) 
     return false;
   }
   d->second.positionRev = rev;
-  dropQueuedPositions(doc);
+  dropQueuedPositions(doc, d->second);
   toApply.erase(doc);
   if (candidate && candidate->doc == doc) candidate.reset();
   return true;
@@ -165,7 +169,7 @@ bool ReaderHubClient::positionLanded(const std::string& doc, const int64_t rev) 
 bool ReaderHubClient::stayHere(const std::string& doc, const int64_t rev, const Position& here) {
   if (!candidateValid(doc, rev)) return false;
   DocState& d = docs.find(doc)->second;
-  dropQueuedPositions(doc);
+  dropQueuedPositions(doc, d);
   d.positionRev = rev;
   d.localPosition.reset();  // queued even when the page has not changed
   candidate.reset();
@@ -210,8 +214,12 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
 
   const auto h = held.find(doc);
   const bool sameFile = h != held.end() && h->second == file && s.position.file == file;
-  // A page sent in this sync is ours even when another one was queued since.
-  const bool ownWrite = (!d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId) ||
+  // A page sent in this sync, or the one a queued page follows, is ours even though lastWriteId has moved on.
+  const bool followed = std::any_of(queue.begin(), queue.end(), [&](const Update& u) {
+    return u.documentId == doc && u.kind == Update::SetPosition && !u.prevWriteId.empty() &&
+           u.prevWriteId == s.positionWriteId;
+  });
+  const bool ownWrite = followed || (!d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId) ||
                         std::find(sentIds.begin(), sentIds.end(), s.positionWriteId) != sentIds.end();
   if (s.positionRev <= d.positionRev || !sameFile || ownWrite || unreadQueued(doc)) return;
   candidate = Candidate{doc, s.position, s.positionRev};

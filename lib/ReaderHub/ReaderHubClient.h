@@ -120,7 +120,7 @@ class ReaderHubClient {
   bool unreadQueued(const std::string& doc) const;
   // The candidate is for `doc` at `rev`, and nothing since has moved the base or restarted the position.
   bool candidateValid(const std::string& doc, int64_t rev) const;
-  void dropQueuedPositions(const std::string& doc);
+  void dropQueuedPositions(const std::string& doc, DocState& d);
 
   NewId newId;
   void* rngCtx;
