@@ -392,8 +392,7 @@ ChapterPosition EpubReaderActivity::chapterPosition() const {
 bool EpubReaderActivity::hubSync() {
   if (!bookSync.due()) return false;
   RenderLock lock(RenderLock::Mode::Try);
-  if (!lock.ownsLock() || !section || isAtEndOfBook() || pendingLanding || pendingManualTurn || pageBufferStale ||
-      anyButtonPressed()) {  // a release must not answer the question
+  if (!lock.ownsLock() || !section || isAtEndOfBook() || pendingLanding || pendingManualTurn || pageBufferStale) {
     return false;
   }
   const CrossPointPosition here = getCurrentPosition();

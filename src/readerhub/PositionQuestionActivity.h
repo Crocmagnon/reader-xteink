@@ -1,6 +1,7 @@
 #pragma once
 #include <Epub/ReaderRenderSpec.h>
 
+#include <atomic>
 #include <memory>
 #include <string>
 
@@ -27,11 +28,15 @@ class PositionQuestionActivity final : public Activity {
   void render(RenderLock&&) override;
 
  private:
+  bool inputUnderWay() const;
+
   const std::string here;
   const std::string received;
   OptionPopup popup;
   bool answered = false;
   bool pageStored = false;
+  std::atomic<bool> shown{false};  // render task: the first refresh is over
+  bool listening = false;
 };
 
 // The question about `received`, over the page of `section` (spine item `spine`, `percent` the status bar's).

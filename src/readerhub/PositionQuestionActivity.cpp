@@ -27,8 +27,8 @@ std::string placeLine(const GfxRenderer& renderer, const char* format, std::stri
     // OptionPopup's content width.
     const auto& metrics = UITheme::getInstance().getMetrics();
     const int width = UITheme::getInstance().getScreenSafeArea(renderer, true, false).width;
-    const int content = std::min(width * 3 / 4, width - metrics.optionPopupDialogSideMargin * 2) -
-                        metrics.optionPopupInnerPadding * 2;
+    const int content =
+        std::min(width * 3 / 4, width - metrics.optionPopupDialogSideMargin * 2) - metrics.optionPopupInnerPadding * 2;
     const int font = uiScaleSpec().bodyFontId;
     snprintf(line, sizeof(line), format, ",");  // what shares the line with the title
     chapter = renderer.truncatedText(font, chapter.c_str(), content - renderer.getTextWidth(font, line));
@@ -47,9 +47,9 @@ std::unique_ptr<Activity> makePositionQuestion(GfxRenderer& renderer, MappedInpu
                                                const std::shared_ptr<Epub>& epub, const Section& section,
                                                const int spine, const int percent, const ReaderRenderSpec& spec,
                                                const Received& received) {
-  const std::string here = placeLine(renderer, tr(STR_RH_HERE),
-                                     chapterTitle(*epub, section.getTocIndexForPage(section.currentPage)),
-                                     section.currentPage + 1, section.estimatedTotalPages(), percent);
+  const std::string here =
+      placeLine(renderer, tr(STR_RH_HERE), chapterTitle(*epub, section.getTocIndexForPage(section.currentPage)),
+                section.currentPage + 1, section.estimatedTotalPages(), percent);
 
   const Jump& jump = received.to.jump;
   int tocIndex = epub->getTocIndexForSpineIndex(jump.spine);
@@ -72,8 +72,8 @@ std::unique_ptr<Activity> makePositionQuestion(GfxRenderer& renderer, MappedInpu
   const int receivedPercent = std::clamp(
       static_cast<int>(epub->calculateProgress(jump.spine, static_cast<float>(received.fraction)) * 100.0f + 0.5f), 0,
       100);
-  std::string there = placeLine(renderer, tr(STR_RH_RECEIVED), chapterTitle(*epub, tocIndex), page, pageCount,
-                                receivedPercent);
+  std::string there =
+      placeLine(renderer, tr(STR_RH_RECEIVED), chapterTitle(*epub, tocIndex), page, pageCount, receivedPercent);
 
   auto question = makeUniqueNoThrow<PositionQuestionActivity>(renderer, mappedInput, here, std::move(there));
   if (!question) LOG_ERR(TAG, "OOM: PositionQuestionActivity");
@@ -112,7 +112,24 @@ void PositionQuestionActivity::onExit() {
   Activity::onExit();
 }
 
+bool PositionQuestionActivity::inputUnderWay() const {
+  int x = 0;
+  int y = 0;
+  if (mappedInput.isScreenTouchHeld(x, y) || mappedInput.wasScreenTouchReleased()) return true;
+  using Button = MappedInputManager::Button;
+  for (const Button button : {Button::Back, Button::Confirm, Button::Left, Button::Right, Button::Up, Button::Down}) {
+    if (mappedInput.isPressed(button) || mappedInput.wasReleased(button)) return true;
+  }
+  return false;
+}
+
 void PositionQuestionActivity::loop() {
+  // Only input started once the question is on screen may answer it: a finger or a button already down, or
+  // touched during the refresh, was meant for the page.
+  if (!listening) {
+    listening = shown && !inputUnderWay();
+    return;
+  }
   popup.handleInput(mappedInput, [this] { requestUpdate(); });
   if (popup.isActive()) return;
   if (!answered) {
@@ -128,6 +145,7 @@ void PositionQuestionActivity::render(RenderLock&&) {
   if (pageStored) renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
   pageStored = renderer.storeBwBuffer();
   popup.processRender(renderer, mappedInput);
+  shown = true;
 }
 
 }  // namespace readerhub
