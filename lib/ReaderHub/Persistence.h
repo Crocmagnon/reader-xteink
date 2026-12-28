@@ -16,8 +16,8 @@ namespace readerhub {
 struct SyncStatus {
   int64_t lastSyncTime = 0;  // unix seconds of the last complete sync, 0 = never
   std::string outcome;       // a short machine-readable code of how it ended ("" = none yet)
-  // The last attempt, successful or not. A sync stopped before its reply was adopted records nothing; one
-  // adopted with files to download records ATTEMPT_STOPPED until it ends.
+  // The last attempt, successful or not. A sync stopped before its reply was adopted records nothing; an
+  // adopted reply records what recordAdoption() says.
   int64_t lastAttemptTime = 0;     // unix seconds, 0 = none
   std::string lastAttemptOutcome;  // an outcomeCode() value, never SLEEP_DOWNLOADS_LEFT; "" = none
   bool operator==(const SyncStatus&) const = default;
@@ -28,12 +28,22 @@ struct SyncStatus {
 // ATTEMPT_STOPPED), else 10 minutes after the last sync; unless a sleep sync already left files
 // undownloaded (outcome SLEEP_DOWNLOADS_LEFT): a file that keeps failing or does not fit the sleep
 // budget then waits for the hour or a manual sync, rather than turning Wi-Fi on at every sleep.
-// now 0 (clock not trusted) or behind the last sync: due.
+// now 0 (clock not trusted) or behind the last sync: due. Else a queued update makes a short one,
+// which downloads nothing. queued counts the updates in ReaderHubClient::queue, not the links to
+// save (saves).
 constexpr int64_t SLEEP_SYNC_INTERVAL_S = 3600;
 constexpr int64_t SLEEP_RETRY_S = 600;
 constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
 constexpr char ATTEMPT_STOPPED[] = "stopped";
-bool sleepSyncDue(const SyncStatus& status, int64_t now, size_t pendingDownloads);
+// Why a sleep sync is due. Age (last sync old, unknown, or clock not trusted) and Files are full syncs; Queue is short.
+enum class SleepSync { None, Queue, Files, Age };
+SleepSync sleepSyncKind(const SyncStatus& status, int64_t now, size_t pendingDownloads, size_t queued);
+const char* sleepSyncReason(SleepSync kind);  // "queue, no downloads", "files", "age"; "" for None
+
+// What an adopted reply records. missing: the files the reply asks to download. With files missing and no
+// downloads, the last complete sync stays as it was, and an ATTEMPT_STOPPED attempt is kept: those files
+// stay due at the next sleep, unless it says SLEEP_DOWNLOADS_LEFT (sleepSyncKind).
+void recordAdoption(SyncStatus& status, int64_t now, bool downloads, size_t missing);
 
 // How a sync ended. NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
 enum class SyncOutcome { Ok, Offline, Unreachable, TokenRefused, Error, Stopped, NotAllowed };
@@ -44,6 +54,8 @@ constexpr SyncOutcome SYNC_OUTCOMES[] = {SyncOutcome::Ok,           SyncOutcome:
 const char* outcomeCode(SyncOutcome outcome);
 // None for "" and any other code.
 std::optional<SyncOutcome> outcomeFromCode(std::string_view code);
+// How a join that did not connect ended: Stopped when a stop was asked, else Offline, the deadline included.
+SyncOutcome joinEnded(bool stopAsked);
 
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than
 // misreading, and the storage layer sets the file aside.

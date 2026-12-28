@@ -22,8 +22,8 @@ namespace readerhub {
 class HubSession;
 
 // Polled while the sync waits or transfers; true stops it (the user left the screen, a time
-// budget ran out). A stop before the reply is fully adopted changes nothing; after it, the files
-// not downloaded yet wait for the next sync.
+// budget ran out). A stop before the reply is fully adopted adopts nothing, and the updates stay
+// queued, those sent marked so; after it, the files not downloaded yet wait for the next sync.
 using StopCheck = std::function<bool()>;
 // Called before each file download: done files so far, files to download.
 using Progress = std::function<void(size_t done, size_t total)>;
@@ -38,13 +38,16 @@ struct SyncOptions {
   Progress progress;
   PhaseChange phase;
   // A millis() time (0: none) that also caps the waits stop cannot interrupt (clock sync, HTTP connect and
-  // read timeouts), so it is a ceiling for the whole sync, Wi-Fi join included.
+  // read timeouts), so it is a ceiling for the whole sync, Wi-Fi join included. A join it cuts ends as "offline".
   unsigned long deadline = 0;
+  // False: the reply is adopted and its deletions applied, nothing is downloaded.
+  bool downloads = true;
+  std::string_view detail = {};  // for syncLogStart
 };
 
 // `session` must be usable (HubLock::usable()). Every access to it is a short HubLock, never held across a
-// network wait. Once the reply is adopted, the status records the time and outcome "ok", the attempt "ok" (or
-// ATTEMPT_STOPPED while files are left to download) and the state is saved. Every outcome but Stopped records the
+// network wait. Once the reply is adopted, the status records what recordAdoption() says and the state is saved;
+// without downloads, an "ok" sync writes nothing more. Otherwise every outcome but Stopped records the
 // attempt (lastAttempt*) and saves the state; every outcome is logged to sync.log. A manual sync lifts the pause; an
 // automatic one that finds no network sets it.
 // protectedDocs: open documents, never deleted, re-versioned or repositioned.

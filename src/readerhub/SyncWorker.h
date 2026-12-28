@@ -14,7 +14,8 @@ Screen currentScreen();
 
 // Every sync but the sleep sync runs here, one pass at a time, on a task of its own created per pass; so does the
 // "always" position's join. A pass stops (sync()'s Stopped) when stopAndJoin() asks or the screen in front is not
-// SyncFriendly; once stopped it starts no request and saves nothing. Main task only; never call these under a HubLock.
+// SyncFriendly; once stopped it starts no request and adopts nothing. Main task only; never call these under
+// a HubLock.
 namespace worker {
 
 // Starts a pass, or schedules one more after the running one (several requests during a pass make one, manual if

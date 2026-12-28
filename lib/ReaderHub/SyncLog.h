@@ -12,8 +12,8 @@ enum class SyncTrigger { Manual, Auto, Sleep };
 
 constexpr size_t SYNC_LOG_MAX_BYTES = 65536;
 
-// "2026-12-02 19:03:48 sync auto"
-std::string syncLogStart(const struct tm& local, SyncTrigger trigger);
+// "2026-12-02 19:03:48 sync auto"; detail, when not empty, follows in brackets.
+std::string syncLogStart(const struct tm& local, SyncTrigger trigger, std::string_view detail = {});
 // "2026-12-02 19:04:12 sync auto: offline after 24 s, Wi-Fi asked"
 std::string syncLogEnd(const struct tm& local, SyncTrigger trigger, const char* outcome, uint32_t seconds,
                        bool wifiAsked);
