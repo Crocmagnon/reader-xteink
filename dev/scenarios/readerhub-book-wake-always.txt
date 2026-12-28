@@ -1,0 +1,4 @@
+# Wake in the book, "always": the boot join, the wake sync, and the radio stays on past the manager's next check.
+0:WAIT:wifi on: boot
+0:WAIT:sync outcome: ok
+5000:QUIT

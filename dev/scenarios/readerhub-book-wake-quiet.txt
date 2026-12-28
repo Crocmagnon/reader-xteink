@@ -1,0 +1,4 @@
+# The book opens and nothing is expected of the network: time enough for a sync to show.
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+6000:SHOT
+6500:QUIT

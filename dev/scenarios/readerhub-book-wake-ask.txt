@@ -1,0 +1,13 @@
+# Through dev/slow_proxy.py sync 8: the menu entry chosen during the wake sync asks for one more pass, with its
+# notices, and the radio stays on after it.
+0:WAIT:joining
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:sync worker: running, one more pass after it
+0:WAIT:SCREEN: .*Synchronisation…
+0:WAIT:sync worker: one more pass$
+0:WAIT:SCREEN: .*Synchronisé à \d+
+5000:SHOT
+5500:QUIT

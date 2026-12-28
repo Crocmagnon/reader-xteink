@@ -117,7 +117,7 @@ Scenarios (`dev/scenarios/`):
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
   that still jumps, and the hidden notes page.
 - `opds.txt`: OPDS browser on the local catalogue.
-- `readerhub-book-*.txt`: the sync from an open book and its question, run by `mise run e2e-readerhub` (see
+- `readerhub-book-*.txt`: the sync from an open book, at wake and its question, run by `mise run e2e-readerhub` (see
   "reader-hub client" below).
 - `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
   stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`). Source its `dev/stack/run/env` with
@@ -302,6 +302,15 @@ another book opens. A newer position written by another device in the same file 
 received revision, a tap outside or Back decides nothing and the next sync asks again. Only input started once the
 question is on screen answers it.
 
+Sync at wake (same design): a wake from sleep that reopens a reader-hub book starts, once the page is shown, the same
+sync without a manual gesture and without queueing the page (sleep did): `sync wake (book open, no downloads)`, 20 s at
+most, Wi-Fi join included, no notice, only the question. Not after a restart, a flash or a crash, not when the opening
+failed, not in the `off` position without a connection, not during the pause nor below 20 % of battery. A radio its
+join switched on goes off as soon as it ends, unless in `always`, another sync was asked meanwhile or a network screen
+is in front. "Synchroniser" chosen before or during it brings the notices back. In the simulator a boot is a wake only
+with `CROSSPOINT_SIM_WAKE_REASON=power` and a card that slept in the book; the pause kept across a sleep is in RTC
+memory, which the simulator loses.
+
 A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
 old base, so the old page cannot replace the newer one.
@@ -345,7 +354,14 @@ to use another clone or worktree):
   (closed during its sync and reopened during the reader-hub screen's: no question; it does not guard the worker's
   `candidate.reset()` calls, as the reader's `BookSync` dies with the book) and `-held` (with
   `touchReaderControls` 0, a finger held while the question opens: its release answers nothing); `-end` (no sync entry
-  in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once.
+  in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once. Then
+  the sync at wake, `readerhub-book-wake*`: `-wake-sleep` makes a card asleep in the book, from which every other one
+  starts, woken: `-wake` (nothing new: no question, the radio off within 4 s), `-wake-quiet` (no wake, or position
+  `off`: no sync), `-wake-fail` (no network: the pause, no sleep sync), `-wake-always`; through the proxy,
+  `-wake-slow` (reply held 30 s: pages turn, stopped at 20 s, no pause) and, held 8 s, `-wake-suspend` (sleep during
+  it), `-wake-ask` ("Synchroniser" during it) and `-wake-network` (KOReader's sync opened during it: the radio stays
+  on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered there: the pause across a
+  sleep and the battery under 20 %.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a

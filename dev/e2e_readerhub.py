@@ -2,8 +2,8 @@
 """reader-hub end to end against reader-hub's local stack (READER_HUB_REPO, default
 ~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
   mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline, open a book during a sync,
-                           automatic syncs and the Wi-Fi position, the sync from an open book and its question;
-                           checks the server and the card's sync.log
+                           automatic syncs and the Wi-Fi position, the sync from an open book and at wake, and
+                           its question; checks the server and the card's sync.log
   mise run emu-readerhub   eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap)
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
@@ -346,8 +346,12 @@ class Card:
     def __init__(self, env, sd):
         self.env, self.sd = env, sd
 
-    def run(self, scenario, proxy=None, settings=None, keep=True):
+    def run(self, scenario, proxy=None, settings=None, keep=True, files=None, **env):
+        """files: written on the card first, {path: content}; env: added to the simulator's."""
         seed = card_copy("book", self.sd)
+        for path, content in (files or {}).items():
+            (seed / path).parent.mkdir(exist_ok=True)
+            (seed / path).write_text(json.dumps(content))
         language = {"SIM_LANGUAGE": "FR"}
         if settings is not None:  # SIM_LANGUAGE would overwrite them
             (seed / ".crosspoint/settings.json").write_text(json.dumps({"language": "FR", **settings}))
@@ -355,7 +359,7 @@ class Card:
         name = f"readerhub-book-{scenario}"
         with slow_proxy(self.env["READER_HUB_URL"], "sync", proxy) if proxy else contextlib.nullcontext() as url:
             log = sim(f"dev/scenarios/{name}.txt", self.env, SIM_SD_SEED=str(seed), **language,
-                      **({"READER_HUB_URL": url} if url else {}))
+                      **({"READER_HUB_URL": url} if url else {}), **env)
         if keep:
             self.sd = ROOT / f"dev/out/sim/{name}/sd"
         return log
@@ -488,6 +492,103 @@ def book_question(env, card):
     print("held finger: its release answered nothing, the next tap did")
 
 
+def book_wake(env, card):
+    """The sync a wake in the book starts. Every run starts from the same card, asleep in it."""
+    before = position_rev()
+    log = card.run("wake-sleep", keep=False)
+    assert position_rev() > before and same_position(server_position(), queued_page(log, "closed")), \
+        "the sleep sync sent no page"
+    wake = Card(env, card_copy("book-wake", ROOT / "dev/out/sim/readerhub-book-wake-sleep/sd"))
+    history = (wake.sd / ".reader-hub/sync.log").read_text()
+
+    def run(scenario, woken=True, **options):
+        """The serial log and the lines this run added to sync.log."""
+        reason = {"CROSSPOINT_SIM_WAKE_REASON": "power"} if woken else {}
+        log = wake.run(scenario, keep=False, **reason, **options)
+        added = sync_log(f"readerhub-book-{scenario}")
+        assert added.startswith(history), "sync.log was rotated or rewritten"
+        return log, added[len(history):]
+
+    def synced(log, added):
+        check_log(added, r"sync wake \(book open, no downloads\)$", 1, "a sync without downloads at wake")
+        check_log(added, r"sync wake: ok", 1, "it succeeds")
+        assert not re.search(r"SCREEN: .*Synchronis", log), "the wake sync showed a notice"
+
+    def switched_off(log):
+        gap = log_ms(log, r"wifi off: wake") - log_ms(log, r"sync outcome: ok")
+        assert 0 <= gap <= 4000, f"radio off {gap} ms after the wake sync"
+        print(f"radio off {gap} ms after the wake sync")
+
+    log, added = run("wake")
+    synced(log, added)
+    switched_off(log)
+    assert "PositionQuestion" not in log, "a question, with nothing new on the server"
+
+    log, added = run("wake-quiet", woken=False)
+    assert "Entering activity: EpubReader" in log
+    check_log(added, r"sync wake|wifi on", 0, "not a wake: no sync")
+    assert "wake sync" not in log
+
+    log, added = run("wake-quiet", files={".reader-hub/settings.json": {"wifi": "off"}})
+    assert "wake sync skipped: network not allowed" in log
+    check_log(added, r"sync wake|wifi on", 0, '"off": no wake sync')
+
+    log, added = run("wake-fail", CROSSPOINT_SIM_WIFI_CONNECT="fail")
+    check_log(added, r"sync wake: offline", 1, "no network at wake")
+    check_log(added, r"automatic syncs paused: no network", 1, "the pause")
+    check_log(added, r"sync sleep", 0, "paused: the sleep that follows skips its sync")
+
+    log, added = run("wake-slow", proxy="30", CROSSPOINT_SIM_WAIT_TIMEOUT_MS="40000")
+    seconds = int(re.search(r"sync wake: stopped after (\d+) s", added).group(1))
+    assert 19 <= seconds <= 21, f"the wake sync stopped after {seconds} s"
+    check_log(added, r"automatic syncs paused", 0, f"the reply held, stopped after {seconds} s: no pause")
+    held = log[log.index("joining"):log.index("sync outcome: stopped")]
+    pages = re.findall(r"^\[SIM\] SCREEN: .*\| (\d+/\d+) +\d+%$", held, re.M)
+    assert len(set(pages)) > 1, f"pages did not turn during the wake sync: {pages}"
+
+    log, added = run("wake-suspend", proxy="8")
+    check_log(added, r"sync wake: stopped", 1, "sleep stops the wake sync")
+    assert "sync worker: stop (asked to stop)" in log
+    assert log.index("sync worker stopped in") < log.index("Entering deep sleep")
+
+    log, added = run("wake-ask", proxy="8")
+    order = r"(?s)sync wake: ok.*sync manual \(book open, no downloads\).*sync manual: ok"
+    assert re.search(order, added), added
+    print("sync.log: the entry chosen during the wake sync, a manual sync after it")
+    assert "wifi off" not in log, "the radio went off with a sync asked meanwhile"
+
+    koreader = {"username": "e2e", "password": "e2e"}
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))  # never listening: KOReader's sync must not leave this machine
+        koreader["serverUrl"] = f"http://127.0.0.1:{s.getsockname()[1]}"
+        log, added = run("wake-network", proxy="8", settings={"readerMenuStyle": 0},
+                         files={".crosspoint/koreader.json": koreader})
+    assert "sync worker: stop (another screen in front)" in log
+    assert "wifi off" not in log, "the radio went off under KOReader's sync"
+    print("a network screen opened during the wake sync: the radio stays on")
+
+    log, added = run("wake-always", files={".reader-hub/settings.json": {"wifi": "always"}})
+    check_log(added, r"(?s)wifi on: boot.*sync wake: ok", 1, '"always": the join, then the wake sync')
+    check_log(added, r"wifi off", 0, '"always": the radio stays on')
+    print("wake, nothing to ask: no question, and no sync where none may run")
+
+    move_elsewhere(env, 0, 0.5)
+    log, added = run("wake-go")
+    synced(log, added)
+    switched_off(log)
+    assert answers_logged(log) == ["go there"]
+    assert " queued," not in log[log.index("position shown"):], "not on the received page: closing queued it"
+    print("wake, go: on the received page")
+
+    move_elsewhere(env, 1, 0.5)
+    log, added = run("wake-stay")
+    assert answers_logged(log) == ["stay here"]
+    here = re.search(r"stayed on spine (\d+) fraction ([0-9.]+), queued", log).groups()
+    here = (int(here[0]), float(here[1]))
+    assert same_position(server_position(), here), (server_position(), here)
+    print(f"wake, stay: the sleep sends the page here, {here}")
+
+
 def book_end(env, card):
     before = position_rev()
     log = card.run("end")
@@ -506,6 +607,7 @@ def book(env):
     book_unsaved(env, card)
     book_during_sync(env, card)
     book_question(env, card)
+    book_wake(env, card)
     book_end(env, card)
     reset()
 

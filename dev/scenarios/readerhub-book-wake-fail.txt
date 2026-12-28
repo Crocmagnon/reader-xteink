@@ -1,0 +1,7 @@
+# Wake in the book with CROSSPOINT_SIM_WIFI_CONNECT=fail: the pause, so the sleep that follows tries nothing.
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+0:WAIT:automatic syncs paused: no network
+1000:SLEEP
+0:WAIT:sleep sync skipped: network not allowed
+0:WAIT:Entering deep sleep
+1000:QUIT

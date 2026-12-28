@@ -1,0 +1,6 @@
+# Wake in the book (CROSSPOINT_SIM_WAKE_REASON=power), nothing new on the server: a sync, then the radio goes off.
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+0:WAIT:sync outcome: ok
+0:WAIT:wifi off: wake
+2000:SHOT
+2500:QUIT
