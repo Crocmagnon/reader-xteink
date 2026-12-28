@@ -198,11 +198,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     LOG_INF(TAG, "heap low while parsing and adopting: internal free %u, largest block %u; psram free %u",
             unsigned(low.internalFree), unsigned(low.internalBlock), unsigned(low.psramFree));
     SyncStatus& status = lock.status();
-    status.lastSyncTime = nowSeconds();
-    status.outcome = "ok";
-    status.lastAttemptTime = status.lastSyncTime;
-    // Until the downloads end: a stop or a reset meanwhile leaves the sync stopped, files left (sleepSyncDue).
-    status.lastAttemptOutcome = result.downloads.empty() ? "ok" : ATTEMPT_STOPPED;
+    recordAdoption(status, nowSeconds(), true, result.downloads.size());
     if (!lock.save()) return SyncOutcome::Error;
     LOG_INF(TAG, "reply adopted: %u documents, %u to download, %u to delete, %u still queued",
             unsigned(lock.client().manifest.documents.size()), unsigned(result.downloads.size()),

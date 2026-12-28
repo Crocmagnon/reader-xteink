@@ -26,8 +26,10 @@ std::string syncLogLine(const struct tm& local, const std::string_view text) {
   return std::string(stamp).append(text);
 }
 
-std::string syncLogStart(const struct tm& local, const SyncTrigger trigger) {
-  return syncLogLine(local, std::string("sync ") + triggerName(trigger));
+std::string syncLogStart(const struct tm& local, const SyncTrigger trigger, const std::string_view detail) {
+  std::string text = std::string("sync ") + triggerName(trigger);
+  if (!detail.empty()) text.append(" (").append(detail).append(")");
+  return syncLogLine(local, text);
 }
 
 std::string syncLogEnd(const struct tm& local, const SyncTrigger trigger, const char* outcome, const uint32_t seconds,

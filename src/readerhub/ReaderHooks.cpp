@@ -175,7 +175,7 @@ bool syncOnSleep(const std::string& sleepBook) {
     const int64_t now = trustedtime::trustedNow();
     const size_t pending = client.pendingDownloads(open);
     const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
-    if (!sleepSyncDue(status, now, pending)) {
+    if (sleepSyncKind(status, now, pending, 0) == SleepSync::None) {
       LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
               status.outcome.c_str());
       return false;
@@ -205,7 +205,7 @@ bool syncOnSleep(const std::string& sleepBook) {
   HubLock lock;
   ReaderHubClient& client = lock.client();
   SyncStatus& status = lock.status();
-  // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncDue).
+  // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncKind).
   if (status.lastSyncTime != lastSync && client.pendingDownloads(open) > 0) {
     status.outcome = SLEEP_DOWNLOADS_LEFT;
     if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");

@@ -21,6 +21,8 @@ TEST(SyncLogTest, FormatsStartLine) {
   EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Auto), "2026-12-02 19:03:48 sync auto");
   EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Manual), "2026-12-02 19:03:48 sync manual");
   EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Sleep), "2026-12-02 19:03:48 sync sleep");
+  EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Sleep, "queue, no downloads"),
+            "2026-12-02 19:03:48 sync sleep (queue, no downloads)");
 }
 
 TEST(SyncLogTest, FormatsEndLineWithWifiAsked) {

@@ -7,13 +7,45 @@
 
 namespace readerhub {
 
-bool sleepSyncDue(const SyncStatus& status, const int64_t now, const size_t pendingDownloads) {
-  if (status.lastSyncTime <= 0 || now <= 0 || now < status.lastSyncTime) return true;
+SleepSync sleepSyncKind(const SyncStatus& status, const int64_t now, const size_t pendingDownloads,
+                        const size_t queued) {
+  if (status.lastSyncTime <= 0 || now <= 0 || now < status.lastSyncTime) return SleepSync::Age;
   const int64_t age = now - status.lastSyncTime;
-  if (age >= SLEEP_SYNC_INTERVAL_S) return true;
-  if (pendingDownloads == 0 || status.outcome == SLEEP_DOWNLOADS_LEFT) return false;
-  return age >= SLEEP_RETRY_S || status.lastAttemptOutcome == ATTEMPT_STOPPED;
+  if (age >= SLEEP_SYNC_INTERVAL_S) return SleepSync::Age;
+  if (pendingDownloads > 0 && status.outcome != SLEEP_DOWNLOADS_LEFT &&
+      (age >= SLEEP_RETRY_S || status.lastAttemptOutcome == ATTEMPT_STOPPED)) {
+    return SleepSync::Files;
+  }
+  return queued > 0 ? SleepSync::Queue : SleepSync::None;
 }
+
+const char* sleepSyncReason(const SleepSync kind) {
+  switch (kind) {
+    case SleepSync::Queue:
+      return "queue, no downloads";
+    case SleepSync::Files:
+      return "files";
+    case SleepSync::Age:
+      return "age";
+    case SleepSync::None:
+      break;
+  }
+  return "";
+}
+
+void recordAdoption(SyncStatus& status, const int64_t now, const bool downloads, const size_t missing) {
+  status.lastAttemptTime = now;
+  if (missing == 0 || downloads) {
+    status.lastSyncTime = now;
+    status.outcome = "ok";
+    // Until the downloads end: a stop or a reset meanwhile leaves the sync stopped, files left.
+    status.lastAttemptOutcome = missing == 0 ? "ok" : ATTEMPT_STOPPED;
+  } else if (status.lastAttemptOutcome != ATTEMPT_STOPPED) {
+    status.lastAttemptOutcome = "ok";
+  }
+}
+
+SyncOutcome joinEnded(const bool stopAsked) { return stopAsked ? SyncOutcome::Stopped : SyncOutcome::Offline; }
 
 const char* outcomeCode(const SyncOutcome outcome) {
   switch (outcome) {

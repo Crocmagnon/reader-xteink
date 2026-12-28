@@ -46,7 +46,7 @@ bool hubConfigured();
 // reader-hub is not configured or the state cannot be used or saved.
 bool saveLink(const std::string& url);
 
-// The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncDue), the battery
+// The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncKind), the battery
 // not low and a saved network joins, one sync with a 60 s ceiling, join included. Any key stops it at
 // once; returns true then (the user is waking the device). sleepBook (the book open at sleep, or "")
 // is protected: not deleted, re-versioned or repositioned.

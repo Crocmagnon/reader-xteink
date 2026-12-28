@@ -98,30 +98,81 @@ TEST(Wire, NonFiniteFractionStaysValidJson) {
 TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
   const int64_t last = 1'800'000'000;
   const SyncStatus synced{last, "ok"};
-  EXPECT_FALSE(sleepSyncDue(synced, last + 60, 0));
-  EXPECT_FALSE(sleepSyncDue(synced, last + SLEEP_SYNC_INTERVAL_S - 1, 0));
-  EXPECT_TRUE(sleepSyncDue(synced, last + SLEEP_SYNC_INTERVAL_S, 0));
-  EXPECT_FALSE(sleepSyncDue(synced, last + 60, 2));  // files to download: not before 10 minutes
-  EXPECT_FALSE(sleepSyncDue(synced, last + SLEEP_RETRY_S - 1, 2));
-  EXPECT_TRUE(sleepSyncDue(synced, last + SLEEP_RETRY_S, 2));
+  EXPECT_EQ(sleepSyncKind(synced, last + 60, 0, 0), SleepSync::None);
+  EXPECT_EQ(sleepSyncKind(synced, last + SLEEP_SYNC_INTERVAL_S - 1, 0, 0), SleepSync::None);
+  EXPECT_EQ(sleepSyncKind(synced, last + SLEEP_SYNC_INTERVAL_S, 0, 0), SleepSync::Age);
+  EXPECT_EQ(sleepSyncKind(synced, last + 60, 2, 0), SleepSync::None);  // files to download: not before 10 minutes
+  EXPECT_EQ(sleepSyncKind(synced, last + SLEEP_RETRY_S - 1, 2, 0), SleepSync::None);
+  EXPECT_EQ(sleepSyncKind(synced, last + SLEEP_RETRY_S, 2, 0), SleepSync::Files);
   // A sleep sync left files undownloaded (failing, too big for the budget): only the hour retries.
   const SyncStatus left{last, SLEEP_DOWNLOADS_LEFT};
-  EXPECT_FALSE(sleepSyncDue(left, last + SLEEP_RETRY_S, 2));
-  EXPECT_FALSE(sleepSyncDue(left, last + SLEEP_SYNC_INTERVAL_S - 1, 2));
-  EXPECT_TRUE(sleepSyncDue(left, last + SLEEP_SYNC_INTERVAL_S, 2));
-  EXPECT_TRUE(sleepSyncDue(SyncStatus{}, last, 0));  // never synced
-  EXPECT_TRUE(sleepSyncDue(synced, 0, 0));           // clock not trusted
-  EXPECT_TRUE(sleepSyncDue(synced, last - 10, 0));   // clock behind the last sync
+  EXPECT_EQ(sleepSyncKind(left, last + SLEEP_RETRY_S, 2, 0), SleepSync::None);
+  EXPECT_EQ(sleepSyncKind(left, last + SLEEP_SYNC_INTERVAL_S - 1, 2, 0), SleepSync::None);
+  EXPECT_EQ(sleepSyncKind(left, last + SLEEP_SYNC_INTERVAL_S, 2, 0), SleepSync::Age);
+  EXPECT_EQ(sleepSyncKind(SyncStatus{}, last, 0, 0), SleepSync::Age);  // never synced
+  EXPECT_EQ(sleepSyncKind(synced, 0, 0, 0), SleepSync::Age);           // clock not trusted
+  EXPECT_EQ(sleepSyncKind(synced, last - 10, 0, 0), SleepSync::Age);   // clock behind the last sync
 }
 
 TEST(SleepSync, DueAtOnceAfterAStoppedPassLeftFiles) {
   const int64_t last = 1'800'000'000;
   const SyncStatus stopped{last, "ok", last, ATTEMPT_STOPPED};
-  EXPECT_TRUE(sleepSyncDue(stopped, last + 3, 2));
-  EXPECT_FALSE(sleepSyncDue(stopped, last + 3, 0));  // nothing left to download
+  EXPECT_EQ(sleepSyncKind(stopped, last + 3, 2, 0), SleepSync::Files);
+  EXPECT_EQ(sleepSyncKind(stopped, last + 3, 0, 0), SleepSync::None);  // nothing left to download
   // The sleep sync itself was stopped with files left: only the hour retries.
   const SyncStatus sleepLeft{last, SLEEP_DOWNLOADS_LEFT, last, ATTEMPT_STOPPED};
-  EXPECT_FALSE(sleepSyncDue(sleepLeft, last + SLEEP_RETRY_S, 2));
+  EXPECT_EQ(sleepSyncKind(sleepLeft, last + SLEEP_RETRY_S, 2, 0), SleepSync::None);
+}
+
+TEST(SleepSync, AQueuedUpdateMakesAShortOneDue) {
+  const int64_t last = 1'800'000'000;
+  const SyncStatus synced{last, "ok"};
+  EXPECT_EQ(sleepSyncKind(synced, last + 60, 0, 1), SleepSync::Queue);
+  EXPECT_EQ(sleepSyncKind(synced, last + 60, 2, 1), SleepSync::Queue);  // files wait for their 10 minutes
+  EXPECT_EQ(sleepSyncKind(synced, last + SLEEP_RETRY_S, 2, 1), SleepSync::Files);
+  EXPECT_EQ(sleepSyncKind(synced, last + SLEEP_SYNC_INTERVAL_S, 0, 1), SleepSync::Age);
+  EXPECT_EQ(sleepSyncKind({last, SLEEP_DOWNLOADS_LEFT}, last + SLEEP_RETRY_S, 2, 1), SleepSync::Queue);
+}
+
+TEST(SleepSync, ReasonNamesTheKind) {
+  EXPECT_STREQ(sleepSyncReason(SleepSync::None), "");
+  EXPECT_STREQ(sleepSyncReason(SleepSync::Queue), "queue, no downloads");
+  EXPECT_STREQ(sleepSyncReason(SleepSync::Files), "files");
+  EXPECT_STREQ(sleepSyncReason(SleepSync::Age), "age");
+}
+
+TEST(RecordAdoption, NothingMissingIsACompleteSync) {
+  const int64_t last = 1'800'000'000;
+  for (const bool downloads : {true, false}) {
+    SyncStatus status{last, SLEEP_DOWNLOADS_LEFT, last, ATTEMPT_STOPPED};
+    recordAdoption(status, last + 60, downloads, 0);
+    EXPECT_EQ(status, (SyncStatus{last + 60, "ok", last + 60, "ok"}));
+  }
+}
+
+TEST(RecordAdoption, MissingFilesStayStoppedUntilTheDownloadsEnd) {
+  const int64_t last = 1'800'000'000;
+  SyncStatus status{last, SLEEP_DOWNLOADS_LEFT, last, "offline"};
+  recordAdoption(status, last + 60, true, 2);
+  EXPECT_EQ(status, (SyncStatus{last + 60, "ok", last + 60, ATTEMPT_STOPPED}));
+}
+
+TEST(RecordAdoption, MissingFilesWithoutDownloadsKeepTheLastCompleteSync) {
+  const int64_t last = 1'800'000'000;
+  SyncStatus status{last, "ok", last, "offline"};
+  recordAdoption(status, last + 60, false, 2);
+  EXPECT_EQ(status, (SyncStatus{last, "ok", last + 60, "ok"}));
+  // The files are still due 10 minutes after the last complete sync.
+  EXPECT_EQ(sleepSyncKind(status, last + SLEEP_RETRY_S, 2, 0), SleepSync::Files);
+
+  SyncStatus stopped{last, "ok", last, ATTEMPT_STOPPED};
+  recordAdoption(stopped, last + 60, false, 2);
+  EXPECT_EQ(stopped, (SyncStatus{last, "ok", last + 60, ATTEMPT_STOPPED}));
+}
+
+TEST(JoinEnded, OfflineUnlessAStopWasAsked) {
+  EXPECT_EQ(joinEnded(true), SyncOutcome::Stopped);
+  EXPECT_EQ(joinEnded(false), SyncOutcome::Offline);
 }
 
 TEST(SleepSync, PendingDownloadsCountsMissingAndOutdatedFiles) {
