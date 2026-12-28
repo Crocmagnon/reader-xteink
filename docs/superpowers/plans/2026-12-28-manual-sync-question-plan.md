@@ -49,18 +49,18 @@ shown and saved, at opening too.
 used to measure is **not committed**: `mustStop()` ignores `Screen::Reading`, and the second page turn calls
 `worker::request(SyncTrigger::Manual)`.
 
-- [ ] **Step 1:** eink-qemu, HTTPS test build (`mise run build-tls`, `dev/tlstest.go`), the card of
+- [x] **Step 1:** eink-qemu, HTTPS test build (`mise run build-tls`, `dev/tlstest.go`), the card of
   `readerhub-layout-radio` plus one reader-hub book. Three runs each of: sync with the page laid out and nothing else;
   page turns during it; a jump to a large chapter not laid out yet during it. The radio stays on until the end (known
   eink-qemu defect).
-- [ ] **Step 2:** record internal low point, largest block, and any failed layout or sync, in a new section of
+- [x] **Step 2:** record internal low point, largest block, and any failed layout or sync, in a new section of
   `benchmarks.md`, next to the 75.6 KB already known (book opened during an HTTPS sync).
-- [ ] **Step 3: verdict.** Fits when no run fails and the low point stays above 40 KB with a largest block above 16 KB
+- [x] **Step 3: verdict.** Fits when no run fails and the low point stays above 40 KB with a largest block above 16 KB
   (`BACKGROUND_BUILD_MIN_MAX_ALLOC`). Otherwise stop: the main session reports to Gabriel before anything is built.
-- [ ] **Step 4:** commit the figures and the steps file.
+- [x] **Step 4:** commit the figures and the steps file.
 
-Bluetooth cannot be measured in eink-qemu. It is measured on the X4 Pro (task 7), with a remote if Gabriel has one.
-The remote's radio takes about 50 KB. Until measured, a sync asked while `bleturner::status().running` is allowed.
+Bluetooth cannot be measured in eink-qemu, and Gabriel has no remote (2026-12-28). A sync asked while one is connected
+is allowed and not verified (design, "Memory" and "Later").
 
 ## Task 2: the client's rules
 
@@ -262,13 +262,10 @@ does. The server is checked after each.
 
 ## Task 7: before the merge
 
-- [ ] Design document: in "PR 3", replace the sentence on the "off" position with "in the "off" Wi-Fi position without
-  a connection, or during the pause, nothing is started nor recorded".
 - [ ] Task 1's emulator runs again on the final build, without the temporary patch; figures updated.
 - [ ] Final review of the whole branch, CI green.
 - [ ] On the X4 Pro, with Gabriel's agreement for the flash: both answers, page turns during the sync; the `[RHUB]` heap
-  lines of a sync with the book open, then with a Bluetooth remote linked if there is one. If that last one fails for
-  lack of memory, Gabriel chooses between stopping the remote during the sync and leaving it for later.
+  lines of a sync with the book open.
 - [ ] The PR closes #92.
 
 ## Later

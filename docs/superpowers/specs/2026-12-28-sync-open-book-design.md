@@ -163,9 +163,10 @@ with the order used for « Y aller » (Gabriel, 2026-12-28).
 
 ### Memory
 
-The low point of internal RAM, measured in the emulator, is about 75 KB when a book opens during an HTTPS sync. A sync
-starting with the book already laid out has not been measured, nor one with a Bluetooth page turner connected. PR 2
-starts with these measures. If the sync or a chapter layout fails for lack of memory, the fallback is a sync that blocks
+The low point of internal RAM, measured in the emulator, is about 75 KB when a book opens during an HTTPS sync, and
+45.5 KB in the worst case found with the book already open: a large chapter laid out during the TLS handshake
+(`docs/reader-xteink/benchmarks.md`). It fits, so the sync runs in the background. A Bluetooth page turner takes about
+50 KB more: with one connected the sync may fail for lack of memory. Not measured, Gabriel has none (2026-12-28). If the sync or a chapter layout fails for lack of memory, the fallback is a sync that blocks
 reading behind a notice, which the issue accepts; Gabriel is told before it is built.
 
 ## PR 3: the sync at wake
@@ -174,8 +175,8 @@ As on the Kobo. A wake from sleep that reopens a reader-hub book shows the page,
 PR 2's, positions and statuses, no download, and it goes on while pages turn. Reading never waits for it. A newer
 position received brings up PR 2's question, some seconds after the page.
 
-- It is an automatic sync: in the "off" Wi-Fi position or during the pause, unless the radio is already connected,
-  nothing is started nor recorded, as at sleep. 20 s at most, Wi-Fi join included. In the "always" position it follows
+- It is an automatic sync: in the "off" Wi-Fi position without a connection, or during the pause, nothing is started
+  nor recorded, as at sleep. 20 s at most, Wi-Fi join included. In the "always" position it follows
   the join made at boot, which has its own time limits. No network found, or the 20 s spent while still joining:
   automatic syncs pause, as at sleep. The 20 s spent waiting for the server: no pause.
 - None below 20 % of battery, as at sleep. *(Designer's call.)*
@@ -259,6 +260,7 @@ On the X4 Pro, before each merge:
   PR 3 is tried on the X4 Pro.
 - A minimum delay between two syncs at wake, if `sync.log` shows that they cost too much battery.
 - A Home key gesture for this sync.
+- A sync with a Bluetooth page turner connected: measure its memory, and stop the remote during the sync if needed.
 
 ## Left to the builder
 
