@@ -57,6 +57,7 @@ used to measure is **not committed**: `mustStop()` ignores `Screen::Reading`, an
   `benchmarks.md`, next to the 75.6 KB already known (book opened during an HTTPS sync).
 - [x] **Step 3: verdict.** Fits when no run fails and the low point stays above 40 KB with a largest block above 16 KB
   (`BACKGROUND_BUILD_MIN_MAX_ALLOC`). Otherwise stop: the main session reports to Gabriel before anything is built.
+  Result: the low point is under 40 KB of DRAM, nothing failed; Gabriel chose the background sync (2026-12-28).
 - [x] **Step 4:** commit the figures and the steps file.
 
 Bluetooth cannot be measured in eink-qemu, and Gabriel has no remote (2026-12-28). A sync asked while one is connected

@@ -148,20 +148,20 @@ Low points over the whole run, KB, from the emulator's heap walk:
 | page turns during the sync (5 while the request is in flight) | 63.1-63.2 | 31.1 |
 | jump to the other chapter (53 KB, not laid out) while the reply is held | 54.1 | 22.0 |
 | the same jump just after asking, the layout over the TLS handshake (3 overlaps of 4 runs) | **37.8-38.2** | 5.8-6.2 |
-| the same, the run without overlap | 63.1 | 31.0 |
+| the same, the run without overlap | 63.1 | 31.1 |
 | no sync, radio connected: the same page turns | 81.4 | 49.3-49.4 |
 | no sync, radio connected: the same jump | 81.2 | 49.1-49.2 |
 
 A heavier second chapter, made for this and not committed: 216 KB of XHTML, 155 CSS rules, 189 paragraphs (some
-long), lists, tables, 8 images (400x600 at most), footnotes; 341 pages. Same jump just after asking:
+long), lists, tables, 8 images (400x600 at most), footnotes; 342 pages. Same jump just after asking:
 
 | case (no failed sync or layout) | DRAM | main heap | main heap's largest block |
 |---|---|---|---|
 | heavier chapter, sync, 3 runs | **24.0-25.2** | **0.1-0.3** | 56-88 bytes |
-| heavier chapter, no sync, radio connected, 1 run | 54.7 | 22.7 | 19.4 |
+| heavier chapter, no sync, radio connected, 1 run | 54.8 | 22.7 | 19.4 |
 
-- The worst cases are under 40 KB of DRAM. Nothing failed: no allocation failure reported by the heap's callback,
-  no crash, every chapter laid out to its last page, every sync ended "ok".
+- The worst cases are under 40 KB of DRAM. Nothing failed: no crash, every chapter laid out to its last page, every
+  sync ended "ok". The heavier chapter's runs also had a heap callback, which reported no allocation failure.
 - With the heavier chapter the main heap ran out to within a few hundred bytes, after the handshake, while the reply
   was held and the layout went on. Allocations then used the 32 KB region (down to 23.7-25.0 KB free).
 - Largest internal block, sampled every 20 ms: 31.7 KB at its smallest in the sync runs of the first table, 22.5 to
@@ -172,6 +172,7 @@ long), lists, tables, 8 images (400x600 at most), footnotes; 341 pages. Same jum
 - Three earlier trials are not counted: their requests timed out with eink-qemu's default `--sleep off`, not for
   lack of memory.
 - Not measured: a queued page sent by the sync ("0 updates sent" in every run), the menu and the dialog, a page turn
-  during the handshake itself, an image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB),
+  during the handshake itself, a handshake while the heavier chapter's pages are being laid out (it fell while the
+  first page was drawn), what happens once memory does run out, an image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB),
   a full 408-document manifest, the device.
 - In these paced runs SNTP answered (no "clock not synced" line), unlike in the runs above.
