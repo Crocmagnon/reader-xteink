@@ -43,7 +43,8 @@ Not goals: a new setting; any change to pages with a larger image (articles, ill
 ## Accepted
 
 - Small icons and formulas in articles also get three tones.
-- A page with a small image is still not prerendered, so turning to it may be a little slower than to a text page.
+- A page with a small image is still not prerendered, nor is the page after it, so turning to either may be a little
+  slower than between text pages.
 
 ## Checks
 
