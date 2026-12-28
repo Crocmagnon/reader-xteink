@@ -14,10 +14,8 @@ namespace readerhub {
 namespace {
 
 bool onPage(const Section& section, const int spine, const Jump& jump) {
-  if (spine != jump.spine) return false;
-  // Past the pages laid out so far, the lookup gives the last one of them.
-  if ((section.isPartial() || section.isBuilding()) && section.currentPage + 1 >= section.pageCount) return false;
-  return section.getPageForVisibleTextOffset(jump.offset) == std::optional<uint16_t>(section.currentPage);
+  return spine == jump.spine &&
+         section.getPageForVisibleTextOffset(jump.offset) == std::optional<uint16_t>(section.currentPage);
 }
 
 }  // namespace
