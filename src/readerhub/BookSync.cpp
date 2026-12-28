@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "SyncWorker.h"
+#include "activities/RenderLock.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 
@@ -25,6 +26,8 @@ bool BookSync::due() const { return wanted || (asked && !worker::running()); }
 
 bool BookSync::expire() {
   if (notice.empty() || millis() - noticeAt < ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) return false;
+  RenderLock lock(RenderLock::Mode::Try);  // draw() reads the notice
+  if (!lock.ownsLock()) return false;
   notice.clear();
   return true;
 }

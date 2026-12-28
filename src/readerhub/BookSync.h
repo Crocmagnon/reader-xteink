@@ -21,6 +21,8 @@ class BookSync {
   bool due() const;
   // True when the notice just ran out: redraw.
   bool expire();
+  // The pass's result as a notice. Under the render lock.
+  void tellResult() { say(bookSyncResult()); }
   // Render task, where the reader draws its other notices: the framebuffer holds this page.
   void draw(const GfxRenderer& renderer, int spine, int page);
 

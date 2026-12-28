@@ -410,6 +410,8 @@ bool EpubReaderActivity::hubSync() {
                                       SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight), received);
   if (!question) {
     readerhub::forgetReceived();
+    bookSync.tellResult();
+    requestUpdate();
     return false;
   }
   startActivityForResult(std::move(question), [this, here, to = received.to](const ActivityResult& result) {
