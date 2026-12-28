@@ -215,7 +215,12 @@ def closed_position(log):
 
 def server_position():
     pos = manifest_doc(BOOK)["state"]["position"]
-    return pos.get("spine", 0), round(pos.get("fraction", 0), 4)
+    return pos.get("spine", 0), pos.get("fraction", 0)
+
+
+def same_position(a, b):
+    """The device logs its fraction with 4 decimals."""
+    return a[0] == b[0] and abs(a[1] - b[1]) < 1e-4
 
 
 def sleep_cut(env, seed):
@@ -228,7 +233,7 @@ def sleep_cut(env, seed):
     text = sync_log("readerhub-sleep-cut")
     check_log(text, r"sync sleep: stopped", 1, "the reply held 30 s, the sleep sync stops")
     check_log(text, r"automatic syncs paused", 0, "a stopped sync sets no pause")
-    assert server_position() == cut, (server_position(), cut)
+    assert same_position(server_position(), cut), (server_position(), cut)
 
     slept = ROOT / "dev/out/seed-sleep-cut"
     shutil.rmtree(slept, ignore_errors=True)
@@ -236,8 +241,9 @@ def sleep_cut(env, seed):
     log = sim("dev/scenarios/readerhub-sleep-resume.txt", env, SIM_SD_SEED=str(slept))
     back = closed_position(log)
     print(f"server before {before}, cut sync {cut}, page back {back}, server after {server_position()}")
-    assert len({before, cut, back}) == 3, "the three positions must differ"
-    assert server_position() == back, f"server at {server_position()}, the page back closed at {back}"
+    assert not any(same_position(a, b) for a, b in ((before, cut), (cut, back), (before, back))), \
+        "the three positions must differ"
+    assert same_position(server_position(), back), f"server at {server_position()}, the page back closed at {back}"
     assert "sync request: HTTP 200, 2 updates sent" in log, "the cut sync's position did not stay queued"
 
 
@@ -251,10 +257,10 @@ def sleep_short(env, seed):
     removed.unlink()
 
     log = sim("dev/scenarios/readerhub-sleep.txt", env, SIM_SD_SEED=str(planted))
-    spine, fraction = re.search(r"closed: spine (\d+) fraction ([0-9.]+), 1 queued", log).groups()
-    pos = manifest_doc(BOOK)["state"]["position"]
-    assert pos["spine"] == int(spine) and abs(pos["fraction"] - float(fraction)) < 1e-4, (pos, spine, fraction)
-    print(f"server: {BOOK} at spine {spine} fraction {fraction}, sent at sleep")
+    assert re.search(r"closed: spine \d+ fraction [0-9.]+, 1 queued", log), "one update must be queued"
+    closed = closed_position(log)
+    assert same_position(server_position(), closed), (server_position(), closed)
+    print(f"server: {BOOK} at spine {closed[0]} fraction {closed[1]}, sent at sleep")
     text = sync_log("readerhub-sleep")
     check_log(text, r"sync sleep \(queue, no downloads\)$", 1, "the sleep sync is short")
     check_log(text, r"sync sleep: ok", 1, "it succeeds")

@@ -163,8 +163,9 @@ Scenarios (`dev/scenarios/`):
   `readerhub-sleep.txt` (open Home's continue-reading book, turn a page, `SLEEP`: position queued, then the sleep sync
   runs, short if nothing else makes it due), `readerhub-sleep-paused.txt` (`SIM_SD_SEED` = the SD of `readerhub-e2e`,
   `SIM_LANGUAGE=FR`, `CROSSPOINT_SIM_WIFI_CONNECT=fail`: after the reader-hub screen's sync paused the automatic ones,
-  the queued position starts no sleep sync) and `readerhub-sleep-resume.txt` (the same on an SD that slept in the book,
-  which wakes into it; `readerhub-sleep-cut.txt` turns three pages for a sleep sync cut after the server took them).
+  the queued position starts no sleep sync) and `readerhub-sleep-resume.txt` (`readerhub-sleep.txt` again, on an
+  SD that slept in the book, which wakes into it; `readerhub-sleep-cut.txt` turns three pages for a sleep sync cut after the
+  server took them).
   `dev/readerhub_age.py <sd> 7200` moves an SD's last sync two hours back, to make it due.
   `readerhub-sleep-budget.txt`: a fresh SD against `dev/slow_proxy.py <stack url> 70` with
   `CROSSPOINT_SIM_WAIT_TIMEOUT_MS=90000`: the sleep sync stops at its 60 s ceiling and records the files left.

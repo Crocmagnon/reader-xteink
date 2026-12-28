@@ -42,7 +42,7 @@ const char* sleepSyncReason(SleepSync kind);  // "queue, no downloads", "files",
 
 // What an adopted reply records. missing: the files the reply asks to download. With files missing and no
 // downloads, the last complete sync stays as it was, and an ATTEMPT_STOPPED attempt is kept: those files
-// stay due at the next sleep.
+// stay due at the next sleep, unless it says SLEEP_DOWNLOADS_LEFT (sleepSyncKind).
 void recordAdoption(SyncStatus& status, int64_t now, bool downloads, size_t missing);
 
 // How a sync ended. NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
