@@ -1,11 +1,12 @@
 # Sync with a book open
 
-Date: 2026-12-28 · Issue: https://github.com/Crocmagnon/reader-xteink/issues/86 · Status: draft, to be approved by
-Gabriel (he agreed to the approach and the order of the two PRs on 2026-12-28)
+Date: 2026-12-28 · Issue: https://github.com/Crocmagnon/reader-xteink/issues/86 · Status: accepted
+(Gabriel, 2026-12-28)
 
 Same feature as reader-kobo's [issue 125](https://github.com/Crocmagnon/reader-kobo/issues/125), whose
 [design](https://github.com/Crocmagnon/reader-kobo/blob/sync-livre-ouvert/docs/plans/2026-12-28-sync-livre-ouvert-design.md)
-is the reference for the rules on positions. "Designer's call" marks a choice Gabriel has not discussed.
+is the reference for the rules on positions. "Designer's call" marks a choice
+made while writing, accepted with the design.
 
 ## Intent
 
@@ -144,16 +145,16 @@ starting with the book already laid out has not been measured, nor one with a Bl
 starts with these measures. If the sync or a chapter layout fails for lack of memory, the fallback is a sync that blocks
 reading behind a notice, which the issue accepts; Gabriel is told before it is built.
 
-## To decide by Gabriel
+## Accepted case: a followed link
 
 After following a link to another chapter (endnotes for instance), the page sent is the one shown, not the one the link
 was followed from. If another device had written a newer position meanwhile, endnotes at the end of the book are
 "further" and replace it, with no question. This exists today when closing the book there; sleeping there will now send
 it more often. Notes shown in the popup are not concerned.
 
-- **Accept it** (recommended): it takes a sleep or a sync at that very place and a newer position written elsewhere.
-- Send the page the link was followed from: safe for endnotes, but someone who follows a link from the table of contents
-  and reads on would keep sending the old page.
+Accepted by Gabriel (2026-12-28): it takes a sleep or a sync at that very place and a newer position written elsewhere.
+Rejected: sending the page the link was followed from, because someone who follows a link and reads on would keep
+sending the old page.
 
 ## Traces
 
