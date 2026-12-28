@@ -12,8 +12,9 @@ enum class Screen {
   Busy,          // anything else: may need the network or the card
 };
 
-// From the activity's name (Activity::getName()). An allow-list: an unknown screen is Busy.
-Screen classifyScreen(std::string_view activityName);
+// From the activity's name (Activity::getName()). An allow-list: an unknown screen is Busy. The frontlight panel
+// opens over any screen and counts as the one beneath it: `behind`, the screen before it.
+Screen classifyScreen(std::string_view activityName, Screen behind = Screen::Busy);
 
 // Whether a sync pass stops with this screen in front. passBook: the number of the book the pass was asked from, 0
 // for an ordinary one; openedBook: the number of the book opened last.

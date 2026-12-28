@@ -1163,8 +1163,9 @@ void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
-  readerhub::publishScreen(readerhub::classifyScreen(activityManager.currentName()));  // reader-hub: sync stop check
-  readerhub::wifi::tick();                                                             // reader-hub
+  // reader-hub: sync stop check
+  readerhub::publishScreen(readerhub::classifyScreen(activityManager.currentName(), readerhub::currentScreen()));
+  readerhub::wifi::tick();                                               // reader-hub
   if (activityManager.firstFrameDone()) readerhub::markFirmwareValid();  // reader-hub: rollback test passed
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);

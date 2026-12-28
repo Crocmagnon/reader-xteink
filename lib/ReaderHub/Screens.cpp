@@ -2,7 +2,8 @@
 
 namespace readerhub {
 
-Screen classifyScreen(const std::string_view activityName) {
+Screen classifyScreen(const std::string_view activityName, const Screen behind) {
+  if (activityName == "FrontlightPanel") return behind;
   for (const std::string_view friendly :
        {"Home", "ReaderHub", "Library", "Settings", "SettingsList", "KeyboardEntry"}) {
     if (activityName == friendly) return Screen::SyncFriendly;

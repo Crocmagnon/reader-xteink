@@ -42,9 +42,10 @@ uint32_t nextBook = 0;             // the book number the next pass is for, 0: a
 const char* joinReason = nullptr;  // the task's first pass is a join
 
 std::atomic<bool> syncPass{false};
-// Changes with each other book opened. Relaxed: it publishes no data, openPath is read under a HubLock.
+// Changes with each other book opened. Relaxed: it publishes no data.
 std::atomic<uint32_t> bookNumber{0};
-std::string openPath;  // written by the main task under a HubLock
+// The main task writes it under a HubLock and reads it without (requestForBook()); the worker reads it under one.
+std::string openPath;
 // Not in `shown`: a join at boot must not load the hub session (HubLock) for nothing.
 std::atomic<bool> joinPass{false};
 std::atomic<unsigned long> joinStartedMs{0};
@@ -93,6 +94,8 @@ void runPass(const SyncTrigger trigger, const uint32_t book) {
       return;
     }
     config = *lock.config();
+    // One found by an earlier pass: while syncing(), a candidate is this pass's (noteBookOpened()).
+    lock.client().candidate.reset();
     std::string doc, version;
     // Another book opened since the check: mustStop() ends the pass before its request.
     if (book != 0 && parseBookPath(openPath, doc, version)) protectedDocs.insert(doc);
@@ -138,7 +141,8 @@ void taskMain(void*) {
     const uint32_t book = nextBook;
     const char* join = joinReason;
     joinReason = nullptr;
-    again = false;
+    // A request made before the task got here is part of this pass; a join sends nothing, so it stays asked.
+    if (!join) again = false;
     portEXIT_CRITICAL(&passLock);
 
     if (join) {
@@ -146,6 +150,11 @@ void taskMain(void*) {
     } else if (mustStop(book)) {
       // A pass asked before the screen or the book changed: it would only be stopped.
       LOG_INF(TAG, "sync worker: pass dropped, %s", dropReason(book));
+      if (book != 0) {
+        // Else the reader that asked would be told the previous pass's outcome.
+        HubLock lock;
+        shown.outcome = SyncOutcome::Stopped;
+      }
     } else {
       syncPass.store(true);
       runPass(trigger, book);
@@ -241,6 +250,7 @@ bool requestJoin(const char* reason) {
   if (start) {
     taskRunning.store(true);
     joinReason = reason;
+    again = false;  // left set by a stop that dropped a pass
   }
   portEXIT_CRITICAL(&passLock);
   return start && startTask();

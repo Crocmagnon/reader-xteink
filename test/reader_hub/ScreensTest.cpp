@@ -37,3 +37,9 @@ TEST(ScreensTest, AnotherBookStopsABookPassOnAnyScreen) {
   EXPECT_TRUE(passStops(Screen::Reading, 3, 4));
   EXPECT_TRUE(passStops(Screen::SyncFriendly, 3, 4));
 }
+
+TEST(ScreensTest, FrontlightPanelKeepsTheScreenBeneath) {
+  for (const Screen behind : {Screen::SyncFriendly, Screen::Reading, Screen::UsbDrive, Screen::Busy}) {
+    EXPECT_EQ(classifyScreen("FrontlightPanel", behind), behind) << static_cast<int>(behind);
+  }
+}
