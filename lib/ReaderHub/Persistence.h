@@ -29,7 +29,8 @@ struct SyncStatus {
 // undownloaded (outcome SLEEP_DOWNLOADS_LEFT): a file that keeps failing or does not fit the sleep
 // budget then waits for the hour or a manual sync, rather than turning Wi-Fi on at every sleep.
 // now 0 (clock not trusted) or behind the last sync: due. Else a queued update makes a short one,
-// which downloads nothing.
+// which downloads nothing. queued counts the updates in ReaderHubClient::queue, not the links to
+// save (saves).
 constexpr int64_t SLEEP_SYNC_INTERVAL_S = 3600;
 constexpr int64_t SLEEP_RETRY_S = 600;
 constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
@@ -40,7 +41,8 @@ SleepSync sleepSyncKind(const SyncStatus& status, int64_t now, size_t pendingDow
 const char* sleepSyncReason(SleepSync kind);  // "queue, no downloads", "files", "age"; "" for None
 
 // What an adopted reply records. missing: the files the reply asks to download. With files missing and no
-// downloads, the last complete sync stays as it was.
+// downloads, the last complete sync stays as it was, and an ATTEMPT_STOPPED attempt is kept: those files
+// stay due at the next sleep.
 void recordAdoption(SyncStatus& status, int64_t now, bool downloads, size_t missing);
 
 // How a sync ended. NotAllowed: the Wi-Fi position or the pause forbids this sync to join (an automatic sync).
