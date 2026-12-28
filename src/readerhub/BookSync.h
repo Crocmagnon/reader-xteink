@@ -17,7 +17,7 @@ namespace readerhub {
 class BookSync {
  public:
   void ask() { wanted = true; }
-  // The reader has opened this book.
+  // The reader is loading this book.
   void opened(const std::string& path);
   // There is something for step() to do.
   bool due() const;

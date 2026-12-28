@@ -280,6 +280,8 @@ EpubReaderActivity::~EpubReaderActivity() {
 }
 
 bool EpubReaderActivity::loadBook() {
+  bookSync.opened(bookPath);  // reader-hub: first, so that a failed load uses the wake up
+
   auto loadedEpub = makeUniqueNoThrow<Epub>(bookPath, "/.crosspoint");
   if (!loadedEpub) {
     LOG_ERR("ERS", "Failed to allocate EPUB object");
@@ -357,7 +359,6 @@ bool EpubReaderActivity::loadBook() {
 
   // reader-hub: a position written on another device, applied at this opening.
   if (const auto jump = readerhub::jumpToApply(epub)) jumpToPosition(*jump);
-  bookSync.opened(epub->getPath());  // reader-hub
 
   // A finished book reopens on its last page.
   if (isAtEndOfBook()) onReturnFromEndOfBook();

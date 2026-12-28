@@ -58,7 +58,6 @@ struct FakeStorage {
 } Storage;
 struct Epub {
   int textSpine = 0;
-  std::string getPath() const { return "/book.epub"; }
   std::string getCachePath() const { return "/cache"; }
   int getSpineItemsCount() const { return 5; }
   int getSpineIndexForTextReference() const { return textSpine; }
@@ -125,9 +124,6 @@ struct EpubReaderActivity {
 """ + pending_landing + r"""\
   std::optional<PendingLanding> pendingLanding;
   void jumpToPosition(const readerhub::PendingJump& to);
-  struct {
-    void opened(const std::string&) {}
-  } bookSync;
   int fallbackSpineIndex = -1;
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
