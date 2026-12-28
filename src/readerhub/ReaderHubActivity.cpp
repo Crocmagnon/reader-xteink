@@ -17,6 +17,7 @@
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "ReaderHooks.h"
+#include "SyncText.h"
 #include "SyncWorker.h"
 #include "WifiIndicator.h"
 #include "WifiManager.h"
@@ -344,8 +345,6 @@ int ReaderHubActivity::ringOf(const Slot slot) const {
 }
 
 namespace {
-// A stamp before this (2025-01-01, TrustedTime's floor) comes from a clock never set: not shown as a time.
-constexpr int64_t MIN_PLAUSIBLE_EPOCH = 1735689600;
 // After this long in the join or the request, the line counts the seconds.
 constexpr unsigned long ELAPSED_SHOWN_MS = 10000;
 constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
@@ -373,31 +372,10 @@ void ReaderHubActivity::updateStatusLine() {
     // The worker's last pass since boot, else the last attempt kept with the state (a sleep sync, a reboot).
     const std::optional<SyncOutcome> outcome =
         shown.outcome ? shown.outcome : readerhub::outcomeFromCode(status.lastAttemptOutcome);
-    if (!outcome) return nullptr;
-    if (paused && (*outcome == SyncOutcome::Offline || *outcome == SyncOutcome::NotAllowed)) {
-      snprintf(line, sizeof(line), tr(STR_RH_PAUSED), unsigned(lock.client().queue.size()));
-      return line;
-    }
-    switch (*outcome) {
-      case SyncOutcome::Offline:
-        snprintf(line, sizeof(line), tr(STR_RH_OFFLINE), unsigned(lock.client().queue.size()));
-        return line;
-      case SyncOutcome::Unreachable:
-        return tr(STR_RH_UNREACHABLE);
-      case SyncOutcome::TokenRefused:
-        return tr(STR_RH_TOKEN_REFUSED);
-      case SyncOutcome::Error:
-        return tr(STR_RH_SYNC_FAILED);
-      case SyncOutcome::Stopped:
-        snprintf(line, sizeof(line), tr(STR_RH_STOPPED), unsigned(lock.client().queue.size()));
-        return line;
-      case SyncOutcome::NotAllowed:
-        snprintf(line, sizeof(line), tr(STR_RH_WIFI_OFF), unsigned(lock.client().queue.size()));
-        return line;
-      case SyncOutcome::Ok:
-        break;
-    }
-    return nullptr;
+    if (!outcome || *outcome == SyncOutcome::Ok) return nullptr;
+    snprintf(line, sizeof(line), "%s",
+             readerhub::outcomeText(*outcome, paused, unsigned(lock.client().queue.size())).c_str());
+    return line;
   }();
   // Taken only once a pass has ended, so a running pass does not consume it; kept until the next pass starts.
   if (syncing) {
@@ -412,19 +390,17 @@ void ReaderHubActivity::updateStatusLine() {
     statusLine = refusalLine;
   } else if (failure) {
     statusLine = failure;
-  } else if (status.lastSyncTime > 0 && status.lastSyncTime < MIN_PLAUSIBLE_EPOCH) {
-    statusLine = tr(STR_RH_SYNCED);
   } else if (status.lastSyncTime > 0) {
-    const time_t at = time_t(status.lastSyncTime);
-    struct tm local;
-    localtime_r(&at, &local);
     const auto missing = unsigned(lock.client().pendingDownloads());
-    if (missing > 0) {
+    if (missing > 0 && status.lastSyncTime >= readerhub::MIN_PLAUSIBLE_EPOCH) {
+      const time_t at = time_t(status.lastSyncTime);
+      struct tm local;
+      localtime_r(&at, &local);
       snprintf(line, sizeof(line), tr(STR_RH_SYNCED_AT_MISSING), local.tm_hour, local.tm_min, missing);
+      statusLine = line;
     } else {
-      snprintf(line, sizeof(line), tr(STR_RH_SYNCED_AT), local.tm_hour, local.tm_min);
+      statusLine = readerhub::syncedAtText(status.lastSyncTime);
     }
-    statusLine = line;
   } else {
     statusLine = tr(STR_RH_NEVER_SYNCED);
   }
