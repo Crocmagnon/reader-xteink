@@ -126,12 +126,44 @@ simulator's `readerhub-e2e` card with the first collection's 3 documents kept an
   driver during the join rules out the main task's calls as the cause. Switching Wi-Fi off is what breaks eink-qemu's heap
   (see above), which fits the 0/30, but at about 6 % the 0/30 could be luck (p = 0.16). Not seen on a device: none yet.
 
-## A sync behind an open book (manual sync from a book, before it is built)
+## A sync behind an open book (manual sync from a book)
+
+### Final build
+
+eink-qemu 0.9.3, TLS test build of 90d74e61, built from empty, 2026-12-28, HTTPS, no patch: the reader menu's "Sync
+with reader-hub" asks for the sync, which sends the page turned to. Same books (now both on the server, 9 documents),
+same heap walk. Low points over the whole run, KB, next to the earlier figures of the sections below:
+
+| case | runs | DRAM, before | DRAM, final | main heap, before | main heap, final |
+|---|---|---|---|---|---|
+| sync, the page laid out, nothing else (reply not held) | 1 | 63.1 | 58.1 | 31.1 | 26.1 |
+| page turns during the sync (5, over the handshake and the request) | 1 | 63.1-63.2 | 58.1 | 31.1 | 26.0 |
+| 53 KB chapter laid out over the TLS handshake | 3 | 37.8-38.2 | **32.8-36.0** | 5.8-6.2 | 1.1-3.9 |
+| heavier chapter (216 KB) laid out over the handshake | 3 | 24.0-25.2 | **19.6-20.1** | 0.1-0.3 | 0.2-0.25 |
+| newer position: question opened, then "Go there" to the 53 KB chapter | 3 | - | 58.0-58.1 | - | 26.0-26.1 |
+| the same, to the heavier chapter | 3 | - | 48.7-49.4 | - | 16.7-17.3 |
+
+- Nothing failed in these 14 runs: every sync ended "ok" with "1 updates sent", every chapter was laid out to its
+  last page, no allocation error, no panic.
+- DRAM is lower than in the earlier figures in every case measured both times, by 2 to 5.5 KB. Not investigated.
+- With the heavier chapter the 32 KB region went down to 19.4-19.9 KB free (23.7-25.0 before).
+- The question showed in all 6 runs, not the out-of-memory fallback. Its copy of the screen is in PSRAM (52 KB
+  there), not in internal RAM. Right after it opens, the main heap's largest block is 45.2-51.5 KB. The sync has
+  ended by then, so the chapter is laid out without a TLS session.
+- Page turns during the sync take 636-650 ms. The 53 KB chapter shows its first page in 1.08-1.17 s; the heavier one
+  takes 10.4-10.65 s to lay out in full.
+- To get a page sent and no question, the card is made anew before each run (see the steps file).
+- Not rerun: the jump while the reply is held, the runs without a sync.
+- Not measured: what happens once memory runs out, "Stay here", the question over a chapter still being laid out, an
+  image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB), a full 408-document manifest,
+  the device. The largest block was not sampled during the runs, only read at the heap walks.
+
+### Before it was built
 
 eink-qemu 0.9.3, TLS test build (`mise run build-tls`) of e50261c9, 2026-12-28, HTTPS. A temporary patch, not
 committed, stood in for the feature: the sync does not stop for the reader, the second page turn asks for it
 (radio off until then, `"on-demand"`), it downloads nothing and protects the open book. Book: the test EPUB held
-by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt`, run with
+by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt` as of e50261c9, run with
 `--sleep on` (guest time paced, so the reply held 12 s by `dev/slow_proxy.py` stays under the 15 s timeout).
 
 Low points over the whole run, KB, from the emulator's heap walk:
@@ -171,8 +203,4 @@ long), lists, tables, 8 images (400x600 at most), footnotes; 342 pages. Same jum
   page in both). The heavier one takes 10.5 s to lay out in full, 10.2 s without a sync.
 - Three earlier trials are not counted: their requests timed out with eink-qemu's default `--sleep off`, not for
   lack of memory.
-- Not measured: a queued page sent by the sync ("0 updates sent" in every run), the menu and the dialog, a page turn
-  during the handshake itself, a handshake while the heavier chapter's pages are being laid out (it fell while the
-  first page was drawn), what happens once memory does run out, an image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB),
-  a full 408-document manifest, the device.
 - In these paced runs SNTP answered (no "clock not synced" line), unlike in the runs above.

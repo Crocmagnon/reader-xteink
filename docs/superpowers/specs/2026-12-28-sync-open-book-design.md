@@ -176,7 +176,8 @@ with these figures, before a heavier chapter was measured (216 KB, 8 images). Th
 with the main heap nearly empty and the 32 KB region in use; nothing failed either. A Bluetooth page turner takes about 50 KB more: with one
 connected the sync may fail for lack of memory (not measured, Gabriel has none). If the device shows that the sync or
 a chapter layout fails for lack of memory, the fallback is a sync that blocks reading behind a notice, which the issue
-accepts; Gabriel is told before it is built.
+accepts; Gabriel is told before it is built. On the final build (90d74e61, no patch) the worst case is 19.6 KB of DRAM,
+main heap 0.2 KB, with the heavier chapter (32.8 KB and 1.1 KB with the 53 KB one), and nothing failed.
 
 ## PR 3: the sync at wake
 

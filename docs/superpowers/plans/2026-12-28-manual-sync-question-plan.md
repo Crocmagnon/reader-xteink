@@ -275,7 +275,7 @@ does. The server is checked after each.
 
 ## Task 7: before the merge
 
-- [ ] Task 1's emulator runs again on the final build, without the temporary patch; figures updated.
+- [x] Task 1's emulator runs again on the final build, without the temporary patch; figures updated.
 - [ ] Final review of the whole branch, CI green.
 - [ ] On the X4 Pro, with Gabriel's agreement for the flash: both answers, page turns during the sync; a tap
   while the question is being drawn, which must not answer it; the `[RHUB]` heap
