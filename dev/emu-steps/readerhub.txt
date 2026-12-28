@@ -10,7 +10,7 @@
 # which the radio goes off idle.
 # Touch points are pixels of the 480x800 shots (Home: continue reading 240,220, Browse Files 240,346,
 # reader-hub 240,490; reader-hub screen: Sync 388,62, Library dropdown 110,133, its menu's Livres
-# 240,517; Livres: Three Stories 240,275, its options' Mark as read 240,456; files: the copy 240,198).
+# 240,517; Livres: Three Stories 240,275, its options' Mark as read 240,425; files: the copy 240,198).
 ready
 heap:home
 touch:240,490
@@ -77,7 +77,7 @@ wait-screen
 touch:240,275:1500
 wait-screen
 shot:options
-touch:240,456
+touch:240,425
 wait-log:marked \S+ read, \d+ queued, state saved
 wait-log:automatic sync: marked read
 wait-log:sync request: HTTP 200, 1 updates sent
