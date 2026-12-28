@@ -68,7 +68,8 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "readerhub/LinkQrActivity.h"
-#include "readerhub/ReaderHooks.h"  // reader-hub
+#include "readerhub/PositionQuestionActivity.h"  // reader-hub
+#include "readerhub/ReaderHooks.h"               // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
@@ -387,6 +388,34 @@ ChapterPosition EpubReaderActivity::chapterPosition() const {
   return {nextPageNumber, cachedChapterTotalPageCount};
 }
 
+// reader-hub
+bool EpubReaderActivity::hubSync() {
+  if (!bookSync.due()) return false;
+  RenderLock lock(RenderLock::Mode::Try);
+  if (!lock.ownsLock() || !section || isAtEndOfBook() || pendingLanding || pendingManualTurn || pageBufferStale ||
+      anyButtonPressed()) {  // a release must not answer the question
+    return false;
+  }
+  const CrossPointPosition here = getCurrentPosition();
+  const auto step = bookSync.step(epub, *section, currentSpineIndex, here);
+  if (step.redraw) requestUpdate();
+  if (!step.question) return false;
+  const readerhub::Received received = *step.question;
+  auto question =
+      readerhub::makePositionQuestion(renderer, mappedInput, epub, *section, currentSpineIndex, pageEndPercent(),
+                                      SETTINGS.readerRenderSpec(buildViewportWidth, buildViewportHeight), received);
+  if (!question) {
+    readerhub::forgetReceived();
+    return false;
+  }
+  startActivityForResult(std::move(question), [this, here, to = received.to](const ActivityResult& result) {
+    if (!readerhub::answerPosition(epub, result, here, to.rev)) return;
+    RenderLock jumpLock;
+    jumpToPosition(to);
+  });
+  return true;
+}
+
 int EpubReaderActivity::bookPercentFor(const ChapterPosition& position) const {
   if (!epub || epub->getBookSize() == 0 || !position.hasTotal()) return 0;
   // The page index can run past the chapter's estimated total while it is still
@@ -420,7 +449,8 @@ void EpubReaderActivity::openReaderMenu() {
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
+                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction,
+                             readerhub::isHubBook(epub->getPath())),  // reader-hub
                          [this](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
@@ -953,6 +983,8 @@ void EpubReaderActivity::loop() {
     return;
   }
 
+  if (hubSync()) return;  // reader-hub
+
   int selectionX = 0;
   int selectionY = 0;
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
@@ -1034,6 +1066,7 @@ void EpubReaderActivity::loop() {
     showClippingMessage = false;
     requestUpdate();
   }
+  if (bookSync.expire()) requestUpdate();  // reader-hub
 
   // While the end-of-book suggestion menu is up it owns Confirm/Back/navigation, so it
   // gets this tick's input first and the long-press shortcuts below stay inert behind it
@@ -1501,6 +1534,9 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
           });
       break;
     }
+    case EpubReaderMenuActivity::MenuAction::HUB_SYNC:  // reader-hub
+      bookSync.ask();
+      break;
     case EpubReaderMenuActivity::MenuAction::DICTIONARY: {
       openDictionaryWordSelect();
       break;
@@ -2267,6 +2303,9 @@ void EpubReaderActivity::renderBook() {
     if (currentSpineIndex == pendingLanding->spine &&
         section->getPageForVisibleTextOffset(pendingLanding->offset) == section->currentPage) {
       readerhub::positionLanded(epub, pendingLanding->rev);
+    } else {
+      LOG_INF("RHUB", "received position, rev %lld: not shown, not adopted",
+              static_cast<long long>(pendingLanding->rev));
     }
     pendingLanding.reset();
   }
@@ -2298,6 +2337,8 @@ void EpubReaderActivity::renderBook() {
   if (showClippingMessage) {
     GUI.drawPopup(renderer, I18N.get(clippingMessage));
   }
+
+  bookSync.draw(renderer, currentSpineIndex, section->currentPage);  // reader-hub
 
   pageBufferStale = false;  // the page is back in the framebuffer
 
@@ -3680,7 +3721,8 @@ void EpubReaderActivity::applyReaderTextSettings() {
 void EpubReaderActivity::buildMoreActions() {
   using MA = EpubReaderMenuActivity::MenuAction;
   EpubReaderMenuActivity::buildMenuItems(moreItems, !currentPageFootnotes.empty(), !cachedBookmarks.empty(),
-                                         CLIPPINGS.hasClippings());
+                                         CLIPPINGS.hasClippings(),
+                                         readerhub::isHubBook(epub->getPath()));  // reader-hub
   moreItems.erase(std::remove_if(moreItems.begin(), moreItems.end(),
                                  [](const auto& item) {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;

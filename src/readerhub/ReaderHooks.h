@@ -41,6 +41,24 @@ void forgetReadingPosition(const std::string& path);
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
                    bool atEnd);
 
+// The sync asked from the open book (requestForBook()): queues the page shown first, with readerClosing()'s rules but
+// never a mark_read.
+void syncFromBook(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position);
+// What that pass gave, when it brought no position: why it did not run or succeed, else the time of the sync.
+std::string bookSyncResult();
+
+// A newer position the server holds for the open book, and its place in the whole spine item.
+struct Received {
+  PendingJump to;
+  double fraction = 0;
+};
+// The candidate for this file. One that cannot be mapped is forgotten, with an error line.
+std::optional<Received> receivedPosition(const std::shared_ptr<Epub>& epub);
+// The candidate at `rev` is declined: the page shown is queued on it (ReaderHubClient::stayHere).
+void stayHere(const std::shared_ptr<Epub>& epub, const CrossPointPosition& here, int64_t rev);
+// The question was dismissed: nothing is queued or moved.
+void forgetReceived();
+
 // True when /.reader-hub/config.json is present and valid (re-read at each call).
 bool hubConfigured();
 

@@ -85,9 +85,14 @@ struct FilePathResult {
   std::string path;
 };
 
+// reader-hub: the answer to the newer position question.
+struct PositionAnswer {
+  bool go = false;
+};
+
 using ResultVariant = std::variant<std::monostate, WifiResult, KeyboardResult, MenuResult, ChapterResult, PercentResult,
                                    IntervalResult, PageResult, ClippingResult, ProgressChangeResult, NetworkModeResult,
-                                   FootnoteResult, LinkSavedResult, FilePathResult>;
+                                   FootnoteResult, LinkSavedResult, FilePathResult, PositionAnswer>;
 
 struct ActivityResult {
   bool isCancelled = false;
