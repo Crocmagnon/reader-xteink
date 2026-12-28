@@ -142,6 +142,12 @@ TEST(WifiPolicyTest, OffAfterUseForgottenOnABusyScreen) {
   EXPECT_EQ(p.tick(1002, Radio::Connected, Screen::Reading, true), RadioAction::None);
 }
 
+TEST(WifiPolicyTest, OffAfterUseForgottenOnTheUsbDrive) {
+  WifiPolicy p = offAfterUsePolicy();
+  EXPECT_EQ(p.tick(1001, Radio::Connected, Screen::UsbDrive, true), RadioAction::SwitchOff);
+  EXPECT_FALSE(p.offAfterUsePending());
+}
+
 TEST(WifiPolicyTest, OffAfterUseForgottenByAModeChange) {
   WifiPolicy p = offAfterUsePolicy();
   p.setMode(WifiMode::Always, Radio::Connected);

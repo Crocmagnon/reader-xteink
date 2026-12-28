@@ -20,7 +20,9 @@ bool onPage(const Section& section, const int spine, const Jump& jump) {
 
 }  // namespace
 
-bool BookSync::due() const { return wanted || (asked && !worker::running()); }
+void BookSync::opened(const std::string& path) { wake = takeWake(path); }
+
+bool BookSync::due() const { return wanted || ((wake || asked) && !worker::running()); }
 
 bool BookSync::expire() {
   if (notice.empty() || millis() - noticeAt < ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) return false;
@@ -48,13 +50,26 @@ BookSync::Step BookSync::step(const std::shared_ptr<Epub>& epub, const Section& 
   if (spine != shownSpine || section.currentPage != shownPage) return {};
   if (wanted) {
     wanted = false;
+    wake = false;
     asked = true;
+    quiet = false;
     found.reset();
     syncFromBook(epub, &section, here);
     say(tr(STR_RH_SYNCING));
     return {true, std::nullopt};
   }
-  if (!asked || worker::running()) return {};
+  if (worker::running()) return {};
+  if (wake) {
+    wake = false;
+    // The page is not queued: it was at sleep.
+    if (syncOnWake()) {
+      asked = true;
+      quiet = true;
+      found.reset();
+    }
+    return {};
+  }
+  if (!asked) return {};
   if (!found) found = receivedPosition(epub);
   if (found && !onPage(section, spine, found->to.jump)) {
     // The question is drawn over the page: the notice leaves the screen first.
@@ -70,6 +85,7 @@ BookSync::Step BookSync::step(const std::shared_ptr<Epub>& epub, const Section& 
   if (found && shownSaved) positionLanded(epub, found->to.rev);
   found.reset();
   asked = false;
+  if (quiet) return {};
   say(bookSyncResult());
   return {true, std::nullopt};
 }

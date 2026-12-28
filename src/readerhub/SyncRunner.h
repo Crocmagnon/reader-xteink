@@ -32,6 +32,9 @@ enum class SyncPhase { Joining, Requesting, Downloading };
 // Called when the sync enters a phase; Requesting comes first when the Wi-Fi was already up.
 using PhaseChange = std::function<void(SyncPhase)>;
 
+// A sync nobody waits for with the device awake for it: the sleep sync of a queued position, the sync at wake.
+constexpr unsigned long SHORT_SYNC_BUDGET_MS = 20000;
+
 struct SyncOptions {
   SyncTrigger trigger;
   StopCheck stop;

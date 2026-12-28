@@ -357,6 +357,7 @@ bool EpubReaderActivity::loadBook() {
 
   // reader-hub: a position written on another device, applied at this opening.
   if (const auto jump = readerhub::jumpToApply(epub)) jumpToPosition(*jump);
+  bookSync.opened(epub->getPath());  // reader-hub
 
   // A finished book reopens on its last page.
   if (isAtEndOfBook()) onReturnFromEndOfBook();

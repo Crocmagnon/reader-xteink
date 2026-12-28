@@ -12,17 +12,21 @@ class Section;
 
 namespace readerhub {
 
-// The sync asked from the open book, from the menu entry to its notice or question. A member of the reader, so it
-// goes with the book. Main task, except draw().
+// The sync of the open book, asked from the menu entry or started by a wake, up to its notice or question. The wake's
+// shows no notice. A member of the reader, so it goes with the book. Main task, except draw().
 class BookSync {
  public:
   void ask() { wanted = true; }
+  // The reader has opened this book.
+  void opened(const std::string& path);
   // There is something for step() to do.
   bool due() const;
   // True when the notice just ran out: redraw.
   bool expire();
-  // The pass's result as a notice. Under the render lock.
-  void tellResult() { say(bookSyncResult()); }
+  // The pass's result as a notice, unless a wake asked for it. Under the render lock.
+  void tellResult() {
+    if (!quiet) say(bookSyncResult());
+  }
   // Render task, where the reader draws its other notices: the framebuffer holds this page. saved: progress.bin
   // holds it too.
   void draw(const GfxRenderer& renderer, int spine, int page, bool saved);
@@ -39,7 +43,9 @@ class BookSync {
   void say(std::string text);
 
   bool wanted = false;  // chosen in the menu, not started
-  bool asked = false;   // started, its result not told
+  bool wake = false;    // the wake sync, not started
+  bool asked = false;   // started, its result not handled
+  bool quiet = false;   // the sync started last was the wake's
   std::optional<Received> found;
   std::string notice;
   unsigned long noticeAt = 0;

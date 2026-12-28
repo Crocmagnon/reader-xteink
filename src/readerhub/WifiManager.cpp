@@ -367,7 +367,7 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
 bool allowAutomaticJoin() {
   Guard guard;
   if (policy.mayUseNetwork(Actor::Automatic, readRadio())) return true;
-  LOG_INF(TAG, "sleep join not allowed: position %s%s", wifiModeName(policy.mode()),
+  LOG_INF(TAG, "automatic join not allowed: position %s%s", wifiModeName(policy.mode()),
           policy.paused() ? ", automatic syncs paused" : "");
   return false;
 }

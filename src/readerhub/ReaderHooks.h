@@ -67,6 +67,14 @@ bool hubConfigured();
 // reader-hub is not configured or the state cannot be used or saved.
 bool saveLink(const std::string& url);
 
+// setup(), a wake from sleep that reopens this book; kept only for a reader-hub file.
+void noteWake(const std::string& path);
+// True once, for the book noted; the note is gone whatever the book.
+bool takeWake(const std::string& path);
+// Starts the wake sync of the open book, unless the network is not allowed or the battery is low (logged).
+// The worker must be idle: the position "always" joins at boot, and the radio is read here.
+bool syncOnWake();
+
 // The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncKind), the battery
 // not low and a saved network joins, one sync with a 60 s ceiling, join included; due for a queued
 // update alone, 20 s and no download. Any key stops it at once; returns true then (the user is waking the device).

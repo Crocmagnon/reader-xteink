@@ -1128,6 +1128,7 @@ void setup() {
     APP_STATE.openEpubPath = "";
     APP_STATE.readerActivityLoadCount++;
     APP_STATE.saveToFile();
+    if (resume == BootResume::SplashlessWake) readerhub::noteWake(path);  // reader-hub: the sync at wake
     activityManager.goToReader(path, allowFastInitialReaderRefresh);
   }
 

@@ -32,7 +32,7 @@ enum class Acquire { Connected, NotAllowed, NoNetwork, Stopped };
 Acquire acquire(Actor actor, const StopCheck& stop, const std::function<void()>& joining = nullptr);
 void release();
 // The wake sync's last word, after release(): offAfterUse() when its own acquire() switched the radio on, connected
-// or not. Any task.
+// or not. Only after a sync() that ran as Wake: else the latest acquire() is an older sync's. Any task.
 void wakeSyncEnded();
 // A manual sync, a join, a connection made elsewhere: lifts the pause, logged to sync.log with why when there was one.
 void liftPause(const char* why);
@@ -43,8 +43,8 @@ void automaticNoNetwork();
 // upstream network screen or the USB drive is in front, leaving the radio to it.
 void joinPass(const char* reason, const StopCheck& stop);
 
-// Upstream's sleep-path join (main.cpp joinWifiForSleep) and the sleep sync: asked before they use the network.
-// Upstream's join is told how it ended (a skip for low battery is not a join: not told).
+// Upstream's sleep-path join (main.cpp joinWifiForSleep), the sleep sync and the wake sync: asked before they use the
+// network. Upstream's join is told how it ended (a skip for low battery is not a join: not told).
 bool allowAutomaticJoin();
 void automaticJoinResult(bool joined);
 

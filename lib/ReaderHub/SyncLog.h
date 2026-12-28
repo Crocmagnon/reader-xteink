@@ -8,7 +8,7 @@
 // The sync log, /.reader-hub/sync.log: one line per event, the device's local time first.
 namespace readerhub {
 
-enum class SyncTrigger { Manual, Auto, Sleep };
+enum class SyncTrigger { Manual, Auto, Sleep, Wake };
 
 constexpr size_t SYNC_LOG_MAX_BYTES = 65536;
 
