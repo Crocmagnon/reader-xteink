@@ -255,22 +255,22 @@ void forgetReceived();
 Each starts from a copy of `readerhub-e2e`'s SD; "another device" writes through the device API, as `list_progress`
 does. The server is checked after each.
 
-- [ ] `readerhub-book-sync`: turn a page, sync from the menu: the server has the page, the book is still open, nothing
+- [x] `readerhub-book-sync`: turn a page, sync from the menu: the server has the page, the book is still open, nothing
   downloaded (one held EPUB removed beforehand), `sync.log` has "sync manual (book open, no downloads)". Both menu
   styles.
-- [ ] `readerhub-book-go`: a position in another chapter: the question, « Y aller », the page is there; closing queues
+- [x] `readerhub-book-go`: a position in another chapter: the question, « Y aller », the page is there; closing queues
   nothing; the next page turned is sent on the new base.
-- [ ] `readerhub-book-stay`: a position further on: « Rester ici », sync again: the server ends on the page here.
-- [ ] `readerhub-book-dismiss`: tap outside: page and server unchanged; a second sync asks again.
-- [ ] `readerhub-book-turns`, through `dev/slow_proxy.py <url> sync`: pages turn, the menu opens and closes during the
+- [x] `readerhub-book-stay`: a position further on: « Rester ici », sync again: the server ends on the page here.
+- [x] `readerhub-book-dismiss`: tap outside: page and server unchanged; a second sync asks again.
+- [x] `readerhub-book-turns`, through `dev/slow_proxy.py <url> sync`: pages turn, the menu opens and closes during the
   sync, no question about the page sent; then the same with the book closed during it (the sync ends), and with another
   book opened (it stops).
-- [ ] A question left unanswered: the book closed during its sync, the reader-hub screen's own sync started, the book
+- [x] A question left unanswered: the book closed during its sync, the reader-hub screen's own sync started, the book
   reopened during that one: no question from the first sync.
-- [ ] A finger held while the question opens: its release answers nothing, a new tap does. The end screen's menu has no
+- [x] A finger held while the question opens: its release answers nothing, a new tap does. The end screen's menu has no
   sync entry.
-- [ ] Status (issue 92): a book never started, read, put to sleep open: "En cours" in the list out of network.
-- [ ] The whole `mise run e2e-readerhub` and `mise run emu-readerhub` pass; `AGENTS.md` describes the entry, the
+- [x] Status (issue 92): a book never started, read, put to sleep open: "En cours" in the list out of network.
+- [x] The whole `mise run e2e-readerhub` and `mise run emu-readerhub` pass; `AGENTS.md` describes the entry, the
   question, the new scenarios and the adoption order; commit.
 
 ## Task 7: before the merge
