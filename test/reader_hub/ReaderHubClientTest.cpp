@@ -683,6 +683,50 @@ TEST_F(ClientTest, CandidateIsSetForAForeignWrite) {
   EXPECT_EQ(d().positionRev, 3);
 }
 
+TEST_F(ClientTest, CandidateGivesAJumpForItsFileAndStays) {
+  reading();
+  openSync(state(1, "reading", 0.5, 4, "other"));
+  const Snapshot before = snap(c);
+  const auto received = c.candidateJump("d", "v1", 3, thousand, nullptr);
+  ASSERT_TRUE(received);
+  EXPECT_EQ(received->jump.spine, 0);
+  EXPECT_EQ(received->jump.offset, 500u);
+  EXPECT_EQ(received->rev, 4);
+  EXPECT_TRUE(c.candidate);
+  EXPECT_EQ(snap(c), before);
+}
+
+TEST_F(ClientTest, CandidateForAnotherBookOrFileIsKeptAndNotMapped) {
+  reading();
+  openSync(state(1, "reading", 0.5, 4, "other"));
+  int calls = 0;
+  EXPECT_FALSE(c.candidateJump("e", "v1", 3, countedCall, &calls));
+  EXPECT_FALSE(c.candidateJump("d", "v0", 3, countedCall, &calls));
+  EXPECT_EQ(calls, 0);
+  EXPECT_TRUE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateTheBaseHasPassedIsNotMapped) {
+  reading();
+  openSync(state(1, "reading", 0.5, 4, "other"));
+  d().positionRev = 5;
+  EXPECT_FALSE(c.candidateJump("d", "v1", 3, thousand, nullptr));
+}
+
+TEST_F(ClientTest, UnmappableCandidateIsForgotten) {
+  for (const int spine : {3, -1, 0}) {  // 0: in range, not counted
+    c = ReaderHubClient{seqId, &ids};
+    reading();
+    AdoptedState foreign = state(1, "reading", 0.7, 4, "other");
+    foreign.position.spine = spine;
+    openSync(foreign);
+    ASSERT_TRUE(c.candidate) << "spine " << spine;
+    EXPECT_FALSE(c.candidateJump("d", "v1", 3, uncountable, nullptr)) << "spine " << spine;
+    EXPECT_FALSE(c.candidate) << "spine " << spine;
+    EXPECT_EQ(d().positionRev, 3);
+  }
+}
+
 TEST_F(ClientTest, CandidateIsSetWithAPositionQueued) {
   reading();
   c.queueSetPosition("d", pos(0.4));

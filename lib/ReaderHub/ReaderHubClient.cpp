@@ -173,29 +173,47 @@ bool ReaderHubClient::stayHere(const std::string& doc, const int64_t rev, const 
   return true;
 }
 
+// The offset a position points to in this file, or nullopt with an error line ending with `fate`.
+static std::optional<Jump> mapPosition(const std::string& doc, const Position& position, const int spineCount,
+                                       const CountVisible countVisible, void* const countCtx, const char* fate) {
+  if (position.spine < 0 || position.spine >= spineCount) {
+    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d of %d, %s", doc.c_str(), position.spine,
+            spineCount, fate);
+    return std::nullopt;
+  }
+  const auto total = countVisible(countCtx, position.spine);
+  if (!total) {
+    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d not counted, %s", doc.c_str(),
+            position.spine, fate);
+    return std::nullopt;
+  }
+  const Jump jump{position.spine, offsetFromFraction(position.fraction, *total)};
+  LOG_INF("RHUB", "%s: position from another device: spine %d, fraction %.4f -> offset %u of %u", doc.c_str(),
+          jump.spine, position.fraction, unsigned(jump.offset), unsigned(*total));
+  return jump;
+}
+
 std::optional<PendingJump> ReaderHubClient::jumpToApply(const std::string& doc, const std::string& version,
                                                         const int spineCount, const CountVisible countVisible,
                                                         void* const countCtx) const {
   const auto it = toApply.find(doc);
   // Written for another version: applied once that version is downloaded and opened.
   if (it == toApply.end() || it->second.position.file != version) return std::nullopt;
-  const Position* const position = &it->second.position;
+  const auto jump = mapPosition(doc, it->second.position, spineCount, countVisible, countCtx, "left pending");
+  if (!jump) return std::nullopt;
+  return PendingJump{*jump, it->second.rev};
+}
 
-  if (position->spine < 0 || position->spine >= spineCount) {
-    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d of %d, left pending", doc.c_str(),
-            position->spine, spineCount);
+std::optional<PendingJump> ReaderHubClient::candidateJump(const std::string& doc, const std::string& version,
+                                                          const int spineCount, const CountVisible countVisible,
+                                                          void* const countCtx) {
+  if (!candidate || candidate->position.file != version || !candidateValid(doc, candidate->rev)) return std::nullopt;
+  const auto jump = mapPosition(doc, candidate->position, spineCount, countVisible, countCtx, "forgotten");
+  if (!jump) {
+    candidate.reset();
     return std::nullopt;
   }
-  const auto total = countVisible(countCtx, position->spine);
-  if (!total) {
-    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d not counted, left pending", doc.c_str(),
-            position->spine);
-    return std::nullopt;
-  }
-  const Jump jump{position->spine, offsetFromFraction(position->fraction, *total)};
-  LOG_INF("RHUB", "%s: position from another device: spine %d, fraction %.4f -> offset %u of %u", doc.c_str(),
-          jump.spine, position->fraction, unsigned(jump.offset), unsigned(*total));
-  return PendingJump{jump, it->second.rev};
+  return PendingJump{*jump, candidate->rev};
 }
 
 void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& file, const AdoptedState& s,

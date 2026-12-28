@@ -89,6 +89,10 @@ class ReaderHubClient {
   // device's next write then competes with it on the server (furthest wins) instead of overwriting it.
   std::optional<PendingJump> jumpToApply(const std::string& doc, const std::string& version, int spineCount,
                                          CountVisible countVisible, void* countCtx) const;
+  // The candidate as a jump, when it is for this version of `doc` and still valid. Changes nothing, except that
+  // one that cannot be mapped is forgotten.
+  std::optional<PendingJump> candidateJump(const std::string& doc, const std::string& version, int spineCount,
+                                           CountVisible countVisible, void* countCtx);
   // The page of the position at `rev` is shown and saved: it becomes the write base and localPosition, and
   // replaces any queued position. False, nothing changed, when neither toApply nor a still valid candidate
   // has that revision.
