@@ -1,0 +1,27 @@
+# Another device moved the book: the question, "Y aller". Closed there: nothing to queue. Reopened, a page back:
+# sent on the new base, so the server takes it although it is less far.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:Entering activity: PositionQuestion
+1000:SHOT
+1500:DOWN
+2200:ENTER
+0:WAIT:position shown, rev \d+ adopted
+1000:BACK
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:LEFT
+2000:ENTER
+2800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:1 updates sent
+0:WAIT:SCREEN: .*Synchronisé à \d+
+500:SHOT
+800:QUIT

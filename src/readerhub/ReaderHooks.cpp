@@ -7,6 +7,7 @@
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <TrustedTime.h>
@@ -18,6 +19,7 @@
 #include "Position.h"
 #include "Storage.h"
 #include "SyncRunner.h"
+#include "SyncText.h"
 #include "SyncWorker.h"
 #include "WifiManager.h"
 
@@ -29,66 +31,32 @@ namespace {
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
 constexpr unsigned long SHORT_SLEEP_BUDGET_MS = 20000;  // for a queued position alone
 
-}  // namespace
-
-bool parseBookPath(const std::string& path, std::string& doc, std::string& version) {
-  const size_t dir = sizeof(DIR) - 1;
-  return path.size() > dir + 1 && path.compare(0, dir, DIR) == 0 && path[dir] == '/' &&
-         parseDocumentFileName(std::string_view(path).substr(dir + 1), doc, version);
+std::optional<uint32_t> countVisible(void* ctx, const int spine) {
+  return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
 }
 
-bool isHubBook(const std::string& path) {
-  std::string doc, version;
-  return parseBookPath(path, doc, version);
+// The page shown as a position of this file version; total: the spine item's visible codepoints.
+std::optional<Position> positionShown(const std::shared_ptr<Epub>& epub, const std::string& version,
+                                      const CrossPointPosition& position, uint32_t& total) {
+  if (!position.hasVisibleTextOffset) return std::nullopt;
+  const auto counted = ChapterXPathResolver::countVisibleText(epub, position.spineIndex);
+  if (!counted) return std::nullopt;
+  total = *counted;
+  return Position{1, version, position.spineIndex, fractionFromOffset(position.visibleTextOffset, total), true};
 }
 
-std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub) {
-  std::string doc, version;
-  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
-  HubLock lock;
-  if (!lock.usable()) return std::nullopt;
-  const auto count = [](void* ctx, const int spine) {
-    return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
-  };
-  auto book = epub;
-  const auto jump = lock.client().takeJump(doc, version, epub->getSpineItemsCount(), count, &book);
-  // Only an applied position changes the state.
-  if (jump && !lock.save()) LOG_ERR(TAG, "state NOT saved after applying a position");
-  return jump;
-}
-
-void forgetReadingPosition(const std::string& path) {
-  // For the cache path only: nothing is read.
-  const auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
-  if (!epub) {
-    LOG_ERR(TAG, "OOM: reading position of %s kept", path.c_str());
-    return;
-  }
-  if (Storage.remove((epub->getCachePath() + "/progress.bin").c_str())) {
-    LOG_INF(TAG, "reading position forgotten: %s", path.c_str());
-  }
-  // The way back from a footnote the book was closed on (EpubReaderActivity::saveLinkStack).
-  const std::string links = epub->getCachePath() + "/links.bin";
-  if (Storage.exists(links.c_str())) Storage.remove(links.c_str());
-}
-
-void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
-                   const bool atEnd) {
+// readerClosing()'s rules. why: what the log says happened to the book.
+void queuePage(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
+               const bool atEnd, const char* why) {
   std::string doc, version;
   if (!epub || !parseBookPath(epub->getPath(), doc, version)) return;
   const unsigned long start = millis();
 
   // The end screen sits past the last spine item: the end of that item.
-  std::optional<Position> here;
   uint32_t total = 0;
-  if (atEnd && epub->getSpineItemsCount() > 0) {
-    here = Position{1, version, epub->getSpineItemsCount() - 1, 1.0, true};
-  } else if (position.hasVisibleTextOffset) {
-    if (const auto counted = ChapterXPathResolver::countVisibleText(epub, position.spineIndex)) {
-      total = *counted;
-      here = Position{1, version, position.spineIndex, fractionFromOffset(position.visibleTextOffset, total), true};
-    }
-  }
+  const std::optional<Position> here = atEnd && epub->getSpineItemsCount() > 0
+                                           ? Position{1, version, epub->getSpineItemsCount() - 1, 1.0, true}
+                                           : positionShown(epub, version, position, total);
   if (!here) LOG_DBG(TAG, "%s: no position to queue (spine %d)", doc.c_str(), position.spineIndex);
   const unsigned long countedAt = millis();
 
@@ -115,9 +83,123 @@ void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, co
   // cppcheck-suppress knownConditionTrueFalse ; false positive: queueSetPosition/queueMarkRead above grow the queue
   if (client.docs[doc].localPosition == before && client.queue.size() == queued) return;
   const bool saved = lock.save();
-  LOG_INF(TAG, "%s closed: spine %d fraction %.4f%s, %u queued, state %s (count %lu ms, total %lu ms)", doc.c_str(),
+  LOG_INF(TAG, "%s %s: spine %d fraction %.4f%s, %u queued, state %s (count %lu ms, total %lu ms)", doc.c_str(), why,
           here ? here->spine : -1, here ? here->fraction : 0.0, atEnd ? ", read" : "", unsigned(client.queue.size()),
           saved ? "saved" : "NOT saved", countedAt - start, millis() - start);
+}
+
+}  // namespace
+
+bool parseBookPath(const std::string& path, std::string& doc, std::string& version) {
+  const size_t dir = sizeof(DIR) - 1;
+  return path.size() > dir + 1 && path.compare(0, dir, DIR) == 0 && path[dir] == '/' &&
+         parseDocumentFileName(std::string_view(path).substr(dir + 1), doc, version);
+}
+
+bool isHubBook(const std::string& path) {
+  std::string doc, version;
+  return parseBookPath(path, doc, version);
+}
+
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub) {
+  std::string doc, version;
+  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
+  HubLock lock;
+  if (!lock.usable()) return std::nullopt;
+  auto book = epub;
+  return lock.client().jumpToApply(doc, version, epub->getSpineItemsCount(), countVisible, &book);
+}
+
+void positionLanded(const std::shared_ptr<Epub>& epub, const int64_t rev) {
+  std::string doc, version;
+  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return;
+  HubLock lock;
+  if (!lock.usable()) return;
+  if (!lock.client().positionLanded(doc, rev)) {
+    LOG_INF(TAG, "%s: position shown, rev %lld no longer pending, not adopted", doc.c_str(),
+            static_cast<long long>(rev));
+    return;
+  }
+  const bool saved = lock.save();
+  LOG_INF(TAG, "%s: position shown, rev %lld adopted, state %s", doc.c_str(), static_cast<long long>(rev),
+          saved ? "saved" : "NOT saved");
+}
+
+void forgetReadingPosition(const std::string& path) {
+  // For the cache path only: nothing is read.
+  const auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+  if (!epub) {
+    LOG_ERR(TAG, "OOM: reading position of %s kept", path.c_str());
+    return;
+  }
+  if (Storage.remove((epub->getCachePath() + "/progress.bin").c_str())) {
+    LOG_INF(TAG, "reading position forgotten: %s", path.c_str());
+  }
+  // The way back from a footnote the book was closed on (EpubReaderActivity::saveLinkStack).
+  const std::string links = epub->getCachePath() + "/links.bin";
+  if (Storage.exists(links.c_str())) Storage.remove(links.c_str());
+}
+
+void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
+                   const bool atEnd) {
+  queuePage(epub, section, position, atEnd, "closed");
+}
+
+void syncFromBook(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position) {
+  queuePage(epub, section, position, false, "synced while open");
+  worker::requestForBook();
+}
+
+std::string bookSyncResult() {
+  // Both before the HubLock: neither the worker nor the Wi-Fi manager is called under it.
+  const auto pass = worker::snapshot();
+  const bool paused = wifi::paused();
+  HubLock lock;
+  if (!lock.config()) return tr(STR_RH_NOT_CONFIGURED);
+  if (!lock.usable()) return tr(STR_RH_STATE_UNREADABLE);
+  const SyncOutcome outcome = pass.outcome.value_or(SyncOutcome::Error);
+  if (outcome != SyncOutcome::Ok) return outcomeText(outcome, paused, unsigned(lock.client().queue.size()));
+  return syncedAtText(lock.status().lastAttemptTime);
+}
+
+std::optional<Received> receivedPosition(const std::shared_ptr<Epub>& epub) {
+  std::string doc, version;
+  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
+  HubLock lock;
+  if (!lock.usable() || !lock.client().candidate) return std::nullopt;
+  ReaderHubClient& client = lock.client();
+  const double fraction = client.candidate->position.fraction;
+  auto book = epub;
+  const auto to = client.candidateJump(doc, version, epub->getSpineItemsCount(), countVisible, &book);
+  if (!to) return std::nullopt;
+  return Received{*to, fraction};
+}
+
+void stayHere(const std::shared_ptr<Epub>& epub, const CrossPointPosition& here, const int64_t rev) {
+  std::string doc, version;
+  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return;
+  uint32_t total = 0;
+  const auto position = positionShown(epub, version, here, total);
+  if (!position) {
+    LOG_ERR(TAG, "%s: page shown not mappable, rev %lld neither declined nor taken", doc.c_str(),
+            static_cast<long long>(rev));
+    forgetReceived();
+    return;
+  }
+  HubLock lock;
+  if (!lock.usable()) return;
+  if (!lock.client().stayHere(doc, rev, *position)) {
+    LOG_INF(TAG, "%s: rev %lld no longer pending, page not queued", doc.c_str(), static_cast<long long>(rev));
+    return;
+  }
+  const bool saved = lock.save();
+  LOG_INF(TAG, "%s: stayed on spine %d fraction %.4f, queued on rev %lld, state %s", doc.c_str(), position->spine,
+          position->fraction, static_cast<long long>(rev), saved ? "saved" : "NOT saved");
+}
+
+void forgetReceived() {
+  HubLock lock;
+  if (lock.usable()) lock.client().candidate.reset();
 }
 
 bool hubConfigured() { return loadConfig().has_value(); }

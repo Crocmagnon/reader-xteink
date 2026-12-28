@@ -1,0 +1,18 @@
+# Sync from the open book, toolbar menu (dev/e2e_readerhub.py runs the readerhub-book-* scenarios and checks the
+# server): a page turned, synced while the book stays open; a page turned after it is queued at close only.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:RIGHT
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:sync outcome: ok
+0:WAIT:SCREEN: .*Synchronisé à \d+
+500:SHOT
+1000:RIGHT
+2000:BACK
+0:WAIT:closed: spine
+0:WAIT:Entering activity: Home
+500:QUIT

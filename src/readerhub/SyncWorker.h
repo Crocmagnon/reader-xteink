@@ -1,5 +1,6 @@
 #pragma once
 #include <optional>
+#include <string>
 
 #include "Screens.h"
 #include "SyncLog.h"
@@ -13,15 +14,19 @@ void publishScreen(Screen screen);
 Screen currentScreen();
 
 // Every sync but the sleep sync runs here, one pass at a time, on a task of its own created per pass; so does the
-// "always" position's join. A pass stops (sync()'s Stopped) when stopAndJoin() asks or the screen in front is not
-// SyncFriendly; once stopped it starts no request and adopts nothing. Main task only; never call these under
-// a HubLock.
+// "always" position's join. A pass stops (sync()'s Stopped) when stopAndJoin() asks or passStops() says so; once
+// stopped it starts no request and adopts nothing. Main task only; never call these under a HubLock.
 namespace worker {
 
 // Starts a pass, or schedules one more after the running one (several requests during a pass make one, manual if
-// any was; it is dropped if the screen in front is not SyncFriendly when it would start).
+// any was, for the book of the last one; it is dropped if it would stop as it starts).
 // The caller is a SyncFriendly screen: request() publishes it, loop() may not have yet (its onEnter()).
 void request(SyncTrigger trigger);
+// Every reader, at opening, any format. Another path than the last one is another book.
+void noteBookOpened(const std::string& path);
+// A manual pass for the book last opened: protected until the pass ends, nothing downloaded, and the reader does not
+// stop it. Same merging as request(). Nothing for a book that is not a reader-hub one.
+void requestForBook();
 // A join without a sync, for the "always" position (reason: "boot", "auto", "setting"; see wifi::joinPass). Stopped
 // by stopAndJoin() and by a screen that owns the radio (an upstream network screen, the USB drive), not by a book.
 // False when a pass runs (it joins itself if it needs the network) or the task could not start.

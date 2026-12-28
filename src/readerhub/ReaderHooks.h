@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-#include "Position.h"
+#include "ReaderHubClient.h"
 
 class Epub;
 class Section;
@@ -25,18 +25,39 @@ bool parseBookPath(const std::string& path, std::string& doc, std::string& versi
 bool isHubBook(const std::string& path);
 
 // At opening: the position written on another device, in this very file version, that this
-// device has not applied yet (ReaderHubClient::takeJump).
-std::optional<Jump> takeJump(const std::shared_ptr<Epub>& epub);
+// device has not applied yet (ReaderHubClient::jumpToApply). Changes nothing: the reader calls
+// positionLanded() once the page is shown and saved, so a crash before that keeps the old base.
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub);
+// Adopts that position (ReaderHubClient::positionLanded) and saves the state.
+void positionLanded(const std::shared_ptr<Epub>& epub, int64_t rev);
 
 // Removes CrossPoint's own reading position of a reader-hub file (its cache's progress.bin and links.bin): after a
-// mark unread, it opens as never opened, where takeJump() has nothing to apply either.
+// mark unread, it opens as never opened, where jumpToApply() has nothing to apply either.
 void forgetReadingPosition(const std::string& path);
 
 // On closing the reader, at sleep too: queues set_position, and mark_read at the end of the book.
 // section: the current spine item's layout, or null. Nothing is queued when the reader is still
-// on the page of the last known position (reopened from it, or landed on it by takeJump()).
+// on the page of the last known position (reopened from it, or landed on it by jumpToApply()).
 void readerClosing(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position,
                    bool atEnd);
+
+// The sync asked from the open book (requestForBook()): queues the page shown first, with readerClosing()'s rules but
+// never a mark_read.
+void syncFromBook(const std::shared_ptr<Epub>& epub, const Section* section, const CrossPointPosition& position);
+// What that pass gave, when it brought no position: why it did not run or succeed, else the time of the sync.
+std::string bookSyncResult();
+
+// A newer position the server holds for the open book, and its place in the whole spine item.
+struct Received {
+  PendingJump to;
+  double fraction = 0;
+};
+// The candidate for this file. One that cannot be mapped is forgotten, with an error line.
+std::optional<Received> receivedPosition(const std::shared_ptr<Epub>& epub);
+// The candidate at `rev` is declined: the page shown is queued on it (ReaderHubClient::stayHere).
+void stayHere(const std::shared_ptr<Epub>& epub, const CrossPointPosition& here, int64_t rev);
+// The question was dismissed: nothing is queued or moved.
+void forgetReceived();
 
 // True when /.reader-hub/config.json is present and valid (re-read at each call).
 bool hubConfigured();

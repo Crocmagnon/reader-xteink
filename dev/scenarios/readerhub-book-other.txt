@@ -1,0 +1,20 @@
+# Through dev/slow_proxy.py sync: another book opened (Browse Files, the card's test EPUB) stops the sync.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:LEFT
+1000:ENTER
+1800:TAP:386,752
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:TAP:200,377
+0:WAIT:joining
+1000:BACK
+0:WAIT:Entering activity: Home
+500:DOWN
+1000:ENTER
+0:WAIT:Entering activity: FileBrowser
+500:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:sync outcome: stopped
+500:SHOT
+800:QUIT

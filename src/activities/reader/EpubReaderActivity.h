@@ -21,6 +21,11 @@
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
 #include "components/OptionPopup.h"
+#include "readerhub/BookSync.h"  // reader-hub
+
+namespace readerhub {
+struct PendingJump;  // reader-hub
+}
 
 class EpubReaderActivity final : public ReaderActivity {
 #ifdef BOARD_HAS_PSRAM
@@ -171,6 +176,20 @@ class EpubReaderActivity final : public ReaderActivity {
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
   int lastSavedPageCount = -1;
+  // reader-hub: a received position, adopted if the first page saved is the one at its offset.
+  struct PendingLanding {
+    int spine;
+    uint32_t offset;
+    int64_t rev;
+  };
+  std::optional<PendingLanding> pendingLanding;
+  readerhub::BookSync bookSync;  // reader-hub: the sync asked from the menu
+  // Under the render lock, or from loadBook().
+  void jumpToPosition(const readerhub::PendingJump& to);
+  // reader-hub: the menu entry, only with a page to show.
+  bool offersHubSync() const;
+  // reader-hub: from loop(), with no overlay. True when the newer position question was opened.
+  bool hubSync();
   // The last save was the end-of-book position.
   bool lastSavedAtEnd = false;
   // Chapter title shown in the status bar, cached per spine item.

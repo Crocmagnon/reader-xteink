@@ -8,6 +8,7 @@
 #include <sstream>
 
 #include "ManifestReader.h"
+#include "Persistence.h"
 #include "ReaderHubClient.h"
 
 using namespace readerhub;
@@ -84,6 +85,20 @@ std::string readFixture(const char* name) {
   return s.str();
 }
 
+struct Snapshot {
+  std::vector<Update> queue;
+  std::map<std::string, DocState> docs;
+  std::map<std::string, PendingPosition> toApply;
+  Manifest manifest;
+  bool operator==(const Snapshot&) const = default;
+};
+Snapshot snap(const ReaderHubClient& c) { return {c.queue, c.docs, c.toApply, c.manifest}; }
+
+// What reader-hub compares to take a position write as current rather than concurrent.
+bool current(const Update& u, int64_t rev, const std::string& write) {
+  return u.baseRev == rev || (!u.prevWriteId.empty() && u.prevWriteId == write);
+}
+
 class ClientTest : public ::testing::Test {
  protected:
   int ids = 0;
@@ -95,6 +110,44 @@ class ClientTest : public ::testing::Test {
     c.held["d"] = "v1";
   }
   DocState& d() { return c.docs.at("d"); }
+  // The state saved, then loaded by a new client; `held` comes back from the card.
+  void restart() {
+    std::string bytes;
+    ASSERT_TRUE(writeState(c, {}, [&](const void* data, size_t len) {
+      bytes.append(static_cast<const char*>(data), len);
+      return true;
+    }));
+    const auto held = c.held;
+    c = ReaderHubClient{seqId, &ids};
+    size_t at = 0;
+    SyncStatus status;
+    ASSERT_EQ(readState(
+                  [&](void* data, size_t len) {
+                    const size_t n = bytes.copy(static_cast<char*>(data), len, at);
+                    at += n;
+                    return n;
+                  },
+                  c, status),
+              StateLoad::Ok);
+    c.held = held;
+  }
+  // A candidate at revision 4 (0.7), unanswered, then two syncs that fail: the server applies the 0.8 of the first,
+  // at revision 5, and never gets the 0.3 of the second. Returns the writes of both pages.
+  std::vector<std::string> failedSyncsBehindACandidate() {
+    reading();
+    openSync(state(1, "reading", 0.7, 4, "other"));
+    std::vector<std::string> sent;
+    c.queueSetPosition("d", pos(0.8));
+    c.buildRequest(sent);
+    c.queueSetPosition("d", pos(0.3));
+    c.buildRequest(sent);
+    return sent;
+  }
+  // A sync while "d" is the open book.
+  ApplyResult openSync(const AdoptedState& s, const std::vector<std::string>& sent = {},
+                       const std::string& file = "v1") {
+    return applyJson(c, reply({{"d", s, file}}), sent, {"d"});
+  }
   std::vector<std::string> queueIds() const {
     std::vector<std::string> out;
     for (const Update& u : c.queue) out.push_back(u.id);
@@ -359,7 +412,7 @@ TEST_F(ClientTest, ForeignPositionAdvancesBaseOnlyOnceApplied) {
   EXPECT_EQ(c.positionToApply("d"), pos(0.7));
   EXPECT_EQ(d().positionRev, 3);
 
-  c.positionApplied("d");
+  EXPECT_TRUE(c.positionLanded("d", 4));
   EXPECT_EQ(d().positionRev, 4);
   EXPECT_EQ(d().localPosition, pos(0.7));
   EXPECT_EQ(c.positionToApply("d"), std::nullopt);
@@ -375,22 +428,22 @@ static std::optional<uint32_t> countedCall(void* ctx, int) {
   return 1000;
 }
 
-TEST_F(ClientTest, MappedForeignPositionJumpsAndAdvancesBase) {
+TEST_F(ClientTest, MappedForeignPositionGivesAJumpAndChangesNothing) {
   reading();
   applyJson(c, reply({{"d", state(1, "reading", 0.5, 4, "other")}}));
-  const auto jump = c.takeJump("d", "v1", 3, thousand, nullptr);
-  ASSERT_TRUE(jump);
-  EXPECT_EQ(jump->spine, 0);
-  EXPECT_EQ(jump->offset, 500u);
-  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
-  EXPECT_EQ(d().positionRev, 4);
-  EXPECT_EQ(d().localPosition, pos(0.5));
+  const Snapshot before = snap(c);
+  const auto pending = c.jumpToApply("d", "v1", 3, thousand, nullptr);
+  ASSERT_TRUE(pending);
+  EXPECT_EQ(pending->jump.spine, 0);
+  EXPECT_EQ(pending->jump.offset, 500u);
+  EXPECT_EQ(pending->rev, 4);
+  EXPECT_EQ(snap(c), before);
 }
 
 TEST_F(ClientTest, ForeignPositionForAnotherVersionWaits) {
   reading();
   applyJson(c, reply({{"d", state(1, "reading", 0.5, 4, "other")}}));
-  EXPECT_FALSE(c.takeJump("d", "v0", 3, thousand, nullptr));
+  EXPECT_FALSE(c.jumpToApply("d", "v0", 3, thousand, nullptr));
   EXPECT_EQ(c.positionToApply("d"), pos(0.5));
   EXPECT_EQ(d().positionRev, 3);
 }
@@ -400,7 +453,7 @@ TEST_F(ClientTest, ForeignPositionForAnotherVersionWaits) {
 TEST_F(ClientTest, UnmappableForeignPositionStaysPending) {
   reading();
   applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
-  EXPECT_FALSE(c.takeJump("d", "v1", 3, uncountable, nullptr));
+  EXPECT_FALSE(c.jumpToApply("d", "v1", 3, uncountable, nullptr));
   EXPECT_EQ(c.positionToApply("d"), pos(0.7));
   EXPECT_EQ(d().positionRev, 3);
   EXPECT_EQ(d().localPosition, pos(0.1));
@@ -414,7 +467,7 @@ TEST_F(ClientTest, ForeignPositionOutOfSpineRangeStaysPending) {
     foreign.position.spine = spine;
     applyJson(c, reply({{"d", foreign}}));
     int calls = 0;
-    EXPECT_FALSE(c.takeJump("d", "v1", 3, countedCall, &calls)) << "spine " << spine;
+    EXPECT_FALSE(c.jumpToApply("d", "v1", 3, countedCall, &calls)) << "spine " << spine;
     EXPECT_EQ(calls, 0) << "spine " << spine << " is not counted";
     EXPECT_TRUE(c.positionToApply("d"));
     EXPECT_EQ(d().positionRev, 3);
@@ -517,7 +570,7 @@ TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   foreign.position.format = 2;
   foreign.position.approximate = false;
   applyJson(c, reply({{"d", foreign}}));
-  c.positionApplied("d");
+  EXPECT_TRUE(c.positionLanded("d", 4));
   applyJson(c, reply({{"d", state(1, "reading", 0.05, 1, "old")}}));
   ASSERT_EQ(c.queue.size(), 1u);
   const Position& p = *c.queue[0].position;
@@ -582,6 +635,337 @@ TEST_F(ClientTest, ProtectedDocumentIsNotReversionedOrRepositioned) {
   EXPECT_EQ(c.status("d"), "read");
 }
 
+// Issue 92: a book never read before is open during the sync that sends its first position.
+TEST_F(ClientTest, ProtectedNewBookKeepsReadingStatus) {
+  c.docs["d"] = DocState{1, "unread", 0, "", std::nullopt, ""};
+  c.held["d"] = "v1";
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "reading", 0.4, 1, sent[0])}}), sent, {"d"}).accepted);
+  EXPECT_EQ(c.status("d"), "reading");
+}
+
+TEST_F(ClientTest, ProtectedStatusIsAdoptedWithoutThePosition) {
+  reading();
+  const DocState before = d();
+  ASSERT_TRUE(applyJson(c, reply({{"d", state(1, "read", 0.7, 4, "other")}}), {}, {"d"}).accepted);
+  DocState expected = before;
+  expected.status = "read";
+  EXPECT_EQ(d(), expected);
+}
+
+TEST_F(ClientTest, ProtectedStatusOfAnotherCycleIsNotAdopted) {
+  reading();
+  applyJson(c, reply({{"d", state(2, "read", 0.7, 4, "other")}}), {}, {"d"});
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_EQ(d().cycle, 1);
+}
+
+TEST_F(ClientTest, ProtectedStatusWaitsForAQueuedMarkRead) {
+  reading();
+  c.queueMarkRead("d");
+  applyJson(c, reply({{"d", state(1, "unread", 0.1, 3, "w0")}}), {}, {"d"});
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_EQ(c.status("d"), "read");
+}
+
+// --- The open book's candidate ---
+
+TEST_F(ClientTest, CandidateIsSetForAForeignWrite) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  ASSERT_TRUE(c.candidate);
+  EXPECT_EQ(c.candidate->doc, "d");
+  EXPECT_EQ(c.candidate->position, pos(0.7));
+  EXPECT_EQ(c.candidate->rev, 4);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt) << "never applied unasked";
+  EXPECT_EQ(d().positionRev, 3);
+}
+
+TEST_F(ClientTest, CandidateGivesAJumpForItsFileAndStays) {
+  reading();
+  openSync(state(1, "reading", 0.5, 4, "other"));
+  const Snapshot before = snap(c);
+  const auto received = c.candidateJump("d", "v1", 3, thousand, nullptr);
+  ASSERT_TRUE(received);
+  EXPECT_EQ(received->jump.spine, 0);
+  EXPECT_EQ(received->jump.offset, 500u);
+  EXPECT_EQ(received->rev, 4);
+  EXPECT_TRUE(c.candidate);
+  EXPECT_EQ(snap(c), before);
+}
+
+TEST_F(ClientTest, CandidateForAnotherBookOrFileIsKeptAndNotMapped) {
+  reading();
+  openSync(state(1, "reading", 0.5, 4, "other"));
+  int calls = 0;
+  EXPECT_FALSE(c.candidateJump("e", "v1", 3, countedCall, &calls));
+  EXPECT_FALSE(c.candidateJump("d", "v0", 3, countedCall, &calls));
+  EXPECT_EQ(calls, 0);
+  EXPECT_TRUE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateTheBaseHasPassedIsNotMapped) {
+  reading();
+  openSync(state(1, "reading", 0.5, 4, "other"));
+  d().positionRev = 5;
+  EXPECT_FALSE(c.candidateJump("d", "v1", 3, thousand, nullptr));
+}
+
+TEST_F(ClientTest, UnmappableCandidateIsForgotten) {
+  for (const int spine : {3, -1, 0}) {  // 0: in range, not counted
+    c = ReaderHubClient{seqId, &ids};
+    reading();
+    AdoptedState foreign = state(1, "reading", 0.7, 4, "other");
+    foreign.position.spine = spine;
+    openSync(foreign);
+    ASSERT_TRUE(c.candidate) << "spine " << spine;
+    EXPECT_FALSE(c.candidateJump("d", "v1", 3, uncountable, nullptr)) << "spine " << spine;
+    EXPECT_FALSE(c.candidate) << "spine " << spine;
+    EXPECT_EQ(d().positionRev, 3);
+  }
+}
+
+TEST_F(ClientTest, CandidateIsSetWithAPositionQueued) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  ASSERT_TRUE(c.candidate);
+  EXPECT_EQ(c.queue.size(), 1u);
+}
+
+TEST_F(ClientTest, CandidateIsSetWithAMarkReadQueued) {
+  reading();
+  c.queueMarkRead("d");
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  EXPECT_TRUE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForAnotherVersionInTheManifest) {
+  reading();
+  AdoptedState translated = state(1, "reading", 0.7, 4, "other");
+  translated.position.file = "v2";
+  openSync(translated, {}, "v2");
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForAnotherVersionInThePosition) {
+  reading();
+  AdoptedState s = state(1, "reading", 0.7, 4, "other");
+  s.position.file = "v2";
+  openSync(s);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetInANewCycle) {
+  reading();
+  openSync(state(2, "reading", 0.7, 4, "other"));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForALowerRevision) {
+  reading();
+  openSync(state(1, "reading", 0.7, 2, "other"));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForRevisionZero) {
+  reading();
+  d().positionRev = 0;
+  openSync(state(1, "reading", 0.0, 0, ""));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForTheLastWrite) {
+  reading();
+  d().lastWriteId = "w0";
+  openSync(state(1, "reading", 0.7, 4, "w0"));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForAWriteSentBeforeAPageTurnedDuringTheSync) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueSetPosition("d", pos(0.5));
+  openSync(state(1, "reading", 0.4, 4, sent[0]), sent);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForThePreviousWriteOfThisDevice) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> first;
+  c.buildRequest(first);
+  openSync(state(1, "reading", 0.4, 4, first[0]), first);
+  restart();
+  std::vector<std::string> second;
+  c.buildRequest(second);
+  c.queueSetPosition("d", pos(0.5));  // turned during the second sync
+  restart();
+  openSync(state(1, "reading", 0.4, 4, first[0]), second);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, ProtectedUnreadMarkedDuringTheSyncWaits) {
+  reading();
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueMarkUnread("d");
+  openSync(state(1, "read", 0.7, 4, "other"), sent);
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, ProtectedUnreadWithoutItsCycleNumberWaits) {
+  reading();
+  c.queueMarkUnread("d");
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  openSync(state(1, "read", 0.7, 4, "other"), sent);  // no token in the reply
+  EXPECT_EQ(d().status, "reading");
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsNotSetForABookThatIsNotProtected) {
+  reading();
+  applyJson(c, reply({{"d", state(1, "reading", 0.7, 4, "other")}}));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, CandidateIsGoneAfterTheNextReply) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  ASSERT_TRUE(c.candidate);
+  applyJson(c, reply({}), {}, {"d"});
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, LandingTheCandidateDropsTheQueuedPosition) {
+  reading();
+  c.docs["e"] = DocState{1, "reading", 2, "", pos(0.1), ""};
+  c.queueSetPosition("e", pos(0.2));
+  c.queueSetPosition("d", pos(0.4));
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  ASSERT_TRUE(c.positionLanded("d", 4));
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].documentId, "e");
+  EXPECT_EQ(d().positionRev, 4);
+  EXPECT_EQ(d().localPosition, pos(0.7));
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, LandingTheCandidateDropsAnOlderPositionToApply) {
+  reading();
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 4, "other")}}));
+  openSync(state(1, "reading", 0.7, 5, "other"));
+  ASSERT_TRUE(c.positionLanded("d", 5));
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().localPosition, pos(0.7));
+}
+
+TEST_F(ClientTest, LandingAnotherRevisionChangesNothing) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  const Snapshot before = snap(c);
+  EXPECT_FALSE(c.positionLanded("d", 5));
+  EXPECT_FALSE(c.positionLanded("e", 4));
+  EXPECT_EQ(snap(c), before);
+}
+
+TEST_F(ClientTest, LandingACandidateTheBaseHasPassedChangesNothing) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  d().positionRev = 5;
+  const Snapshot before = snap(c);
+  EXPECT_FALSE(c.positionLanded("d", 4));
+  EXPECT_EQ(snap(c), before);
+}
+
+TEST_F(ClientTest, StayHereQueuesThePageOnTheReceivedRevision) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  ASSERT_TRUE(c.stayHere("d", 4, pos(0.1))) << "also the last position known here";
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].position, pos(0.1));
+  EXPECT_EQ(c.queue[0].baseRev, 4);
+  EXPECT_EQ(d().positionRev, 4);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, StayHereReplacesAPositionQueuedOnTheOldBase) {
+  reading();
+  c.queueSetPosition("d", pos(0.4));
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  ASSERT_TRUE(c.stayHere("d", 4, pos(0.4)));
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].position, pos(0.4));
+  EXPECT_EQ(c.queue[0].baseRev, 4);
+}
+
+TEST_F(ClientTest, StayHereKeepsAQueuedMarkRead) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  c.queueMarkRead("d");
+  ASSERT_TRUE(c.stayHere("d", 4, pos(0.4)));
+  ASSERT_EQ(c.queue.size(), 2u);
+  EXPECT_EQ(c.queue[0].kind, Update::MarkRead);
+  EXPECT_EQ(c.queue[1].kind, Update::SetPosition);
+}
+
+TEST_F(ClientTest, StayHereAfterFailedSyncsChangesNothing) {
+  const std::vector<std::string> pages = failedSyncsBehindACandidate();
+  const Snapshot before = snap(c);
+  EXPECT_FALSE(c.stayHere("d", 4, pos(0.3)));
+  EXPECT_EQ(snap(c), before);
+
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  EXPECT_EQ(sent, pages);
+  ASSERT_EQ(c.queue.size(), 2u);
+  EXPECT_TRUE(current(c.queue[1], 5, pages[0]));
+  openSync(state(1, "reading", 0.3, 6, pages[1]), sent);
+  EXPECT_FALSE(c.candidate);
+}
+
+TEST_F(ClientTest, LandingAfterFailedSyncsChangesNothing) {
+  const std::vector<std::string> pages = failedSyncsBehindACandidate();
+  const Snapshot before = snap(c);
+  EXPECT_FALSE(c.positionLanded("d", 4));
+  EXPECT_EQ(snap(c), before);
+
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(1, "reading", 0.3, 6, pages[1])}}), sent);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  EXPECT_EQ(d().localPosition, pos(0.3));
+}
+
+TEST_F(ClientTest, DroppingAnUnsentPageRestoresThePreviousWrite) {
+  reading();
+  d().lastWriteId = "w0";
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  c.queueSetPosition("d", pos(0.4));
+  ASSERT_TRUE(c.positionLanded("d", 4));
+  EXPECT_EQ(d().lastWriteId, "w0");
+}
+
+TEST_F(ClientTest, StaleStayHereChangesNothing) {
+  reading();
+  openSync(state(1, "reading", 0.7, 4, "other"));
+  const Snapshot other = snap(c);
+  EXPECT_FALSE(c.stayHere("d", 5, pos(0.4)));
+  EXPECT_EQ(snap(c), other);
+
+  c.queueMarkUnread("d");
+  const Snapshot unread = snap(c);
+  EXPECT_FALSE(c.stayHere("d", 4, pos(0.4)));
+  EXPECT_FALSE(c.positionLanded("d", 4));
+  EXPECT_EQ(snap(c), unread);
+}
+
 // The server moved to a new file version and translated our own last write into it without a new
 // revision. CrossPoint's progress is kept per file path, so the new file opens without it: the
 // manifest's position is applied there, even across syncs before it is opened.
@@ -604,7 +988,7 @@ TEST_F(ClientTest, OwnWriteTranslatedToANewVersionIsApplied) {
   EXPECT_EQ(c.positionToApply("d"), pos(0.4, "v2"));
   EXPECT_EQ(d().positionRev, 3);
 
-  c.positionApplied("d");
+  EXPECT_TRUE(c.positionLanded("d", 4));
   EXPECT_EQ(d().positionRev, 4);
   EXPECT_EQ(d().localPosition, pos(0.4, "v2"));
   // Opened since: CrossPoint's progress for v2 holds it from now on.
@@ -647,23 +1031,12 @@ TEST_F(ClientTest, ConcurrentKoboWriteIsOfferedAndLocalPositionKept) {
   EXPECT_EQ(c.positionToApply("d"), pos(0.6));
   EXPECT_EQ(d().localPosition, pos(0.4));
   EXPECT_EQ(d().positionRev, 3);
-  c.positionApplied("d");
+  EXPECT_TRUE(c.positionLanded("d", 4));
   EXPECT_EQ(d().positionRev, 4);
   EXPECT_EQ(d().localPosition, pos(0.6));
 }
 
 // --- Reply checks (Review Focus 1) ---
-
-namespace {
-struct Snapshot {
-  std::vector<Update> queue;
-  std::map<std::string, DocState> docs;
-  std::map<std::string, PendingPosition> toApply;
-  Manifest manifest;
-  bool operator==(const Snapshot&) const = default;
-};
-Snapshot snap(const ReaderHubClient& c) { return {c.queue, c.docs, c.toApply, c.manifest}; }
-}  // namespace
 
 TEST_F(ClientTest, RejectedRepliesChangeNothing) {
   reading();

@@ -37,9 +37,9 @@ void HubSession::reload() {
   ensureLoaded();
 }
 
-HubLock::HubLock(HubSession& session) : s(session) {
+HubLock::HubLock(HubSession& session, const bool load) : s(session) {
   xSemaphoreTake(s.mutex, portMAX_DELAY);
-  s.ensureLoaded();
+  if (load) s.ensureLoaded();
 }
 
 HubLock::~HubLock() { xSemaphoreGive(s.mutex); }

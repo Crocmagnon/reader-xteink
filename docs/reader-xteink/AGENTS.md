@@ -97,7 +97,8 @@ Steps:
   `SWIPE:x1,y1,x2,y2[,duration_ms]`. Example: `TAP:240,400` taps the screen centre; a left swipe to
   turn a page is `SWIPE:400,400,80,400,200`.
 - `WAIT:<regex>`: block until a log line matches (no `;` in the regex). Lines logged since the last
-  step count.
+  input (key, touch, sleep) count: its press, not its release (the simulator's `HalGPIO.cpp`). A `0:` WAIT written after timed steps is polled from the previous WAIT on, while
+  they run: give it a later time when only what follows them may match it.
 - `SHOT`: screenshot to `shot-N.png` (the wrapper numbers them). `SHOT:<path>` is passed as is (BMP).
 
 Screen text: every display refresh prints `[SIM] SCREEN: <strings in reading order, separated by " | ">`
@@ -116,6 +117,8 @@ Scenarios (`dev/scenarios/`):
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
   that still jumps, and the hidden notes page.
 - `opds.txt`: OPDS browser on the local catalogue.
+- `readerhub-book-*.txt`: the sync from an open book and its question, run by `mise run e2e-readerhub` (see
+  "reader-hub client" below).
 - `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
   stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`). Source its `dev/stack/run/env` with
   `set -a` first: with `READER_HUB_URL` and `READER_HUB_TOKEN` set, `dev/sim.py` writes `/.reader-hub/config.json`
@@ -290,6 +293,19 @@ after the server took it does not let a later position replace it. The log line 
 sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or off and each pause change is a line of
 `/.reader-hub/sync.log` (local time); past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
+Sync from a book (design: `docs/superpowers/specs/2026-12-28-sync-open-book-design.md`): in a reader-hub book, the
+reader menu, list or toolbar, has "Synchroniser avec reader-hub" (not on the end screen). It queues the page shown,
+never a read mark, and runs a manual sync without downloads on the worker while reading goes on: a notice, then the
+result, `sync manual (book open, no downloads)` in `sync.log`. The sync goes on when the book is closed and stops when
+another book opens. A newer position written by another device in the same file version brings up a question
+(`src/readerhub/PositionQuestionActivity.cpp`): "Y aller" goes there, "Rester ici" queues the page shown on the
+received revision, a tap outside or Back decides nothing and the next sync asks again. Only input started once the
+question is on screen answers it.
+
+A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
+shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
+old base, so the old page cannot replace the newer one.
+
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):
 
@@ -313,8 +329,23 @@ to use another clone or worktree):
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
   `readerhub-browse`, `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`,
-  `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked). It puts the server back (the book
-  unread, Readeck bookmarks unarchived, no group), so it runs again and again.
+  `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked), then the sync from an open book
+  (`readerhub-book-*`, below). It puts the server back (the book unread, Readeck bookmarks unarchived, no group), so
+  it runs again and again.
+- The `readerhub-book-*` scenarios, the only tests of `BookSync::step()`: `-status-sleep` then `-status` (issue 92: a
+  book never started, read and put to sleep open, is "En cours" in the list out of network). Then, on a copy of the SD
+  of a new `readerhub-e2e` run, each on the SD the one before left, "another device" writing through the device API and
+  the server checked after each: `-sync` and `-sync-list` (both menu styles: the page is sent, the book stays open, a
+  removed file is not downloaded); `-unsaved` (the other device writes the page shown: with `progress.bin` unwritable
+  it is not adopted, once writable it is); through `dev/slow_proxy.py <url> sync 8`, `-turns` (pages turn and the menu opens
+  and closes during the sync, the entry chosen again, no question about the page sent), `-close` (the sync ends after
+  the book closed) and `-other` (another book stops it; its SD is not passed on); `-go` (the question, "Y aller",
+  closing queues nothing, a page back is then taken by the server), `-stay` ("Rester ici": the server ends on the page
+  here), `-dismiss` (tap outside, then Back: nothing moves, each sync asks again); through the proxy, `-unanswered`
+  (closed during its sync and reopened during the reader-hub screen's: no question; it does not guard the worker's
+  `candidate.reset()` calls, as the reader's `BookSync` dies with the book) and `-held` (with
+  `touchReaderControls` 0, a finger held while the question opens: its release answers nothing); `-end` (no sync entry
+  in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a

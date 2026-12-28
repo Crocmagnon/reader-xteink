@@ -1,0 +1,13 @@
+# The same from the list menu (the seed's readerMenuStyle): the entry under the chapters.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+500:LEFT
+1500:ENTER
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:DOWN
+1000:ENTER
+0:WAIT:sync outcome: ok
+0:WAIT:SCREEN: .*Synchronisé à \d+
+500:SHOT
+800:QUIT

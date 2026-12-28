@@ -163,10 +163,21 @@ with the order used for « Y aller » (Gabriel, 2026-12-28).
 
 ### Memory
 
-The low point of internal RAM, measured in the emulator, is about 75 KB when a book opens during an HTTPS sync. A sync
-starting with the book already laid out has not been measured, nor one with a Bluetooth page turner connected. PR 2
-starts with these measures. If the sync or a chapter layout fails for lack of memory, the fallback is a sync that blocks
-reading behind a notice, which the issue accepts; Gabriel is told before it is built.
+Internal RAM low points measured in the emulator, HTTPS, the book already open (`docs/reader-xteink/benchmarks.md`,
+"A sync behind an open book"; DRAM only, without the RTC heap that the firmware's `[MEM]` line also counts):
+
+- worst case known at the time of the choice, a 53 KB chapter laid out during the TLS handshake: 37.8 to 38.2 KB of DRAM, of which 5.8 to 6.2 KB in
+  the main heap, the rest being a 32 KB region that stayed untouched;
+- the same chapter laid out while the reply is awaited: 54.1 KB (main heap 22.0 KB);
+- page turns during the sync, or the sync alone: 63.1 KB (main heap 31.1 KB).
+
+Nothing failed. The worst case is under the 40 KB the plan had set. Gabriel chose the background sync on 2026-12-28
+with these figures, before a heavier chapter was measured (216 KB, 8 images). That one goes down to 24.0 KB of DRAM,
+with the main heap nearly empty and the 32 KB region in use; nothing failed either. A Bluetooth page turner takes about 50 KB more: with one
+connected the sync may fail for lack of memory (not measured, Gabriel has none). If the device shows that the sync or
+a chapter layout fails for lack of memory, the fallback is a sync that blocks reading behind a notice, which the issue
+accepts; Gabriel is told before it is built. On the final build (90d74e61, no patch) the worst case is 19.6 KB of DRAM,
+main heap 0.2 KB, with the heavier chapter (32.8 KB and 1.1 KB with the 53 KB one), and nothing failed.
 
 ## PR 3: the sync at wake
 
@@ -174,8 +185,8 @@ As on the Kobo. A wake from sleep that reopens a reader-hub book shows the page,
 PR 2's, positions and statuses, no download, and it goes on while pages turn. Reading never waits for it. A newer
 position received brings up PR 2's question, some seconds after the page.
 
-- It is an automatic sync: in the "off" Wi-Fi position or during the pause, unless the radio is already connected,
-  nothing is started nor recorded, as at sleep. 20 s at most, Wi-Fi join included. In the "always" position it follows
+- It is an automatic sync: in the "off" Wi-Fi position without a connection, or during the pause, nothing is started
+  nor recorded, as at sleep. 20 s at most, Wi-Fi join included. In the "always" position it follows
   the join made at boot, which has its own time limits. No network found, or the 20 s spent while still joining:
   automatic syncs pause, as at sleep. The 20 s spent waiting for the server: no pause.
 - None below 20 % of battery, as at sleep. *(Designer's call.)*
@@ -259,6 +270,9 @@ On the X4 Pro, before each merge:
   PR 3 is tried on the X4 Pro.
 - A minimum delay between two syncs at wake, if `sync.log` shows that they cost too much battery.
 - A Home key gesture for this sync.
+- An automatic page turn may turn the page right after « Rester ici ».
+- Never exercised: no memory when the question opens, and the menu entry on an empty chapter.
+- A sync with a Bluetooth page turner connected: measure its memory, and stop the remote during the sync if needed.
 
 ## Left to the builder
 

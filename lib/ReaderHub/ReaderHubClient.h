@@ -33,6 +33,19 @@ struct PendingPosition {
   bool operator==(const PendingPosition&) const = default;
 };
 
+// A newer position another device wrote for the open (protected) book, to propose. Never saved.
+struct Candidate {
+  std::string doc;
+  Position position;
+  int64_t rev = 0;
+};
+
+// The jump to a position written elsewhere, and its revision for positionLanded().
+struct PendingJump {
+  Jump jump;
+  int64_t rev = 0;
+};
+
 // The visible code points of a spine item, or nullopt when they cannot be counted.
 using CountVisible = std::optional<uint32_t> (*)(void* ctx, int spine);
 
@@ -47,7 +60,7 @@ struct ApplyResult {
 using NewId = std::string (*)(void* ctx);
 
 // The reading-state rules of reader-hub's protocol (reader-kobo's design, "Reading state").
-// The public fields are the state to persist, except `held`, rebuilt from the card.
+// The public fields are the state to persist, except `held`, rebuilt from the card, and `candidate`.
 class ReaderHubClient {
  public:
   ReaderHubClient(NewId newId, void* rngCtx) : newId(newId), rngCtx(rngCtx) {}
@@ -58,25 +71,35 @@ class ReaderHubClient {
   // Queues a link to save to Readeck; false, nothing added, when that URL is already queued.
   bool queueSave(const std::string& url);
 
-  // The request body for the whole queue; sentIds receives the IDs it carries.
+  // The request body for the whole queue; sentIds receives the IDs it carries. Resets `candidate`.
   std::string buildRequest(std::vector<std::string>& sentIds);
 
   // Adopts a reply, or changes nothing if the reader did not accept it. Consumes the reader: its
   // manifest is moved out. protectedDocs (the open
-  // book, the book being read at sleep) are not deleted, re-versioned or repositioned. The caller
-  // downloads and deletes, then updates `held`.
+  // book, the book being read at sleep) are not deleted, re-versioned or repositioned: only their status
+  // is adopted, and a newer position is reported in `candidate`. The caller downloads and deletes, then
+  // updates `held`.
   ApplyResult applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
                          const std::set<std::string>& protectedDocs);
 
   // A position written elsewhere to move to at next opening, in the file version it names.
   std::optional<Position> positionToApply(const std::string& doc) const;
-  // That position was applied: it becomes the write base.
-  void positionApplied(const std::string& doc);
-  // At opening `version` of `doc` (spineCount spine items): the jump to the position written elsewhere, which
-  // then becomes the write base (positionApplied). One that cannot be mapped stays pending and the base stays:
-  // this device's next write then competes with it on the server (furthest wins) instead of overwriting it.
-  std::optional<Jump> takeJump(const std::string& doc, const std::string& version, int spineCount,
-                               CountVisible countVisible, void* countCtx);
+  // At opening `version` of `doc` (spineCount spine items): the jump to the position written elsewhere. The
+  // caller then calls positionLanded(). One that cannot be mapped stays pending and the base stays: this
+  // device's next write then competes with it on the server (furthest wins) instead of overwriting it.
+  std::optional<PendingJump> jumpToApply(const std::string& doc, const std::string& version, int spineCount,
+                                         CountVisible countVisible, void* countCtx) const;
+  // The candidate as a jump, when it is for this version of `doc` and still valid. Changes nothing, except that
+  // one that cannot be mapped is forgotten.
+  std::optional<PendingJump> candidateJump(const std::string& doc, const std::string& version, int spineCount,
+                                           CountVisible countVisible, void* countCtx);
+  // The page of the position at `rev` is shown and saved: it becomes the write base and localPosition, and
+  // replaces any queued position. False, nothing changed, when neither toApply nor a still valid candidate
+  // has that revision.
+  bool positionLanded(const std::string& doc, int64_t rev);
+  // The candidate at `rev` is declined: `rev` becomes the write base and `here` is queued on it, in place of
+  // any queued position. False, nothing changed, when the candidate is not at `rev` or no longer valid.
+  bool stayHere(const std::string& doc, int64_t rev, const Position& here);
 
   // Manifest documents whose file is missing from `held` or held in another version, except `skip`.
   size_t pendingDownloads(const std::string& skip = "") const;
@@ -91,9 +114,17 @@ class ReaderHubClient {
   Manifest manifest;
   // Not persisted: the files on the card (document id -> version), set by the storage layer.
   std::map<std::string, std::string> held;
+  // Not persisted. Reset by buildRequest(), by every adopted reply and by the answer: while it is set, no queued
+  // update has been sent.
+  std::optional<Candidate> candidate;
 
  private:
   Update makeUpdate(const std::string& doc, const DocState& d, Update::Kind kind, const Position* position = nullptr);
+  void adoptProtected(const std::string& doc, const std::string& file, const AdoptedState& s,
+                      const std::vector<std::string>& sentIds);
+  // The candidate is for `doc` at `rev`, and nothing since has moved the base or restarted the position.
+  bool candidateValid(const std::string& doc, int64_t rev) const;
+  void dropQueuedPositions(const std::string& doc, DocState& d);
 
   NewId newId;
   void* rngCtx;

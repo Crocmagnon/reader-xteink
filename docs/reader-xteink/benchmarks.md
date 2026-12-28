@@ -125,3 +125,94 @@ simulator's `readerhub-e2e` card with the first collection's 3 documents kept an
   `WiFi.mode(WIFI_STA)`) replaced by `WiFi.disconnect(false, true)` 0/30. A crash with none of our other tasks calling the
   driver during the join rules out the main task's calls as the cause. Switching Wi-Fi off is what breaks eink-qemu's heap
   (see above), which fits the 0/30, but at about 6 % the 0/30 could be luck (p = 0.16). Not seen on a device: none yet.
+
+## A sync behind an open book (manual sync from a book)
+
+### Final build
+
+eink-qemu 0.9.3, TLS test build of 90d74e61, built from empty, 2026-12-28, HTTPS, no patch: the reader menu's "Sync
+with reader-hub" asks for the sync, which sends the page turned to. Same books (now both on the server, 9 documents),
+same heap walk. Low points over the whole run, KB, next to the earlier figures of the sections below:
+
+| case | runs | DRAM, before | DRAM, final | main heap, before | main heap, final |
+|---|---|---|---|---|---|
+| sync, the page laid out, nothing else (reply not held) | 1 | 63.1 | 58.1 | 31.1 | 26.1 |
+| page turns during the sync (5, over the handshake and the request) | 1 | 63.1-63.2 | 58.1 | 31.1 | 26.0 |
+| 53 KB chapter laid out over the TLS handshake | 3 | 37.8-38.2 | **32.8-36.0** | 5.8-6.2 | 1.1-3.9 |
+| heavier chapter (216 KB) laid out over the handshake | 3 | 24.0-25.2 | **19.6-20.1** | 0.1-0.3 | 0.2-0.25 |
+| newer position: question opened, then "Go there" to the 53 KB chapter | 3 | - | 58.0-58.1 | - | 26.0-26.1 |
+| the same, to the heavier chapter | 3 | - | 48.7-49.4 | - | 16.7-17.3 |
+
+- Nothing failed in these 14 runs: every sync ended "ok" with "1 updates sent", every chapter was laid out to its
+  last page, no allocation error, no panic.
+- DRAM is lower than in the earlier figures in every case measured both times, by 2 to 5.5 KB. Not investigated.
+- With the heavier chapter the 32 KB region went down to 19.4-19.9 KB free (23.7-25.0 before).
+- The question showed in all 6 runs, not the out-of-memory fallback. Its copy of the screen is in PSRAM (52 KB
+  there), not in internal RAM. Right after it opens, the main heap's largest block is 45.2-51.5 KB. The sync has
+  ended by then, so the chapter is laid out without a TLS session.
+- Page turns during the sync take 636-650 ms. The 53 KB chapter shows its first page in 1.08-1.17 s; the heavier one
+  takes 10.60-10.65 s to lay out in full (10.27-10.30 s after "Go there", the sync ended).
+- To get a page sent and no question, the card is made anew before each run (see the steps file).
+- Not rerun: the jump while the reply is held, the runs without a sync.
+- Not measured: what happens once memory runs out, "Stay here", the question over a chapter still being laid out, an
+  image page shown during the sync, Bluetooth (the remote's radio takes about 50 KB), a full 408-document manifest,
+  the device (below). The largest block was not sampled during the runs, only read at the heap walks.
+
+### On the X4 Pro
+
+d1414e46, 2026-12-28, Gabriel's own book and server (151 documents), HTTPS, from the serial log. "Min Free" is the
+firmware's `[MEM]` figure since the boot: it counts the RTC heap (7.7 KB), unlike the tables above.
+
+- Eight syncs asked from the open book, pages turned during the first: all ended "ok". No allocation error, no panic.
+- Min Free: 42.3 KB in the first session, 43.6 KB in the second. Both fell during a sync from the book. Smallest
+  largest block: 31.7 KB.
+- Sync worker's stack: at least 6.2 KB of 12.3 KB never used.
+- Pages rendered in 0.71 to 0.83 s around the first sync.
+- Not measured: the render task's stack (the firmware does not log it), a chapter laid out during a sync.
+
+### Before it was built
+
+eink-qemu 0.9.3, TLS test build (`mise run build-tls`) of e50261c9, 2026-12-28, HTTPS. A temporary patch, not
+committed, stood in for the feature: the sync does not stop for the reader, the second page turn asks for it
+(radio off until then, `"on-demand"`), it downloads nothing and protects the open book. Book: the test EPUB held
+by reader-hub (8 documents on the server). Steps: `dev/emu-steps/readerhub-sync-in-book.txt` as of 51862f9a, run with
+`--sleep on` (guest time paced, so the reply held 12 s by `dev/slow_proxy.py` stays under the 15 s timeout).
+
+Low points over the whole run, KB, from the emulator's heap walk:
+
+- **DRAM**: internal RAM without the RTC heap. The firmware's `[MEM]` "Min Free" also counts that heap (7.7 KB,
+  never used here), so it reads 7.7 KB higher.
+- **Main heap**: DRAM without the 32 KB region at 0x3fcf0000. In the first table that region stayed untouched.
+- Both add each region's own low point, which need not be reached at the same time.
+- Without a sync, the whole-run low point need not come from the page turns or the jump themselves.
+
+| case (3 runs; no failed sync or layout) | DRAM | main heap |
+|---|---|---|
+| sync, the page laid out, nothing else (reply not held) | 63.1 | 31.1 |
+| page turns during the sync (5 while the request is in flight) | 63.1-63.2 | 31.1 |
+| jump to the other chapter (53 KB, not laid out) while the reply is held | 54.1 | 22.0 |
+| the same jump just after asking, the layout over the TLS handshake (3 overlaps of 4 runs) | **37.8-38.2** | 5.8-6.2 |
+| the same, the run without overlap | 63.1 | 31.1 |
+| no sync, radio connected: the same page turns | 81.4 | 49.3-49.4 |
+| no sync, radio connected: the same jump | 81.2 | 49.1-49.2 |
+
+A heavier second chapter, made for this and not committed: 216 KB of XHTML, 155 CSS rules, 189 paragraphs (some
+long), lists, tables, 8 images (400x600 at most), footnotes; 342 pages. Same jump just after asking:
+
+| case (no failed sync or layout) | DRAM | main heap | main heap's largest block |
+|---|---|---|---|
+| heavier chapter, sync, 3 runs | **24.0-25.2** | **0.1-0.3** | 56-88 bytes |
+| heavier chapter, no sync, radio connected, 1 run | 54.8 | 22.7 | 19.4 |
+
+- The worst cases are under 40 KB of DRAM. Nothing failed: no crash, every chapter laid out to its last page, every
+  sync ended "ok". The heavier chapter's runs also had a heap callback, which reported no allocation failure.
+- With the heavier chapter the main heap ran out to within a few hundred bytes, after the handshake, while the reply
+  was held and the layout went on. Allocations then used the 32 KB region (down to 23.7-25.0 KB free).
+- Largest internal block, sampled every 20 ms: 31.7 KB at its smallest in the sync runs of the first table, 22.5 to
+  25.6 KB with the heavier chapter. It is the 32 KB region's, and says nothing of the main heap.
+- The handshake takes about 17 KB more than the open TLS session.
+- Page turns are not slowed (650 ms against 640 without a sync), nor is the 53 KB chapter (1.08-1.11 s to its first
+  page in both). The heavier one takes 10.5 s to lay out in full, 10.2 s without a sync.
+- Three earlier trials are not counted: their requests timed out with eink-qemu's default `--sleep off`, not for
+  lack of memory.
+- In these paced runs SNTP answered (no "clock not synced" line), unlike in the runs above.
