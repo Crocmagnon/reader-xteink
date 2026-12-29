@@ -196,7 +196,9 @@ position received brings up PR 2's question, some seconds after the page.
 - Going back to sleep meanwhile stops it as any background sync, then the sleep sync follows its own rules.
 - If its join switched the radio on, the radio goes off as soon as it ends, rather than after the idle delay of 3
   minutes (Gabriel, 2026-12-28). It stays on in the "always" position, when another sync was asked meanwhile, and when
-  a screen that needs the network is in front (the KOReader sync for instance): the radio is then that screen's.
+  a screen that may use the network is in front (the KOReader sync for instance): the radio is then that screen's. Every
+  screen counts as one that may, except those known never to (the file browser, the image viewer, some settings
+  screens): they stop the sync and the radio still goes off.
 - No notice, neither at its start nor at its end: only the question shows. *(Designer's call: nobody asked
   for this sync.)*
 - `sync.log` names it (`sync wake`), with its outcome and duration as for the others.
@@ -269,6 +271,9 @@ On the X4 Pro, before each merge:
 - Back to sleep right after a wake: the sleep screen can wait up to 15 s for the sync at wake to stop. To look at when
   PR 3 is tried on the X4 Pro.
 - A minimum delay between two syncs at wake, if `sync.log` shows that they cost too much battery.
+- Each HTTPS sync waits up to 5 s for SNTP even when the clock is already reliable (random start delay,
+  `CONFIG_LWIP_SNTP_MAXIMUM_STARTUP_DELAY=5000`): radio and budget spent at each wake. The likely cause, not proven, of
+  the 16.3 s sync in the emulator.
 - A Home key gesture for this sync.
 - An automatic page turn may turn the page right after « Rester ici ».
 - Never exercised: no memory when the question opens, and the menu entry on an empty chapter.

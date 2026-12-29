@@ -71,7 +71,7 @@ void wakeSyncEnded();
 `tick()`'s switch-off for it is logged as `wifi off: wake`; "setting" and "usb" keep their reasons. `wakeSyncEnded()`
 sets `checkNow`.
 
-- [ ] **Step 1: failing tests** in `WifiPolicyTest.cpp`, the radio switched on by the manager, `useStarted(0)` then
+- [x] **Step 1: failing tests** in `WifiPolicyTest.cpp`, the radio switched on by the manager, `useStarted(0)` then
   `useEnded(1000)` then `offAfterUse()`:
   - `OffAfterUseSkipsTheIdleDelay`: `tick(1001, r, Screen::Reading, true)` is `SwitchOff` for `Connected` and for `On`;
     `offAfterUsePending()` is false after it.
@@ -82,8 +82,8 @@ sets `checkNow`.
   - `OffAfterUseForgottenOnABusyScreen`: `tick(…, Screen::Busy, true)` is `None`, then `tick(…, Screen::Reading, true)`
     is `None` too.
   - `OffAfterUseForgottenByAModeChange`: `setMode(WifiMode::Always, Radio::Connected)`: not pending.
-- [ ] **Step 2:** run them, they fail to compile or fail; implement in the policy; they pass.
-- [ ] **Step 3:** `wakeSyncEnded()` in the manager; x4pro build; commit.
+- [x] **Step 2:** run them, they fail to compile or fail; implement in the policy; they pass.
+- [x] **Step 3:** `wakeSyncEnded()` in the manager; x4pro build; commit.
 
 ## Task 2: the trigger
 
@@ -115,27 +115,27 @@ bool syncOnWake();
 void opened(const std::string& path);
 ```
 
-- [ ] **Step 1: failing test** in `SyncLogTest`: `syncLogStart(…, SyncTrigger::Wake, "book open, no downloads")` is
+- [x] **Step 1: failing test** in `SyncLogTest`: `syncLogStart(…, SyncTrigger::Wake, "book open, no downloads")` is
   `2026-12-02 19:03:48 sync wake (book open, no downloads)`; `syncLogEnd(…, SyncTrigger::Wake, "ok", 3, true)` is
   `2026-12-02 19:03:48 sync wake: ok after 3 s, Wi-Fi asked`. Then the enum and its name.
-- [ ] **Step 2: the worker.** A `Wake` pass gets `.deadline = millis() + SHORT_SYNC_BUDGET_MS`, taken when the pass
+- [x] **Step 2: the worker.** A `Wake` pass gets `.deadline = millis() + SHORT_SYNC_BUDGET_MS`, taken when the pass
   starts. When the task ends (no further pass) and its last pass ran as `Wake`, it calls `wifi::wakeSyncEnded()`, after
   the critical section that clears `taskRunning`. Merging is unchanged: a manual request wins.
-- [ ] **Step 3: the hooks.** `syncOnWake()`: `wifi::allowAutomaticJoin()`, then the battery check of `syncOnSleep()`,
+- [x] **Step 3: the hooks.** `syncOnWake()`: `wifi::allowAutomaticJoin()`, then the battery check of `syncOnSleep()`,
   shared rather than copied, then `requestForBook(SyncTrigger::Wake)`. Log lines: `wake sync skipped: network not
   allowed`, `wake sync skipped: battery N%`. `allowAutomaticJoin()`'s own line becomes `automatic join not allowed: …`
   (no scenario waits for it).
-- [ ] **Step 4: `BookSync`.** `opened()` keeps `takeWake(path)`. In `step()`, once the page shown is the one drawn:
+- [x] **Step 4: `BookSync`.** `opened()` keeps `takeWake(path)`. In `step()`, once the page shown is the one drawn:
   - « Synchroniser » chosen: as today, and the pending wake sync is forgotten;
   - else a pending wake sync: wait while `worker::running()`, then `syncOnWake()`, once, whatever it answers. The page
     is not queued: it was at sleep;
   - its end: the received position is handled as for a manual sync (question, or silent adoption on the page shown), but
     no notice, `tellResult()` included. A manual sync asked meanwhile brings the notices back.
   `due()` covers the pending wake sync.
-- [ ] **Step 5: the calls.** `main.cpp`, in the branch of `setup()` that reopens the book after a sleep:
+- [x] **Step 5: the calls.** `main.cpp`, in the branch of `setup()` that reopens the book after a sleep:
   `noteWake(path)` only when `resume == BootResume::SplashlessWake`. `EpubReaderActivity::loadBook()`:
-  `bookSync.opened(epub->getPath())` next to `jumpToApply()`.
-- [ ] **Step 6:** host tests, x4pro and simulator builds; commit.
+  `bookSync.opened(bookPath)` at the start of `loadBook()`, so that a failed opening drops the note.
+- [x] **Step 6:** host tests, x4pro and simulator builds; commit.
 
 ## Task 3: end-to-end scenarios
 
@@ -145,23 +145,23 @@ A new `book_wake(env, card)` in `book()`, before `book_end()`. Each run starts f
 `CROSSPOINT_SIM_WAKE_REASON=power`, and ends asleep in it when the next one needs that. `Card.run()` takes extra
 environment for this.
 
-- [ ] Another device moves the book, wake, « Y aller »: the page is there, `sync.log` has
+- [x] Another device moves the book, wake, « Y aller »: the page is there, `sync.log` has
   `sync wake (book open, no downloads)` then `sync wake: ok`, and no `Synchronisation` notice shows. `wifi off: wake`
   comes within 4 s of the end of the sync (the manager's check is every 3 s).
-- [ ] The same with « Rester ici », then sleep: the server ends on the page here.
-- [ ] Nothing new on the server: no question, no notice.
-- [ ] The same card without `CROSSPOINT_SIM_WAKE_REASON`: no `sync wake`.
-- [ ] Settings `{"wifi": "off"}`: `wake sync skipped: network not allowed`, no `sync wake` in `sync.log`, no
+- [x] The same with « Rester ici », then sleep: the server ends on the page here.
+- [x] Nothing new on the server: no question, no notice.
+- [x] The same card without `CROSSPOINT_SIM_WAKE_REASON`: no `sync wake`.
+- [x] Settings `{"wifi": "off"}`: `wake sync skipped: network not allowed`, no `sync wake` in `sync.log`, no
   `wifi on`.
-- [ ] `CROSSPOINT_SIM_WIFI_CONNECT=fail`: `sync wake: offline`, then `automatic syncs paused: no network`; the sleep that
+- [x] `CROSSPOINT_SIM_WIFI_CONNECT=fail`: `sync wake: offline`, then `automatic syncs paused: no network`; the sleep that
   follows skips its sync.
-- [ ] Through `dev/slow_proxy.py`, the reply held 30 s: pages turn meanwhile; `sync wake: stopped after` 19 to 21 s; no
+- [x] Through `dev/slow_proxy.py`, the reply held 20.3 s: pages turn meanwhile; `sync wake: stopped after` 19 to 21 s; no
   pause.
-- [ ] Reply held 8 s: sleep during the sync: it stops, then the device sleeps; and « Synchroniser » chosen during it: a
+- [x] Reply held 8 s: sleep during the sync: it stops, then the device sleeps; and « Synchroniser » chosen during it: a
   `sync manual` follows, its notice shows, no `wifi off: wake`.
-- [ ] Reply held 8 s, a network screen opened from the reader during the sync: no `wifi off: wake`.
-- [ ] Settings `{"wifi": "always"}`: `wifi on: boot`, then `sync wake: ok`, no `wifi off`.
-- [ ] The whole `mise run e2e-readerhub` and `mise run emu-readerhub` pass; `AGENTS.md` describes the wake sync and the
+- [x] Reply held 8 s, a network screen opened from the reader during the sync: no `wifi off: wake`.
+- [x] Settings `{"wifi": "always"}`: `wifi on: boot`, then `sync wake: ok`, no `wifi off`.
+- [x] The whole `mise run e2e-readerhub` and `mise run emu-readerhub` pass; `AGENTS.md` describes the wake sync and the
   scenarios; commit.
 
 The pause kept across a sleep is in RTC memory, which the simulator loses: the wake during a pause is tried on the
@@ -169,7 +169,7 @@ X4 Pro, and its rule is `NoNetworkPausesAutomatic`.
 
 ## Task 4: before the merge
 
-- [ ] eink-qemu, HTTPS test build, a wake in the 53 KB chapter with pages turned during the sync, three runs: DRAM low
+- [x] eink-qemu, HTTPS test build, a wake in the 53 KB chapter with pages turned during the sync, three runs: DRAM low
   point and failures added to `benchmarks.md`. A failed sync or layout: stop, the main session reports to Gabriel.
 - [ ] Final review of the whole branch, CI green.
 - [ ] On the X4 Pro, with Gabriel's agreement for the flash: read on the Kobo, wake in the same book and answer; pages

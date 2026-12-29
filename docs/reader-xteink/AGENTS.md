@@ -306,8 +306,10 @@ Sync at wake (same design): a wake from sleep that reopens a reader-hub book sta
 sync without a manual gesture and without queueing the page (sleep did): `sync wake (book open, no downloads)`, 20 s at
 most, Wi-Fi join included, no notice, only the question. Not after a restart, a flash or a crash, not when the opening
 failed, not in the `off` position without a connection, not during the pause nor below 20 % of battery. A radio its
-join switched on goes off as soon as it ends, unless in `always`, another sync was asked meanwhile or a network screen
-is in front. "Synchroniser" chosen before or during it brings the notices back. In the simulator a boot is a wake only
+join switched on goes off as soon as it ends, unless in `always`, another sync was asked meanwhile or a screen that may
+use the network is in front. Any screen counts as one that may, except those `classifyScreen()` lists as `Offline` (the
+file browser, the image viewer, some settings screens): they stop a sync and leave the radio to the Wi-Fi manager.
+"Synchroniser" chosen before or during it brings the notices back. In the simulator a boot is a wake only
 with `CROSSPOINT_SIM_WAKE_REASON=power` and a card that slept in the book; the pause kept across a sleep is in RTC
 memory, which the simulator loses.
 
@@ -357,13 +359,15 @@ to use another clone or worktree):
   in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once. Then
   the sync at wake, `readerhub-book-wake*`: `-wake-sleep` makes a card asleep in the book, from which every other one
   starts, woken: `-wake` (nothing new: no question, the radio off within 4 s), `-wake-quiet` (no wake, or position
-  `off`: no sync), `-wake-fail` (no network: the pause, no sleep sync), `-wake-always`; through the proxy,
-  `-wake-slow` (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause) and, held 8 s, `-wake-suspend` (sleep during
-  it), `-wake-ask` ("Synchroniser" during it) and `-wake-network` (KOReader's sync opened during it: the radio stays
-  on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered there: the pause across a
-  sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot interrupt one. On the device
-  the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer should end `unreachable` about
-  15 s after the join, with no pause.
+  `off`: no sync), `-wake-fail` (no network: the pause, no sleep sync), `-wake-browse` (join still failing: Home, the
+  file browser, which stops the sync, and back: the radio goes off, no pause), `-wake-always`; through the proxy,
+  `-wake-slow` (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause) and, held 8 s,
+  `-wake-suspend` (sleep during it), `-wake-ask` ("Synchroniser" during it) and `-wake-network` (KOReader's sync opened
+  during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered
+  there: the pause across a sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot
+  interrupt one. On the device the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer
+  should end `unreachable` about 15 s after the join, with no pause. That holds only when the join takes under about
+  5 s; else the 20 s budget ends the sync first, as `stopped`.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a
