@@ -509,10 +509,16 @@ def book_wake(env, card):
         assert added.startswith(history), "sync.log was rotated or rewritten"
         return log, added[len(history):]
 
+    def no_notice(log):
+        """Neither the "syncing" notice nor a result (SyncText.cpp), in French."""
+        shown = re.search(r"SCREEN: .*(Synchronis|Hors ligne|Serveur injoignable|Jeton refusé|Échec de la synchro"
+                          r"|Interrompue|Wi-Fi éteint|En pause).*", log)
+        assert not shown, f"the wake sync showed a notice: {shown.group(0)}"
+
     def synced(log, added):
         check_log(added, r"sync wake \(book open, no downloads\)$", 1, "a sync without downloads at wake")
         check_log(added, r"sync wake: ok", 1, "it succeeds")
-        assert not re.search(r"SCREEN: .*Synchronis", log), "the wake sync showed a notice"
+        no_notice(log)
 
     def switched_off(log):
         gap = log_ms(log, r"wifi off: wake") - log_ms(log, r"sync outcome: ok")
@@ -537,11 +543,19 @@ def book_wake(env, card):
     check_log(added, r"sync wake: offline", 1, "no network at wake")
     check_log(added, r"automatic syncs paused: no network", 1, "the pause")
     check_log(added, r"sync sleep", 0, "paused: the sleep that follows skips its sync")
+    no_notice(log)
 
-    log, added = run("wake-slow", proxy="30", CROSSPOINT_SIM_WAIT_TIMEOUT_MS="40000")
-    seconds = int(re.search(r"sync wake: stopped after (\d+) s", added).group(1))
-    assert 19 <= seconds <= 21, f"the wake sync stopped after {seconds} s"
-    check_log(added, r"automatic syncs paused", 0, f"the reply held, stopped after {seconds} s: no pause")
+    # Held past the 20 s budget, but not to 21 s, where the simulator's curl gives up on a silent socket (the HTTP
+    # timeout, which the budget does not shorten below 15 s of it).
+    log, added = run("wake-slow", proxy="20.3")
+    on = log_ms(log, r"wifi on: auto")
+    replied = log_ms(log, r"sync request: HTTP 200", on)
+    stopped = log_ms(log, r"sync outcome: stopped", replied)
+    assert 20000 <= stopped - on <= 21000, f"the wake sync stopped {stopped - on} ms after the radio went on"
+    print(f"the reply past the budget: stopped {stopped - on} ms after the radio went on")
+    check_log(added, r"sync wake: stopped", 1, "the outcome")
+    check_log(added, r"automatic syncs paused", 0, "no pause")
+    no_notice(log)
     held = log[log.index("joining"):log.index("sync outcome: stopped")]
     pages = re.findall(r"^\[SIM\] SCREEN: .*\| (\d+/\d+) +\d+%$", held, re.M)
     assert len(set(pages)) > 1, f"pages did not turn during the wake sync: {pages}"
@@ -582,6 +596,7 @@ def book_wake(env, card):
 
     move_elsewhere(env, 1, 0.5)
     log, added = run("wake-stay")
+    synced(log, added)
     assert answers_logged(log) == ["stay here"]
     here = re.search(r"stayed on spine (\d+) fraction ([0-9.]+), queued", log).groups()
     here = (int(here[0]), float(here[1]))

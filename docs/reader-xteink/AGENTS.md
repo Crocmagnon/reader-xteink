@@ -358,10 +358,12 @@ to use another clone or worktree):
   the sync at wake, `readerhub-book-wake*`: `-wake-sleep` makes a card asleep in the book, from which every other one
   starts, woken: `-wake` (nothing new: no question, the radio off within 4 s), `-wake-quiet` (no wake, or position
   `off`: no sync), `-wake-fail` (no network: the pause, no sleep sync), `-wake-always`; through the proxy,
-  `-wake-slow` (reply held 30 s: pages turn, stopped at 20 s, no pause) and, held 8 s, `-wake-suspend` (sleep during
+  `-wake-slow` (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause) and, held 8 s, `-wake-suspend` (sleep during
   it), `-wake-ask` ("Synchroniser" during it) and `-wake-network` (KOReader's sync opened during it: the radio stays
   on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered there: the pause across a
-  sleep and the battery under 20 %.
+  sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot interrupt one. On the device
+  the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer should end `unreachable` about
+  15 s after the join, with no pause.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a

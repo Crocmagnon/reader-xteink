@@ -1,9 +1,9 @@
-# Through dev/slow_proxy.py sync 30, CROSSPOINT_SIM_WAIT_TIMEOUT_MS=40000: pages turn while the reply is awaited,
-# then the sync stops at its 20 s.
+# Through dev/slow_proxy.py sync 20.3: pages turn while the reply is awaited; it comes after the sync's 20 s, so the
+# sync ends stopped (the script checks it: the WAIT takes any outcome).
 0:WAIT:joining
 1000:LEFT
 2500:LEFT
 4000:RIGHT
-0:WAIT:sync outcome: stopped
+0:WAIT:sync outcome:
 5000:SHOT
 5500:QUIT
