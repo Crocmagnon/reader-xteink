@@ -1,6 +1,6 @@
 # Sync notices in a bottom banner
 
-Date: 2026-12-29 · Issue: https://github.com/Crocmagnon/reader-xteink/issues/96 · Status: proposed
+Date: 2026-12-29 · Issue: https://github.com/Crocmagnon/reader-xteink/issues/96 · Status: accepted (Gabriel, 2026-12-29)
 
 Model: reader-kobo's banner ([page](https://github.com/Crocmagnon/reader-kobo/pull/141),
 [sleep screen](https://github.com/Crocmagnon/reader-kobo/pull/142)). "Designer's call" marks a choice Gabriel has not
