@@ -186,9 +186,14 @@ restart is not a wake (fixed in `dev/device.py`).
 - Wake without Wi-Fi: `automatic syncs paused: no network`, `sync wake: offline after 11 s`, `wifi off: wake`. Second
   wake: nothing in `sync.log`, as expected.
 - "Synchroniser" just after the box's Wi-Fi was switched back on: the pause is lifted, `sync manual: offline after
-  11 s`. The network was probably not up yet; no successful sync after a pause was seen on the device.
-- Both wake syncs end under the 20 s.
+  11 s`; the network was probably not up yet. 43 minutes later: `sync manual: ok after 10 s`.
+- Pages turned during a wake sync: nothing wrong seen, `sync wake: ok after 12 s`, `wifi off: wake`.
+- Back to sleep as soon as the text shows: `sync wake: stopped after 0 s`, the sleep screen comes "very fast"
+  (Gabriel, not timed). The sleep sync that follows was cut by the next wake (`stopped after 6 s`).
+- CrossPoint's home, then the reader-hub screen, as soon as the text shows: the wake sync goes on (`ok after 13 s`),
+  then `sync auto: ok after 8 s`. No `wifi off: wake`, as another sync was asked meanwhile.
+- Every wake sync ends under the 20 s.
 
-Not tried on the device: the file browser opened during the join (the try left no `sync wake` line; covered in the
-simulator by `readerhub-book-wake-browse`), pages turned during the sync, back to sleep right after a wake, the 20 %
-battery rule.
+Not tried on the device: the file browser opened during the join (covered in the simulator by
+`readerhub-book-wake-browse`), the 20 % battery rule. An earlier try left no `sync wake` line, only a `sync auto`: the
+book was probably left before its text showed; not proven.
