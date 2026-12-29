@@ -26,7 +26,7 @@ bool BookSync::due() const { return wanted || ((wake || asked) && !worker::runni
 
 bool BookSync::expire() {
   if (notice.empty() || millis() - noticeAt < ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) return false;
-  if (asked && worker::running()) return false;
+  if (asked) return false;
   RenderLock lock(RenderLock::Mode::Try);  // draw() reads the notice
   if (!lock.ownsLock()) return false;
   notice.clear();
