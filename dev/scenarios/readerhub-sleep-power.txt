@@ -6,4 +6,4 @@
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
 1500:SLEEP
 0:WAIT:sleep sync: last sync
-100:POWER:5000
+100:POWER:20000
