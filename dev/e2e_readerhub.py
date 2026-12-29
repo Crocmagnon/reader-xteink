@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """reader-hub end to end against reader-hub's local stack (READER_HUB_REPO, default
 ~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
-  mise run e2e-readerhub   simulator: read, sync, mark read, sync, browse, offline, open a book during a sync,
-                           automatic syncs and the Wi-Fi position, the sync from an open book and at wake, and
-                           its question; checks the server and the card's sync.log
-  mise run emu-readerhub   eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap)
-Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
-as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
+  mise run e2e-readerhub [group...]  simulator, all groups (GROUPS, at the end) or the named ones, side by side, each
+                                     on its own stack; checks the server and the card's sync.log. Output of a group:
+                                     dev/out/e2e/<group>/ (run.log, sim/<scenario>/)
+  mise run emu-readerhub             eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap). Reuses a
+                                     running stack, leaving the server as it found it, else starts and stops one
 """
-import contextlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zipfile, zlib
+import contextlib, fcntl, json, os, re, shutil, signal, socket, struct, subprocess, sys, time, uuid, zipfile, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+OUT = Path(os.environ.get("E2E_OUT") or ROOT / "dev/out")
 STACK = Path(os.environ.get("READER_HUB_REPO", Path.home() / "Projects/github.com/Crocmagnon/reader-hub")) / "dev/stack"
 sys.path.insert(0, str(STACK))
 sys.stdout.reconfigure(line_buffering=True)  # in order with the children's output
@@ -22,11 +22,10 @@ BOOK = "Three Stories"
 
 def stack_up() -> bool:
     """Reuses a running stack; else starts one. True when this run started it."""
-    env = STACK / "run/env"
-    if env.exists():
-        url = stack.read_env(str(env)).get("READER_HUB_URL", "")
+    if Path(stack.ENV_FILE).exists():
+        url = stack.read_env().get("READER_HUB_URL", "")
         if not (url and stack.answers(url + "/")):
-            sys.exit(f"{STACK}/run exists but reader-hub does not answer: run {STACK}/down.sh first")
+            sys.exit(f"{stack.RUN} exists but reader-hub does not answer: run {STACK}/down.sh first")
         print(f"reusing the running stack ({url})")
         return False
     print("starting reader-hub's local stack")
@@ -56,8 +55,8 @@ def sim(scenario, env, **extra):
     name = Path(scenario).stem
     print(f"--- {name}")
     subprocess.run(["mise", "run", "shell", "--", "python3", "dev/sim.py", "run", scenario], cwd=ROOT, check=True,
-                   env={**os.environ, **env, **extra})
-    return (ROOT / f"dev/out/sim/{name}/log.txt").read_text()
+                   env={**os.environ, **env, "SIM_OUT": str(OUT / "sim"), **extra})
+    return (OUT / f"sim/{name}/log.txt").read_text()
 
 
 @contextlib.contextmanager
@@ -95,7 +94,7 @@ def open_during_sync(env):
 
 
 def sync_log(name):
-    return (ROOT / f"dev/out/sim/{name}/sd/.reader-hub/sync.log").read_text()
+    return (OUT / f"sim/{name}/sd/.reader-hub/sync.log").read_text()
 
 
 def check_log(text, pattern, count, what):
@@ -106,7 +105,7 @@ def check_log(text, pattern, count, what):
 
 def seeded(name, settings):
     """A copy of dev/sd/ with /.reader-hub/settings.json, for SIM_SD_SEED."""
-    seed = ROOT / f"dev/out/seed-{name}"
+    seed = OUT / f"seed-{name}"
     shutil.rmtree(seed, ignore_errors=True)
     shutil.copytree(ROOT / "dev/sd", seed)
     (seed / ".reader-hub").mkdir(exist_ok=True)
@@ -116,9 +115,9 @@ def seeded(name, settings):
 
 def home_key_seed():
     """Part 1's SD with the Home key's tap set to reader-hub (HomeButtonAction::ReaderHub), French UI."""
-    seed = ROOT / "dev/out/seed-home-key"
+    seed = OUT / "seed-home-key"
     shutil.rmtree(seed, ignore_errors=True)
-    shutil.copytree(ROOT / "dev/out/sim/readerhub-e2e/sd", seed)
+    shutil.copytree(OUT / "sim/readerhub-e2e/sd", seed)
     (seed / ".crosspoint/settings.json").write_text(json.dumps({"language": "FR", "homeButtonTapAction": 13}))
     return str(seed)
 
@@ -126,30 +125,30 @@ def home_key_seed():
 def wake_on_screen(env, closed, seed):
     """Sleep on the reader-hub screen, wake there without a sync; sleep from Home, nothing left for the next wake."""
     sim("dev/scenarios/readerhub-wake-sleep.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
-    slept = ROOT / "dev/out/seed-wake"
+    slept = OUT / "seed-wake"
     shutil.rmtree(slept, ignore_errors=True)
-    shutil.copytree(ROOT / "dev/out/sim/readerhub-wake-sleep/sd", slept)
+    shutil.copytree(OUT / "sim/readerhub-wake-sleep/sd", slept)
     log = sim("dev/scenarios/readerhub-wake.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", SIM_SD_SEED=str(slept))
     assert "automatic sync:" not in log, "a sync started at the wake"
-    assert not (ROOT / "dev/out/sim/readerhub-wake/sd/.reader-hub/wake-screen").exists(), "wake file left after Home"
+    assert not (OUT / "sim/readerhub-wake/sd/.reader-hub/wake-screen").exists(), "wake file left after Home"
     log = sim("dev/scenarios/readerhub-wake-back.txt", env, READER_HUB_URL=closed, SIM_SD_SEED=str(slept))
     assert "woke on the reader-hub screen" not in log, "Back held, yet woke on the reader-hub screen"
-    assert not (ROOT / "dev/out/sim/readerhub-wake-back/sd/.reader-hub/wake-screen").exists(), "wake file left, Back held"
+    assert not (OUT / "sim/readerhub-wake-back/sd/.reader-hub/wake-screen").exists(), "wake file left, Back held"
     print("wake: the reader-hub screen, no sync; none after sleeping from Home or waking with Back held")
 
 
-def automatic(env):
-    """reader-kobo's triggers, the pause and the Wi-Fi position."""
-    try:
-        with slow_proxy(env["READER_HUB_URL"], "sync") as url:
-            sim("dev/scenarios/readerhub-triggers.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
-    finally:
-        reset()  # the marked document
+def triggers(env):
+    """reader-kobo's triggers of an automatic sync."""
+    with slow_proxy(env["READER_HUB_URL"], "sync") as url:
+        sim("dev/scenarios/readerhub-triggers.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
     log = sync_log("readerhub-triggers")
     # The tap during the back trigger's pass (marked meanwhile) and the one held while the book opened; the pass
     # asked meanwhile never started.
     check_log(log, r"sync manual$", 2, "Sync during a pass stays manual; no pass starts with a book in front")
 
+
+def wifi(env):
+    """The pause and the Wi-Fi position."""
     sim("dev/scenarios/readerhub-pause.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail")
     log = sync_log("readerhub-pause")
     check_log(log, r"sync auto: offline", 1, "one automatic join attempt")
@@ -163,7 +162,7 @@ def automatic(env):
     check_log(log, r"sync sleep", 0, '"off": no sleep sync')
 
     log = sim("dev/scenarios/readerhub-wifi-popup.txt", env, SIM_LANGUAGE="FR")
-    settings = json.loads((ROOT / "dev/out/sim/readerhub-wifi-popup/sd/.reader-hub/settings.json").read_text())
+    settings = json.loads((OUT / "sim/readerhub-wifi-popup/sd/.reader-hub/settings.json").read_text())
     assert settings["wifi"] == "off", settings
     print('settings.json: "off"')
     check_log(log, r"^\[\d+\] .*wifi position off$", 2, "the same position chosen again writes nothing")
@@ -278,8 +277,9 @@ def epub_opf(path):
         return z.read("OEBPS/content.opf")
 
 
-def sleep_band(env, card):
+def sleep_band(env):
     """The sleep screen's band, per screen and when no sync runs. Without a cover, "cover" shows the default screen."""
+    card = read_book(env)
     aged = card_copy("band-aged", card)
     subprocess.run([sys.executable, "dev/readerhub_age.py", str(aged), "7200"], cwd=ROOT, check=True)
 
@@ -297,15 +297,12 @@ def sleep_band(env, card):
     covered = card_copy("band-covered", aged)
     give_cover(covered)
     position = server_position()
-    try:
-        log = run(covered, cover)
-    finally:
-        # The new file reopens at its start, and the sync sends that: reset() cannot mark a book at 0 % unread.
-        move_elsewhere(env, *position)
+    log = run(covered, cover)
+    move_elsewhere(env, *position)  # the new file reopened at its start, and the sync sent that
     assert log.count("Rendering sleep cover") == 2, "the cover, both times"
     band_drawn(log, "Synchronisé à")
     # The screen's text does not tell the gray planes, drawn last. This cover is white at the bottom.
-    assert black_at_bottom(ROOT / "dev/out/sim/readerhub-sleep-band/shot-1.png"), "no band in the cover's grays"
+    assert black_at_bottom(OUT / "sim/readerhub-sleep-band/shot-1.png"), "no band in the cover's grays"
     log = run(aged, custom)
     assert "sync outcome: ok" in log
     no_band(log)
@@ -340,7 +337,7 @@ def sleep_cut(env, seed):
     check_log(text, r"automatic syncs paused", 0, "a stopped sync sets no pause")
     assert same_position(server_position(), cut), (server_position(), cut)
 
-    slept = card_copy("sleep-cut", ROOT / "dev/out/sim/readerhub-sleep-cut/sd")
+    slept = card_copy("sleep-cut", OUT / "sim/readerhub-sleep-cut/sd")
     log = sim("dev/scenarios/readerhub-sleep-resume.txt", env, SIM_SD_SEED=str(slept))
     back = queued_page(log, "closed")
     print(f"server before {before}, cut sync {cut}, page back {back}, server after {server_position()}")
@@ -363,7 +360,7 @@ def sleep_short(env, seed):
     text = sync_log("readerhub-sleep")
     check_log(text, r"sync sleep \(queue, no downloads\)$", 1, "the sleep sync is short")
     check_log(text, r"sync sleep: ok", 1, "it succeeds")
-    sd = ROOT / "dev/out/sim/readerhub-sleep/sd"
+    sd = OUT / "sim/readerhub-sleep/sd"
     assert not (sd / ".reader-hub" / removed).exists(), "the short sync downloaded a file"
     assert last_sync_time(sd) == last_sync_time(planted), "the short sync, a file missing, counted as the last sync"
 
@@ -378,7 +375,7 @@ def sleep_short(env, seed):
 def mark_new(env, seed):
     """The book in progress marked unread from the list stays unread once reopened and closed; a footnote's way back,
     left by closing the book on a note, is forgotten too (Back then leaves the reader)."""
-    planted = ROOT / "dev/out/seed-mark-new"
+    planted = OUT / "seed-mark-new"
     shutil.rmtree(planted, ignore_errors=True)
     shutil.copytree(seed["SIM_SD_SEED"], planted)
     (progress,) = planted.glob(".crosspoint/epub_*/progress.bin")
@@ -395,7 +392,7 @@ def mark_new(env, seed):
 
 def book_percent(spine, fraction):
     """The percentage CrossPoint shows for that position in the stack's book (Epub::calculateProgress)."""
-    with zipfile.ZipFile(STACK / "run/books/three-stories/three-stories.epub") as z:
+    with zipfile.ZipFile(Path(stack.RUN) / "books/three-stories/three-stories.epub") as z:
         opf = z.read("OEBPS/content.opf").decode()
         hrefs = dict(re.findall(r'<item id="([^"]+)" href="([^"]+)"', opf))
         sizes = [z.getinfo("OEBPS/" + hrefs[i]).file_size for i in re.findall(r'<itemref idref="([^"]+)"', opf)]
@@ -434,7 +431,7 @@ def removed_book(sd):
 
 
 def card_copy(name, sd):
-    seed = ROOT / f"dev/out/seed-{name}"
+    seed = OUT / f"seed-{name}"
     shutil.rmtree(seed, ignore_errors=True)
     shutil.copytree(sd, seed)
     return seed
@@ -461,7 +458,7 @@ class Card:
             log = sim(f"dev/scenarios/{name}.txt", self.env, SIM_SD_SEED=str(seed), **language,
                       **({"READER_HUB_URL": url} if url else {}), **env)
         if keep:
-            self.sd = ROOT / f"dev/out/sim/{name}/sd"
+            self.sd = OUT / f"sim/{name}/sd"
         return log
 
 
@@ -472,10 +469,9 @@ def answers_logged(log):
 
 def status_after_sleep(env):
     """Issue 92: a book never started, read and put to sleep open, shows "En cours" out of network."""
-    reset()
     sim("dev/scenarios/readerhub-book-status-sleep.txt", env)
     assert manifest_doc(BOOK)["state"]["status"] == "reading", "the sleep sync sent no position"
-    slept = card_copy("book-status", ROOT / "dev/out/sim/readerhub-book-status-sleep/sd")
+    slept = card_copy("book-status", OUT / "sim/readerhub-book-status-sleep/sd")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         sim("dev/scenarios/readerhub-book-status.txt", env, SIM_SD_SEED=str(slept), SIM_LANGUAGE="FR",
@@ -483,7 +479,14 @@ def status_after_sleep(env):
     print('list out of network: "En cours"')
 
 
-def book_sync(env, card):
+def book_sync(env):
+    card = Card(env, card_copy("book-start", read_book(env)))
+    book_asked(env, card)
+    book_unsaved(env, card)
+    book_during_sync(env, card)
+
+
+def book_asked(env, card):
     """The sync asked from the open book, in both menu styles: the page is sent, nothing is downloaded."""
     removed = removed_book(card.sd)
     for scenario, settings in (("sync", None), ("sync-list", {"readerMenuStyle": 0})):
@@ -540,8 +543,9 @@ def book_during_sync(env, card):
     print("another book opened: the sync stopped")
 
 
-def book_question(env, card):
+def book_question(env):
     """The question about a position written by another device, and its three answers."""
+    card = Card(env, card_copy("book-start", read_book(env)))
     other = (2, 0.5)
     move_elsewhere(env, *other)
     log = card.run("go")
@@ -590,70 +594,85 @@ def book_question(env, card):
     assert answers_logged(log) == ["go there"]
     assert same_position(server_position(), other), server_position()
     print("held finger: its release answered nothing, the next tap did")
+    book_end(env, card)
 
 
-def book_wake(env, card):
-    """The sync a wake in the book starts. Every run starts from the same card, asleep in it."""
-    before = position_rev()
-    log = card.run("wake-sleep", keep=False)
-    assert position_rev() > before and same_position(server_position(), queued_page(log, "closed")), \
-        "the sleep sync sent no page"
-    wake = Card(env, card_copy("book-wake", ROOT / "dev/out/sim/readerhub-book-wake-sleep/sd"))
-    history = (wake.sd / ".reader-hub/sync.log").read_text()
+class SleptCard:
+    """A card asleep in the book: every run() starts from it, a wake unless said otherwise."""
 
-    def run(scenario, woken=True, **options):
+    def __init__(self, env):
+        card = Card(env, card_copy("book-start", read_book(env)))
+        before = position_rev()
+        log = card.run("wake-sleep", keep=False)
+        assert position_rev() > before and same_position(server_position(), queued_page(log, "closed")), \
+            "the sleep sync sent no page"
+        self.card = Card(env, card_copy("book-wake", OUT / "sim/readerhub-book-wake-sleep/sd"))
+        self.history = (self.card.sd / ".reader-hub/sync.log").read_text()
+
+    def run(self, scenario, woken=True, **options):
         """The serial log and the lines this run added to sync.log."""
         reason = {"CROSSPOINT_SIM_WAKE_REASON": "power"} if woken else {}
-        log = wake.run(scenario, keep=False, **reason, **options)
+        log = self.card.run(scenario, keep=False, **reason, **options)
         added = sync_log(f"readerhub-book-{scenario}")
-        assert added.startswith(history), "sync.log was rotated or rewritten"
-        return log, added[len(history):]
+        assert added.startswith(self.history), "sync.log was rotated or rewritten"
+        return log, added[len(self.history):]
 
-    # Either the "syncing" notice or a result (SyncText.cpp), in French.
-    notice = (r"Synchronis|Hors ligne|Serveur injoignable|Jeton refusé|Échec de la synchro|Interrompue|Wi-Fi éteint"
-              r"|En pause")
 
-    def no_notice(log):
-        shown = next((s for s in screens(log) if re.search(notice, s)), None)
-        assert not shown, f"a notice without a wake sync: {shown}"
+# Either the "syncing" notice or a result (SyncText.cpp), in French.
+NOTICE = (r"Synchronis|Hors ligne|Serveur injoignable|Jeton refusé|Échec de la synchro|Interrompue|Wi-Fi éteint"
+          r"|En pause")
 
-    def noticed(log, result):
-        """The band: "Synchronisation…", then the result."""
-        shown = screens(log)
-        syncing = next((i for i, s in enumerate(shown) if "Synchronisation…" in s), None)
-        assert syncing is not None, "no notice during the wake sync"
-        assert any(result in s for s in shown[syncing + 1:]), f"no {result!r} after the sync"
 
-    def synced(log, added, question=False):
-        check_log(added, r"sync wake \(book open, no downloads\)$", 1, "a sync without downloads at wake")
-        check_log(added, r"sync wake: ok", 1, "it succeeds")
-        if not question:
-            noticed(log, "Synchronisé à")
-            return
-        # The question takes the result's place, over a page without the band.
-        before = screens(log[:log.index("Entering activity: PositionQuestion")])
-        assert any("Synchronisation…" in s for s in before), "no notice during the wake sync"
-        assert not re.search(notice, before[-1]), f"the question opened over a notice: {before[-1]}"
+def no_notice(log):
+    shown = next((s for s in screens(log) if re.search(NOTICE, s)), None)
+    assert not shown, f"a notice without a wake sync: {shown}"
 
-    def switched_off(log):
-        gap = log_ms(log, r"wifi off: wake") - log_ms(log, r"sync outcome: ok")
-        assert 0 <= gap <= 4000, f"radio off {gap} ms after the wake sync"
-        print(f"radio off {gap} ms after the wake sync")
 
+def noticed(log, result):
+    """The band: "Synchronisation…", then the result."""
+    shown = screens(log)
+    syncing = next((i for i, s in enumerate(shown) if "Synchronisation…" in s), None)
+    assert syncing is not None, "no notice during the wake sync"
+    assert any(result in s for s in shown[syncing + 1:]), f"no {result!r} after the sync"
+
+
+def synced(log, added, question=False):
+    check_log(added, r"sync wake \(book open, no downloads\)$", 1, "a sync without downloads at wake")
+    check_log(added, r"sync wake: ok", 1, "it succeeds")
+    if not question:
+        noticed(log, "Synchronisé à")
+        return
+    # The question takes the result's place, over a page without the band.
+    before = screens(log[:log.index("Entering activity: PositionQuestion")])
+    assert any("Synchronisation…" in s for s in before), "no notice during the wake sync"
+    assert not re.search(NOTICE, before[-1]), f"the question opened over a notice: {before[-1]}"
+
+
+def switched_off(log):
+    gap = log_ms(log, r"wifi off: wake") - log_ms(log, r"sync outcome: ok")
+    assert 0 <= gap <= 4000, f"radio off {gap} ms after the wake sync"
+    print(f"radio off {gap} ms after the wake sync")
+
+
+def book_wake(env):
+    """The sync a wake in the book starts, with nothing new on the server."""
+    run = SleptCard(env).run
     log, added = run("wake")
     synced(log, added)
     switched_off(log)
     assert "PositionQuestion" not in log, "a question, with nothing new on the server"
-    assert not re.search(notice, screens(log)[-1]), "the result did not leave by itself"
+    assert not re.search(NOTICE, screens(log)[-1]), "the result did not leave by itself"
 
     log, added = run("wake-quiet", woken=False)
     assert "Entering activity: EpubReader" in log
     check_log(added, r"sync wake|wifi on", 0, "not a wake: no sync")
     assert "wake sync" not in log
+    no_notice(log)
 
     log, added = run("wake-quiet", files={".reader-hub/settings.json": {"wifi": "off"}})
     assert "wake sync skipped: network not allowed" in log
     check_log(added, r"sync wake|wifi on", 0, '"off": no wake sync')
+    no_notice(log)
 
     log, added = run("wake-fail", CROSSPOINT_SIM_WIFI_CONNECT="fail")
     check_log(added, r"sync wake: offline", 1, "no network at wake")
@@ -685,6 +704,10 @@ def book_wake(env, card):
     last = screens(held)[-1]
     assert "Synchronisation…" in last and f"| {pages[-1]} " in last, f"no notice on the page turned to: {last}"
 
+
+def book_wake_during(env):
+    """What happens during that sync, then its question about a position written by another device."""
+    run = SleptCard(env).run
     log, added = run("wake-suspend", proxy="8")
     check_log(added, r"sync wake: stopped", 1, "sleep stops the wake sync")
     assert "sync worker: stop (asked to stop)" in log
@@ -741,24 +764,15 @@ def book_end(env, card):
     print("end screen: no sync entry")
 
 
-def book(env):
-    status_after_sleep(env)
-    reset()
+def read_book(env):
+    """The journey's first part, on a server where the book is unread; returns its card, the book in progress."""
     sim("dev/scenarios/readerhub-e2e.txt", env)
-    card = Card(env, card_copy("book-start", ROOT / "dev/out/sim/readerhub-e2e/sd"))
-    sleep_band(env, card.sd)
-    book_sync(env, card)
-    book_unsaved(env, card)
-    book_during_sync(env, card)
-    book_question(env, card)
-    book_wake(env, card)
-    book_end(env, card)
-    reset()
+    return OUT / "sim/readerhub-e2e/sd"
 
 
-def e2e(env):
-    reset()  # a previous run stopped half-way
-    log = sim("dev/scenarios/readerhub-e2e.txt", env)
+def journey(env):
+    card = read_book(env)
+    log = (card.parent / "log.txt").read_text()
     spine, fraction = re.search(r"closed: spine (\d+) fraction ([0-9.]+), 1 queued", log).groups()
     d = wait_for(lambda: manifest_doc(BOOK), f"{BOOK} on the server")
     pos = d["state"]["position"]
@@ -768,16 +782,21 @@ def e2e(env):
     assert pos["spine"] == int(spine) and abs(pos["fraction"] - float(fraction)) < 1e-4, pos
     assert pos["file"] == d["file"], "position written for another version"
 
-    seed = {"SIM_SD_SEED": str(ROOT / "dev/out/sim/readerhub-e2e/sd")}
+    seed = {"SIM_SD_SEED": str(card)}
     sleep_short(env, seed)  # before the server's book is moved and its cycle changed
     list_progress(env, seed)
     mark_new(env, seed)
     # From the card that knows the new cycle: part 1's would send mark_read in a stale cycle.
-    sim("dev/scenarios/readerhub-e2e-read.txt", env, SIM_SD_SEED=str(ROOT / "dev/out/sim/readerhub-mark-new/sd"))
+    sim("dev/scenarios/readerhub-e2e-read.txt", env, SIM_SD_SEED=str(OUT / "sim/readerhub-mark-new/sd"))
     wait_for(lambda: manifest_doc(BOOK) is None, f"{BOOK} read on the server")
     wait_for(lambda: (bookorbit_book(BOOK)["readStatus"] or {}).get("status") == "read", "BookOrbit's book read")
     print(f"server: {BOOK} read (left the not-read libraries; BookOrbit says read)")
 
+
+def offline(env):
+    status_after_sleep(env)
+    reset()
+    seed = {"SIM_SD_SEED": str(read_book(env))}
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         closed = f"http://127.0.0.1:{s.getsockname()[1]}"  # bound, never listening: refused
@@ -790,15 +809,13 @@ def e2e(env):
     assert re.search(r"sync manual: offline after \d+ s", log), log
     print("sync.log: manual sync offline")
 
+
+def browse(env):
     stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
     with slow_proxy(env["READER_HUB_URL"], "sync") as url:
         sim("dev/scenarios/readerhub-browse.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
     reset()
-
     open_during_sync(env)
-    automatic(env)
-    book(env)
-    print("server reset: the book unread, bookmarks unarchived, no group")
 
 
 def emu_run(steps, env, seed):
@@ -817,9 +834,9 @@ def emu(env):
     seed = ROOT / "dev/out/emu/readerhub-seed"
     shutil.rmtree(seed, ignore_errors=True)
     shutil.copytree(ROOT / "dev/sd", seed)
-    shutil.copytree(ROOT / "dev/out/sim/readerhub-e2e/sd/.reader-hub", seed / ".reader-hub")
+    shutil.copytree(OUT / "sim/readerhub-e2e/sd/.reader-hub", seed / ".reader-hub")
     (seed / ".reader-hub/config.json").unlink()  # emu.py writes the guest's
-    shutil.copy(STACK / "run/books/three-stories/three-stories.epub", seed)  # the same book outside reader-hub
+    shutil.copy(Path(stack.RUN) / "books/three-stories/three-stories.epub", seed)  # the same book outside reader-hub
     emu_run("dev/emu-steps/readerhub.txt", env, seed)
     wait_for(lambda: manifest_doc(BOOK) is None, f"{BOOK} read on the server")
     wait_for(lambda: (bookorbit_book(BOOK)["readStatus"] or {}).get("status") == "read", "BookOrbit's book read")
@@ -829,18 +846,108 @@ def emu(env):
     reset()
 
 
-def main(mode):
-    started = stack_up()
+# Each runs on its own stack: scenarios that need what another left, card or server, go in the same group. The suite
+# lasts as long as the longest group plus a stack's start (about 35 s).
+GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
+          "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question, "book-wake": book_wake,
+          "book-wake-during": book_wake_during}
+
+
+def group(name):
+    """One group on its stack (STACK_RUN), in the process suite() starts for it."""
     try:
-        env = stack.read_env()
-        {"sim": e2e, "emu": emu}[mode](env)
-        print(f"PASS e2e-readerhub {mode}")
+        subprocess.run([str(STACK / "up.sh")], check=True, stdout=subprocess.DEVNULL)
+        GROUPS[name](stack.read_env())
     finally:
-        if started:
-            subprocess.run([str(STACK / "down.sh")], check=False, stdout=subprocess.DEVNULL)
+        subprocess.run([str(STACK / "down.sh")], check=False, stdout=subprocess.DEVNULL)
+
+
+def kill_left(out):
+    """Kills the group's processes still there: the toolchain shell puts an interrupted simulator out of reach of its
+    parent, but it keeps the environment."""
+    for process in Path("/proc").glob("[0-9]*"):
+        with contextlib.suppress(OSError):  # ended meanwhile, or another user's
+            if f"\0E2E_OUT={out}\0".encode() in b"\0" + (process / "environ").read_bytes():
+                os.kill(int(process.name), signal.SIGKILL)
+
+
+def clean(out, env):
+    """What a group left, if it could not stop its stack or a simulator itself."""
+    kill_left(out)
+    subprocess.run([str(STACK / "down.sh")], check=True, stdout=subprocess.DEVNULL, env=env)
+
+
+def suite(names):
+    """Runs the groups side by side; returns those that failed."""
+    out = ROOT / "dev/out/e2e"
+    out.mkdir(parents=True, exist_ok=True)
+    lock = (out / "lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # the groups inherit it: held until the last one ends
+    except BlockingIOError:
+        sys.exit("another e2e-readerhub is running, or stopping, in this worktree")
+
+    def group_env(name):
+        return {**os.environ, "STACK_RUN": str(out / name / "stack"), "E2E_OUT": str(out / name)}
+
+    start, running, failed = time.monotonic(), {}, []
+    try:
+        for name in GROUPS:  # all of them: a run killed with SIGKILL may have had others
+            clean(out / name, group_env(name))
+        for name in names:
+            shutil.rmtree(out / name, ignore_errors=True)
+            (out / name).mkdir()
+            with (out / name / "run.log").open("w") as log:
+                running[name] = subprocess.Popen([sys.executable, __file__, "group", name], env=group_env(name),
+                                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                                 pass_fds=[lock.fileno()])
+        print(f"{len(names)} groups started, output in {out}/<group>/run.log")
+        while running:
+            time.sleep(0.5)
+            for name in [n for n, p in running.items() if p.poll() is not None]:
+                process = running.pop(name)
+                print(f"{'FAIL' if process.returncode else 'PASS'} {name} after {time.monotonic() - start:.0f} s")
+                if process.returncode:
+                    failed.append(name)
+                    print("".join((out / name / "run.log").read_text().splitlines(keepends=True)[-30:]))
+    finally:
+        for process in running.values():
+            process.terminate()
+        for name, process in running.items():
+            process.wait()
+            kill_left(out / name)
+    return failed
+
+
+def stop(*_):
+    """Exits through the `finally` blocks, which stop what was started. `mise` passes a Ctrl-C on a second time: it must
+    not cut them short."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit("stopped")
+
+
+def main(mode, names):
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
+    if mode == "group":
+        group(*names)
+        return
+    if mode == "sim":
+        if failed := suite(names or GROUPS):
+            sys.exit(f"FAIL e2e-readerhub sim: {', '.join(failed)}")
+    else:
+        started = stack_up()
+        try:
+            emu(stack.read_env())
+        finally:
+            if started:
+                subprocess.run([str(STACK / "down.sh")], check=False, stdout=subprocess.DEVNULL)
+    print(f"PASS e2e-readerhub {mode}")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["sim"], ["emu"]):
-        sys.exit(__doc__)
-    main(sys.argv[1])
+    mode, *names = sys.argv[1:] or [""]
+    if mode not in ("sim", "group", "emu") or not set(names) <= set(GROUPS):
+        sys.exit(f"{__doc__}\nGroups: {', '.join(GROUPS)}")
+    main(mode, names)

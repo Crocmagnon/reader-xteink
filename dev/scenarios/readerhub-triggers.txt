@@ -1,8 +1,8 @@
 # Automatic syncs on the reader-hub screen, reader-kobo's triggers: entering it, coming back from a document,
 # marking a document read or unread; a Sync tap during a pass stays manual; no pass starts with a book in front.
 # Run with SIM_LANGUAGE=FR, a fresh SD, READER_HUB_URL on dev/slow_proxy.py <stack url> sync (each sync request
-# held 15 s, so the taps land during a sync). Marking changes the server: dev/e2e_readerhub.py runs it and puts
-# the server back.
+# held 15 s, so the taps land during a sync). Marking changes the server, which dev/e2e_readerhub.py's
+# group throws away.
 0:WAIT:Entering activity: Home
 # Browse Files, Library, reader-hub.
 500:DOWN

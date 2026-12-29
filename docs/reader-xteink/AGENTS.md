@@ -141,11 +141,11 @@ Scenarios (`dev/scenarios/`):
   libraries: `mise run e2e-readerhub` makes both (reader-hub's `dev/stack/stack.py hub group`), runs the scenario
   and puts the server back.
 - Automatic syncs and the Wi-Fi position, run by `mise run e2e-readerhub`, which also checks each run's `sync.log`
-  (`dev/e2e_readerhub.py`'s `automatic()`); environment as `readerhub-sync` with `SIM_LANGUAGE=FR`; a "seeded" SD is a
-  copy of `dev/sd/` with `/.reader-hub/settings.json` added, passed as `SIM_SD_SEED`:
+  (`dev/e2e_readerhub.py`'s `triggers()` and `wifi()`); environment as `readerhub-sync` with `SIM_LANGUAGE=FR`; a
+  "seeded" SD is a copy of `dev/sd/` with `/.reader-hub/settings.json` added, passed as `SIM_SD_SEED`:
   `readerhub-triggers.txt` (fresh SD, `READER_HUB_URL` on `dev/slow_proxy.py <stack url> sync`: entering the screen
   syncs, so does Back from a document; Sync then a mark during that sync make one more pass, manual, that sends it;
-  a pass asked before a book opens does not start; the script puts the server back), `readerhub-pause.txt`
+  a pass asked before a book opens does not start; it leaves a document marked on the server), `readerhub-pause.txt`
   (`CROSSPOINT_SIM_WIFI_CONNECT=fail`: one automatic attempt, then `En pause`; entering again tries no join; Sync
   joins again), `readerhub-wifi-off.txt` (seeded `{"wifi": "off", "wifi-idle-off": 0.05}`: entering joins nothing,
   `Wi-Fi éteint`; Sync joins; once the radio is off, the sleep sync is skipped before any hub work),
@@ -329,9 +329,21 @@ old base, so the old page cannot replace the newer one.
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):
 
-- `mise run e2e-readerhub`: starts the stack if it is not running (and stops it at the end only then), then on the
-  simulator: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues `set_position`, Sync sends
-  it; the script checks `POST /api/v1/sync` with the device token, `held` empty and no updates, shows the book `reading`
+- `mise run e2e-readerhub [group...]`: runs the groups of scenarios below side by side on the simulator, all of them or
+  the named ones (`GROUPS` at the end of `dev/e2e_readerhub.py`). Each has its own stack, which it starts and stops
+  (`STACK_RUN`,
+  Crocmagnon/reader-hub#132; a stack already running is neither used nor touched), and its own output,
+  `dev/out/e2e/<group>/`: `run.log`, `sim/<scenario>/`. One run at a time per worktree. All the groups:
+  about 2 min 30 on 16 cores (simulator already built), against about 14 min one after the other.
+  - While working on a PR, the implementer and the reviewers run only the groups the change touches. The full
+    `mise run e2e-readerhub` runs once, on the head about to be merged; it runs again only if the code changes after
+    that.
+  - The scenarios of a group follow each other: they share the book's position and status on the server, and some start
+    from the card another left. A new scenario goes in a group that leaves what it needs, or in a new one; keep the
+    longest group short, the suite lasts as long as it does.
+- What it runs. `journey` group: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues
+  `set_position`, Sync sends it; other groups start with it too, for its card; the script checks `POST /api/v1/sync`
+  with the device token, `held` empty and no updates, shows the book `reading`
   at the device's spine and fraction), `readerhub-sleep` (on a copy of that SD with another book's file removed: the
   short sleep sync sends the page just turned, the file stays missing and the last sync time unchanged),
   `readerhub-sleep-cut` (on that SD, through `dev/slow_proxy.py <url> sync 30`, which holds the reply 30 s after the
@@ -342,38 +354,43 @@ to use another clone or worktree):
   footnote's `links.bin` in the book's cache: mark the book in progress unread from the list, reopen it, Back leaves it;
   the script checks closing queued no position and the server keeps it unread at the start), `readerhub-e2e-read` (on
   `readerhub-mark-new`'s SD: mark it read from the list, the automatic sync that follows sends it; the server no longer
-  lists it as not read and BookOrbit says read), `readerhub-offline` (`READER_HUB_URL` on a closed port: "Serveur
+  lists it as not read and BookOrbit says read). `offline` group: `readerhub-book-status*` (below),
+  `readerhub-offline` (on a new `readerhub-e2e` card, `READER_HUB_URL` on a closed port: "Serveur
   injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and port, the Home key's tap set
-  to reader-hub in `dev/out/seed-home-key`: Home to the screen, from a document opened from the list, under its text
+  to reader-hub: Home to the screen, from a document opened from the list, under its text
   settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-wake-sleep` then
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
-  `readerhub-browse`, `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`,
-  `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked), the sleep screen's band
-  (`readerhub-sleep-band`, once per screen, then on a cover in grays, whose bottom is checked on the screenshot, and
+  `readerhub-nowifi`. `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
+  `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
+  two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per
+  screen, then on a cover in grays, whose bottom is checked on the screenshot, and
   without a sync: no band; `readerhub-sleep-key`: a short press during the sync, "Interrompue"; `readerhub-sleep-power`:
-  the button held, no second drawing), then the sync from an open book (`readerhub-book-*`, below). It puts the server
-  back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
+  the button held, no second drawing). The `book-*` groups: the sync from an open book (`readerhub-book-*`, below).
 - The `readerhub-book-*` scenarios, the only tests of `BookSync::step()`: `-status-sleep` then `-status` (issue 92: a
-  book never started, read and put to sleep open, is "En cours" in the list out of network). Then, on a copy of the SD
-  of a new `readerhub-e2e` run, each on the SD the one before left, "another device" writing through the device API and
-  the server checked after each: `-sync` and `-sync-list` (both menu styles: the page is sent, the book stays open, a
+  book never started, read and put to sleep open, is "En cours" in the list out of network). Then two
+  groups, each on a copy of the SD of its own `readerhub-e2e`, each scenario on the SD the one before left, "another
+  device" writing through the device API and the server checked after each. `book-sync`: `-sync` and `-sync-list` (both
+  menu styles: the page is sent, the book stays open, a
   removed file is not downloaded); `-unsaved` (the other device writes the page shown: with `progress.bin` unwritable
   it is not adopted, once writable it is); through `dev/slow_proxy.py <url> sync 8`, `-turns` (pages turn and the menu opens
   and closes during the sync, the entry chosen again, no question about the page sent), `-close` (the sync ends after
-  the book closed) and `-other` (another book stops it; its SD is not passed on); `-go` (the question, "Y aller",
+  the book closed) and `-other` (another book stops it; its SD is not passed on). `book-question`: `-go` (the question,
+  "Y aller",
   closing queues nothing, a page back is then taken by the server), `-stay` ("Rester ici": the server ends on the page
   here), `-dismiss` (tap outside, then Back: nothing moves, each sync asks again); through the proxy, `-unanswered`
   (closed during its sync and reopened during the reader-hub screen's: no question; it does not guard the worker's
   `candidate.reset()` calls, as the reader's `BookSync` dies with the book) and `-held` (with
   `touchReaderControls` 0, a finger held while the question opens: its release answers nothing); `-end` (no sync entry
   in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once. Then
-  the sync at wake, `readerhub-book-wake*`: `-wake-sleep` makes a card asleep in the book, from which every other one
-  starts, woken: `-wake` (nothing new: no question, the radio off within 4 s), `-wake-quiet` (no wake, or position
+  the sync at wake, `readerhub-book-wake*`, in two groups: `-wake-sleep` makes a card asleep in the book, from which
+  every other one of its group starts, woken. `book-wake`: `-wake` (nothing new: no question, the radio off within 4 s),
+  `-wake-quiet` (no wake, or position
   `off`: no sync), `-wake-fail` (no network: the pause, no sleep sync), `-wake-browse` (join still failing: Home, the
-  file browser, which stops the sync, and back: the radio goes off, no pause), `-wake-always`; through the proxy,
-  `-wake-slow` (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause) and, held 8 s,
-  `-wake-suspend` (sleep during it), `-wake-ask` ("Synchroniser" during it) and `-wake-network` (KOReader's sync opened
+  file browser, which stops the sync, and back: the radio goes off, no pause) and, through the proxy, `-wake-slow`
+  (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause). `book-wake-during`: `-wake-always`; through
+  the proxy, held 8 s, `-wake-suspend` (sleep during it), `-wake-ask` ("Synchroniser" during it) and `-wake-network`
+  (KOReader's sync opened
   during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered
   there: the pause across a sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot
   interrupt one. On the device the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer

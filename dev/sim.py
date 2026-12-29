@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PROGRAM = ROOT / ".pio/build/simulator_x4pro/program"
-OUT = ROOT / "dev/out/sim"
+OUT = Path(os.environ.get("SIM_OUT") or ROOT / "dev/out/sim")
 TIMEOUT = 120  # seconds, whole scenario; the simulator's own WAIT timeout is 30 s
 
 
