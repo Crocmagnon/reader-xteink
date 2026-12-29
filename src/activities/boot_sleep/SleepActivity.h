@@ -13,6 +13,8 @@ class SleepActivity final : public Activity {
   explicit SleepActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool fromTimeout = false)
       : Activity("Sleep", renderer, mappedInput), fromTimeout(fromTimeout) {}
   void onEnter() override;
+  // reader-hub: the selected screen, without the popup; again for the sleep sync's result.
+  void redraw() const;
   mutable bool drewGray16Image = false;
 
  private:

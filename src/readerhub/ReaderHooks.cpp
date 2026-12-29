@@ -16,6 +16,7 @@
 #include <set>
 #include <utility>
 
+#include "Band.h"
 #include "HubSession.h"
 #include "Position.h"
 #include "Storage.h"
@@ -31,6 +32,35 @@ namespace {
 
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
 std::string wakeBook;  // noteWake()
+
+struct SleepPlan {
+  HubConfig config;
+  SleepSync kind;
+  int64_t lastSync;
+  std::string open;  // the document open at sleep, or ""
+};
+const std::string* sleepBook = nullptr;  // noteSleepBook()
+bool sleepNetworkAllowed = false;
+std::optional<SleepPlan> sleepPlan;
+std::string sleepBand;  // on the sleep screen, "" for none
+bool sleepResultPending = false;
+
+// The words for a pass's outcome. Not under a HubLock: it takes one.
+std::string resultText(const SyncOutcome outcome) {
+  // Before the HubLock: the Wi-Fi manager is not called under it.
+  const bool paused = wifi::paused();
+  HubLock lock;
+  if (!lock.config()) return tr(STR_RH_NOT_CONFIGURED);
+  if (!lock.usable()) return tr(STR_RH_STATE_UNREADABLE);
+  if (outcome != SyncOutcome::Ok) return outcomeText(outcome, paused, unsigned(lock.client().queue.size()));
+  return syncedAtText(lock.status().lastAttemptTime);
+}
+
+void showSleepResult(const SyncOutcome outcome) {
+  if (sleepBand.empty()) return;
+  sleepBand = resultText(outcome);
+  sleepResultPending = true;
+}
 
 // As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips an automatic sync.
 bool batteryLow(const char* sync) {
@@ -160,15 +190,8 @@ void syncFromBook(const std::shared_ptr<Epub>& epub, const Section* section, con
 }
 
 std::string bookSyncResult() {
-  // Both before the HubLock: neither the worker nor the Wi-Fi manager is called under it.
-  const auto pass = worker::snapshot();
-  const bool paused = wifi::paused();
-  HubLock lock;
-  if (!lock.config()) return tr(STR_RH_NOT_CONFIGURED);
-  if (!lock.usable()) return tr(STR_RH_STATE_UNREADABLE);
-  const SyncOutcome outcome = pass.outcome.value_or(SyncOutcome::Error);
-  if (outcome != SyncOutcome::Ok) return outcomeText(outcome, paused, unsigned(lock.client().queue.size()));
-  return syncedAtText(lock.status().lastAttemptTime);
+  // Read before resultText's HubLock: the worker is not called under it.
+  return resultText(worker::snapshot().outcome.value_or(SyncOutcome::Error));
 }
 
 std::optional<Received> receivedPosition(const std::shared_ptr<Epub>& epub) {
@@ -253,18 +276,23 @@ bool syncOnWake() {
   return true;
 }
 
-bool syncOnSleep(const std::string& sleepBook) {
+void noteSleepBook(const std::string* book, const bool networkAllowed) {
+  sleepBook = book;
+  sleepNetworkAllowed = networkAllowed;
+}
+
+void planSleepSync(const bool band) {
+  if (!sleepNetworkAllowed) return;
   std::string open, version;
-  std::set<std::string> protectedDocs;
-  if (parseBookPath(sleepBook, open, version)) protectedDocs.insert(open);
+  if (sleepBook) parseBookPath(*sleepBook, open, version);
   if (worker::running()) {  // stopAndJoin() timed out: two syncs must not share the radio and the state
     LOG_ERR(TAG, "sleep sync skipped: the background sync still runs");
-    return false;
+    return;
   }
   // Before any hub work: in "off" or during the pause, nothing to do (unless the radio is connected).
   if (!wifi::allowAutomaticJoin()) {
     LOG_INF(TAG, "sleep sync skipped: network not allowed");
-    return false;
+    return;
   }
   hub().reload();
   HubConfig config;
@@ -272,10 +300,10 @@ bool syncOnSleep(const std::string& sleepBook) {
   SleepSync kind;
   {
     HubLock lock;
-    if (!lock.config()) return false;
+    if (!lock.config()) return;
     if (!lock.usable()) {
       LOG_ERR(TAG, "sleep sync skipped: state unreadable");
-      return false;
+      return;
     }
     config = *lock.config();
     ReaderHubClient& client = lock.client();
@@ -288,42 +316,69 @@ bool syncOnSleep(const std::string& sleepBook) {
     if (kind == SleepSync::None) {
       LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
               status.outcome.c_str());
-      return false;
+      return;
     }
-    if (batteryLow("sleep sync")) return false;
+    if (batteryLow("sleep sync")) return;
     LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s, due: %s", age,
             unsigned(pending), unsigned(client.queue.size()), open.empty() ? "none" : open.c_str(),
             sleepSyncReason(kind));
     lastSync = status.lastSyncTime;
   }
+  sleepPlan = SleepPlan{std::move(config), kind, lastSync, std::move(open)};
+  if (band) sleepBand = tr(STR_RH_SYNCING);
+}
+
+bool syncOnSleep() {
+  if (!sleepPlan) return false;
+  const auto& [config, kind, lastSync, open] = *sleepPlan;
+  // Asked again: a join that failed since the plan, in the sleep path's other syncs, pauses the automatic ones.
+  if (!wifi::allowAutomaticJoin()) {
+    LOG_INF(TAG, "sleep sync skipped: network not allowed");
+    showSleepResult(SyncOutcome::NotAllowed);
+    return false;
+  }
+  std::set<std::string> protectedDocs;
+  if (!open.empty()) protectedDocs.insert(open);
   const unsigned long start = millis();
   const bool full = kind != SleepSync::Queue;
   // Any key stops it: the user is waking the device.
   bool keyPressed = false;
-  sync(config, hub(), protectedDocs,
-       {.trigger = SyncTrigger::Sleep,
-        .stop =
-            [&] {
-              gpio.update();
-              return keyPressed = keyPressed || gpio.wasAnyPressed();
-            },
-        .deadline = start + (full ? SLEEP_BUDGET_MS : SHORT_SYNC_BUDGET_MS),
-        .downloads = full,
-        .detail = sleepSyncReason(kind)});
+  const SyncOutcome outcome = sync(config, hub(), protectedDocs,
+                                   {.trigger = SyncTrigger::Sleep,
+                                    .stop =
+                                        [&] {
+                                          gpio.update();
+                                          return keyPressed = keyPressed || gpio.wasAnyPressed();
+                                        },
+                                    .deadline = start + (full ? SLEEP_BUDGET_MS : SHORT_SYNC_BUDGET_MS),
+                                    .downloads = full,
+                                    .detail = sleepSyncReason(kind)});
   LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");
   // A short one leaves missing files for a full one.
-  if (!full) return keyPressed;
-  HubLock lock;
-  ReaderHubClient& client = lock.client();
-  SyncStatus& status = lock.status();
-  // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncKind).
-  if (status.lastSyncTime != lastSync && client.pendingDownloads(open) > 0) {
-    status.outcome = SLEEP_DOWNLOADS_LEFT;
-    if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");
-    LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client.pendingDownloads(open)),
-            SLEEP_DOWNLOADS_LEFT);
+  if (full) {
+    HubLock lock;
+    ReaderHubClient& client = lock.client();
+    SyncStatus& status = lock.status();
+    // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncKind).
+    if (status.lastSyncTime != lastSync && client.pendingDownloads(open) > 0) {
+      status.outcome = SLEEP_DOWNLOADS_LEFT;
+      if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");
+      LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client.pendingDownloads(open)),
+              SLEEP_DOWNLOADS_LEFT);
+    }
   }
+  if (!keyPressed) showSleepResult(outcome);
   return keyPressed;
 }
+
+void drawSleepBand(const GfxRenderer& renderer) {
+  if (sleepBand.empty()) return;
+  drawBand(renderer, sleepBand.c_str());
+  sleepResultPending = false;
+}
+
+bool sleepResultToShow() { return sleepResultPending; }
+
+const std::string& sleepBandText() { return sleepBand; }
 
 }  // namespace readerhub

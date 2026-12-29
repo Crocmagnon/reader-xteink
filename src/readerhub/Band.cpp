@@ -26,6 +26,11 @@ void drawBand(const GfxRenderer& renderer, const char* text) {
   // stays readable.
   const int visible = std::max(LINE_WIDTH + lineHeight, UITheme::getInstance().getStatusBarHeight() + STATUS_TEXT_RISE);
   const int y = renderer.getScreenHeight() - bottom - visible;
+  // An overlay mask: zero bits (fillRect's black) leave the black and white frame's band as it is.
+  if (renderer.getRenderMode() != GfxRenderer::BW && !renderer.grayPlanesAreAbsolute()) {
+    renderer.fillRect(0, y, width, visible + bottom, true);
+    return;
+  }
   renderer.fillRect(0, y, width, visible + bottom, false);
   renderer.fillRect(0, y, width, LINE_WIDTH, true);
   const std::string shown =

@@ -425,6 +425,11 @@ bool ActivityManager::goToSleep(bool fromTimeout) {
   return currentActivity.get() == screen && !screen->drewGray16Image;
 }
 
+// reader-hub
+void ActivityManager::redrawSleepScreen() {
+  if (currentName() == "Sleep") static_cast<const SleepActivity*>(currentActivity.get())->redraw();
+}
+
 void ActivityManager::goToBoot() { replaceActivity(std::make_unique<BootActivity>(renderer, mappedInput)); }
 
 void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::Style style) {
