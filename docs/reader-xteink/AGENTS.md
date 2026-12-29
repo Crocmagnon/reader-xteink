@@ -350,10 +350,9 @@ to use another clone or worktree):
   `readerhub-browse`, `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`,
   `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked), the sleep screen's band
   (`readerhub-sleep-band`, once per screen, then on a cover in grays, whose bottom is checked on the screenshot, and
-  without a sync: no band; `readerhub-sleep-key`: a short press during the sync, "Interrompue"; `readerhub-sleep-power`: the button held, no
-  second drawing), then the sync from an open
-  book (`readerhub-book-*`, below). It puts the server back (the book unread, Readeck bookmarks unarchived, no group),
-  so it runs again and again.
+  without a sync: no band; `readerhub-sleep-key`: a short press during the sync, "Interrompue"; `readerhub-sleep-power`:
+  the button held, no second drawing), then the sync from an open book (`readerhub-book-*`, below). It puts the server
+  back (the book unread, Readeck bookmarks unarchived, no group), so it runs again and again.
 - The `readerhub-book-*` scenarios, the only tests of `BookSync::step()`: `-status-sleep` then `-status` (issue 92: a
   book never started, read and put to sleep open, is "En cours" in the list out of network). Then, on a copy of the SD
   of a new `readerhub-e2e` run, each on the SD the one before left, "another device" writing through the device API and
