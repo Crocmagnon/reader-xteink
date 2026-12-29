@@ -249,9 +249,27 @@ def no_band(log):
     assert not shown and "sleep screen drawn again" not in asleep, f"a band on the sleep screen: {shown}"
 
 
+def give_cover(sd):
+    """The stack's book has none: its image becomes its cover."""
+    path = next(p for p in sd.glob(".reader-hub/*.epub") if b"<dc:title>" + BOOK.encode() in epub_opf(p))
+    times = path.stat()
+    with zipfile.ZipFile(path) as z:
+        files = [(i, z.read(i)) for i in z.infolist()]
+    with zipfile.ZipFile(path, "w") as z:
+        for info, data in files:
+            z.writestr(info, data.replace(b'<item id="img0"', b'<item id="img0" properties="cover-image"'))
+    os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))
+    for cache in sd.glob(".crosspoint/epub_*"):
+        shutil.rmtree(cache)
+
+
+def epub_opf(path):
+    with zipfile.ZipFile(path) as z:
+        return z.read("OEBPS/content.opf")
+
+
 def sleep_band(env, card):
-    """The sleep screen's band, per screen and when no sync runs. The stack's book has no cover: "cover" shows the
-    default screen in its place."""
+    """The sleep screen's band, per screen and when no sync runs. Without a cover, "cover" shows the default screen."""
     aged = card_copy("band-aged", card)
     subprocess.run([sys.executable, "dev/readerhub_age.py", str(aged), "7200"], cwd=ROOT, check=True)
 
@@ -266,6 +284,11 @@ def sleep_band(env, card):
     dark, light, custom, cover, blank = 0, 1, 2, 3, 5
     for mode in (cover, dark, light, blank):
         band_drawn(run(aged, mode), "Synchronisé à")
+    covered = card_copy("band-covered", aged)
+    give_cover(covered)
+    log = run(covered, cover)
+    assert log.count("Rendering sleep cover") == 2, "the cover, both times"
+    band_drawn(log, "Synchronisé à")
     log = run(aged, custom)
     assert "sync outcome: ok" in log
     no_band(log)
