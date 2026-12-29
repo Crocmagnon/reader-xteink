@@ -1,0 +1,10 @@
+# The sleep screen's band, run by mise run e2e-readerhub: opens Home's continue-reading book and sleeps without
+# turning a page, so that only the card's last sync time makes a sync due.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:SLEEP
+0:WAIT:Entering deep sleep
+500:SHOT
+1000:QUIT

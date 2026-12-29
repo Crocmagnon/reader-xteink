@@ -707,6 +707,8 @@ void enterDeepSleep(bool fromTimeout = false) {
 
   APP_STATE.saveToFile();
 
+  // reader-hub: for its sleep sync, which the sleep screen plans.
+  readerhub::noteSleepBook(APP_STATE.lastSleepFromReader ? &APP_STATE.openEpubPath : nullptr, bluetoothStopped);
   const bool canSaveSleepFrame = activityManager.goToSleep(fromTimeout);
 
   if (canSaveSleepFrame && isQuickResumeSleep) {
@@ -717,10 +719,8 @@ void enterDeepSleep(bool fromTimeout = false) {
   }
 
   syncBookOnSleep(bluetoothStopped);
-  // reader-hub: its sleep sync, the reader closed (position queued, memory free); the book read at sleep is kept.
-  // A key that stops it is a wake: the power button then wakes the device if still held.
-  const bool hubSyncStoppedByKey =
-      bluetoothStopped && readerhub::syncOnSleep(APP_STATE.lastSleepFromReader ? APP_STATE.openEpubPath : "");
+  // reader-hub: its sleep sync. A key that stops it is a wake: the power button then wakes the device if still held.
+  const bool hubSyncStoppedByKey = readerhub::syncOnSleep();
 
   readerhub::wifi::beforeSleep();  // reader-hub: logs the switch-off
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
@@ -728,6 +728,18 @@ void enterDeepSleep(bool fromTimeout = false) {
   if (WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+  }
+
+  // reader-hub: the sleep screen again, with the sync's result, unless the held power button is about to wake the
+  // device. Two updates: the debounce takes a release into account at the second one only.
+  gpio.update();
+  delay(10);
+  gpio.update();
+  const bool hubWaking = hubSyncStoppedByKey && gpio.isPressed(HalGPIO::BTN_POWER);
+  if (readerhub::sleepResultToShow() && !hubWaking) {
+    const unsigned long start = millis();
+    activityManager.redrawSleepScreen();
+    LOG_INF("SLP", "sleep screen drawn again in %lu ms: %s", millis() - start, readerhub::sleepBandText().c_str());
   }
 
 #if FREEINK_DEVICE_PICCO

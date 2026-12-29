@@ -109,6 +109,7 @@ class ActivityManager {
   void goToPlugins();
   bool goToReader(std::string path, bool allowFastInitialRefresh = false);
   bool goToSleep(bool fromTimeout = false);
+  void redrawSleepScreen();  // reader-hub: nothing when another activity is in front
   void goToBoot();
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   void goToCrashReport();

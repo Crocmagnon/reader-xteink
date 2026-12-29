@@ -1,0 +1,11 @@
+# readerhub-sleep-band.txt, with a short press of the power button during the sleep sync: it stops, and the sleep screen
+# is drawn again, "Interrompue": the device would stay asleep, only the simulator wakes. The press also releases the
+# button, which SLEEP leaves down. READER_HUB_URL on dev/slow_proxy.py <stack url> sync 5, so that the key lands during
+# the sync; CROSSPOINT_SIM_INPUT_SCRIPT_AFTER_WAKE ends the woken device.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:SLEEP
+0:WAIT:sleep sync: last sync
+100:POWER:80

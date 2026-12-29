@@ -31,6 +31,7 @@
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#include "readerhub/ReaderHooks.h"  // reader-hub
 
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
@@ -741,6 +742,13 @@ void SleepActivity::onEnter() {
       (fromTimeout &&
        SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
 
+  // reader-hub: its sleep sync, decided before anything is drawn. The band only on the screens that draw the same
+  // thing twice.
+  using Mode = CrossPointSettings::SLEEP_SCREEN_MODE;
+  readerhub::planSleepSync(!renderQuickResume &&
+                           (SETTINGS.sleepScreen == Mode::COVER || SETTINGS.sleepScreen == Mode::DARK ||
+                            SETTINGS.sleepScreen == Mode::LIGHT || SETTINGS.sleepScreen == Mode::BLANK));
+
   if (renderQuickResume) {
     // Quick Resume keeps the current frame as-is, so the driver's inversion
     // state stays too: a night-mode page sleeps in night polarity, and the
@@ -793,6 +801,11 @@ void SleepActivity::onEnter() {
   // Resume keeps its frame, so it never measures.
   if (gpio.isUsbConnected()) display.refreshVcom();
 
+  redraw();
+}
+
+void SleepActivity::redraw() const {
+  display.setInverted(false);  // a render still pending at sleep may have set the night polarity again
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
       return renderBlankSleepScreen();
@@ -911,6 +924,7 @@ void SleepActivity::renderDefaultSleepScreen() const {
   if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {
     renderer.invertScreen();
   }
+  readerhub::drawSleepBand(renderer);  // reader-hub: after the inversion, the band stays white
 
   renderer.displayBuffer(kSleepClean);
 }
@@ -964,6 +978,7 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
       SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::INVERTED_BLACK_AND_WHITE) {
     renderer.invertScreen();
   }
+  readerhub::drawSleepBand(renderer);  // reader-hub
 
   // Cover + Transparent: the B/W cover is the overlay's background; the overlay renderers redraw its gray planes.
   if (overlayCover == &bitmap) {
@@ -1018,6 +1033,7 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
         ready = false;
         break;
       }
+      readerhub::drawSleepBand(renderer);  // reader-hub
       if (plane == GfxRenderer::GRAYSCALE_LSB)
         renderer.copyGrayscaleLsbBuffers();
       else
@@ -1228,5 +1244,7 @@ void SleepActivity::renderLastScreenSleepScreen() const {
 
 void SleepActivity::renderBlankSleepScreen() const {
   renderer.clearScreen();
+  // reader-hub: only as the Blank screen, not as the white pass before another one.
+  if (SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::BLANK) readerhub::drawSleepBand(renderer);
   renderer.displayBuffer(kSleepClean);
 }

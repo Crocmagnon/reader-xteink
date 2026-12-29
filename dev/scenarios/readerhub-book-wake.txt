@@ -2,5 +2,6 @@
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
 0:WAIT:sync outcome: ok
 0:WAIT:wifi off: wake
-2000:SHOT
-2500:QUIT
+500:SHOT
+4000:SHOT
+4500:QUIT

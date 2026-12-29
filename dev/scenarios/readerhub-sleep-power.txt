@@ -1,0 +1,9 @@
+# readerhub-sleep-key.txt with the power button, held until the device sleeps: it wakes, and the sleep screen is not
+# drawn again.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:SLEEP
+0:WAIT:sleep sync: last sync
+100:POWER:20000

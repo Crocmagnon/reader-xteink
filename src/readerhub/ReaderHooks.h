@@ -7,6 +7,7 @@
 #include "ReaderHubClient.h"
 
 class Epub;
+class GfxRenderer;
 class Section;
 struct CrossPointPosition;
 
@@ -75,10 +76,22 @@ bool takeWake(const std::string& path);
 // The worker must be idle: the position "always" joins at boot, and the radio is read here.
 bool syncOnWake();
 
-// The sleep sync, in the sleep path once the reader has closed: when due (sleepSyncKind), the battery
-// not low and a saved network joins, one sync with a 60 s ceiling, join included; due for a queued
-// update alone, 20 s and no download. Any key stops it at once; returns true then (the user is waking the device).
-// sleepBook (the book open at sleep, or "") is protected: not deleted, re-versioned or repositioned.
-bool syncOnSleep(const std::string& sleepBook);
+// The sleep sync: when due (sleepSyncKind), the battery not low and a saved network joins, one sync with a 60 s
+// ceiling, join included; due for a queued update alone, 20 s and no download.
+// Before goToSleep(): the book open at sleep, or nullptr, and whether the network may be used (Bluetooth stopped).
+// The path is read by planSleepSync(), once the reader has closed: closing may move a finished book. That book is
+// protected: not deleted, re-versioned or repositioned.
+void noteSleepBook(const std::string* book, bool networkAllowed);
+// At the start of the sleep screen, the reader closed and its position queued: decides whether syncOnSleep() will
+// run. band: this screen can show it.
+void planSleepSync(bool band);
+// Runs what was planned. Any key stops it at once; returns true then: the device wakes if the power button stays held.
+bool syncOnSleep();
+// The band into the framebuffer, for each frame or gray plane of a sleep screen; nothing without a text to show.
+void drawSleepBand(const GfxRenderer& renderer);
+// The sync's result is not on the sleep screen yet.
+bool sleepResultToShow();
+// What the band says, "" without a band.
+const std::string& sleepBandText();
 
 }  // namespace readerhub

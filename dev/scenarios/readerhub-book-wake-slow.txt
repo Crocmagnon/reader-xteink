@@ -1,9 +1,11 @@
-# Through dev/slow_proxy.py sync 20.3: pages turn while the reply is awaited; it comes after the sync's 20 s, so the
-# sync ends stopped (the script checks it: the WAIT takes any outcome).
+# Through dev/slow_proxy.py sync 20.3: pages turn while the reply is awaited, the last one 8 s in; it comes after the
+# sync's 20 s, so the sync ends stopped (the script checks it: the WAIT takes any outcome).
 0:WAIT:joining
 1000:LEFT
 2500:LEFT
-4000:RIGHT
+8000:RIGHT
+10000:SHOT
 0:WAIT:sync outcome:
+1000:SHOT
 5000:SHOT
 5500:QUIT
