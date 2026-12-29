@@ -6,4 +6,5 @@
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
 1500:SLEEP
 0:WAIT:Entering deep sleep
+500:SHOT
 1000:QUIT

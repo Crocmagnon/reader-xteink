@@ -8,7 +8,7 @@
 Starts the stack if it is not running and stops it at the end only then. Each run leaves the server
 as it found it (Three Stories unread, Readeck bookmarks unarchived, no group), so it can run again.
 """
-import contextlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zipfile
+import contextlib, json, os, re, shutil, socket, struct, subprocess, sys, time, uuid, zipfile, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -242,6 +242,16 @@ def band_drawn(log, result):
     assert log.count("sleep screen drawn again") == 1, "drawn more than twice"
 
 
+def black_at_bottom(png, rows=26):
+    """Black pixels in the last rows of a dev/sim.py screenshot (8-bit RGB, no filter): the band's line and text."""
+    data = png.read_bytes()
+    width, height = struct.unpack_from(">II", data, 16)
+    start = data.index(b"IDAT") + 4
+    size, = struct.unpack_from(">I", data, start - 8)
+    pixels, stride = zlib.decompress(data[start:start + size]), width * 3 + 1
+    return sum(pixels[y * stride + 1:(y + 1) * stride:3].count(0) for y in range(height - rows, height))
+
+
 def no_band(log):
     """From the reader's closing on: no band, one drawing."""
     asleep = log[log.index("Entering activity: Sleep"):]
@@ -286,9 +296,16 @@ def sleep_band(env, card):
         band_drawn(run(aged, mode), "Synchronisé à")
     covered = card_copy("band-covered", aged)
     give_cover(covered)
-    log = run(covered, cover)
+    position = server_position()
+    try:
+        log = run(covered, cover)
+    finally:
+        # The new file reopens at its start, and the sync sends that: reset() cannot mark a book at 0 % unread.
+        move_elsewhere(env, *position)
     assert log.count("Rendering sleep cover") == 2, "the cover, both times"
     band_drawn(log, "Synchronisé à")
+    # The screen's text does not tell the gray planes, drawn last. This cover is white at the bottom.
+    assert black_at_bottom(ROOT / "dev/out/sim/readerhub-sleep-band/shot-1.png"), "no band in the cover's grays"
     log = run(aged, custom)
     assert "sync outcome: ok" in log
     no_band(log)
