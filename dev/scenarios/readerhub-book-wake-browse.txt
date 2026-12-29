@@ -1,0 +1,13 @@
+# CROSSPOINT_SIM_WIFI_CONNECT=fail keeps the join of the wake sync going for 10 s: Home during it, then the file
+# browser, then back. The script checks the radio goes off.
+0:WAIT:joining
+500:HOME
+0:WAIT:SCREEN: .*Parcourir les fichiers
+1000:TAP:240,346
+0:WAIT:Entering activity: FileBrowser
+0:WAIT:sync outcome:
+2000:SHOT
+2500:BACK
+0:WAIT:Entering activity: Home
+5000:SHOT
+5500:QUIT

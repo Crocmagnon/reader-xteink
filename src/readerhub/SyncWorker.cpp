@@ -68,6 +68,7 @@ const char* stopReason(const uint32_t book) {
       return "a book in front";
     case Screen::UsbDrive:
       return "the USB drive in front";
+    case Screen::Offline:
     case Screen::Busy:
       return "another screen in front";
     case Screen::SyncFriendly:

@@ -545,8 +545,14 @@ def book_wake(env, card):
     check_log(added, r"sync sleep", 0, "paused: the sleep that follows skips its sync")
     no_notice(log)
 
-    # Held past the 20 s budget, but not to 21 s, where the simulator's curl gives up on a silent socket (the HTTP
-    # timeout, which the budget does not shorten below 15 s of it).
+    log, added = run("wake-browse", CROSSPOINT_SIM_WIFI_CONNECT="fail")
+    check_log(added, r"sync wake: stopped", 1, "the file browser stops the sync")
+    check_log(added, r"(?s)sync wake: stopped.*wifi off: wake", 1, "the radio goes off once the sync stopped")
+    check_log(added, r"automatic syncs paused", 0, "no pause")
+    print("the file browser opened during the join: the radio goes off")
+
+    # Held past the 20 s budget, but not to 21 s, where the simulator's curl gives up on a silent socket: the 15 s HTTP
+    # timeout, plus about 6 s before curl notices.
     log, added = run("wake-slow", proxy="20.3")
     on = log_ms(log, r"wifi on: auto")
     replied = log_ms(log, r"sync request: HTTP 200", on)

@@ -87,7 +87,7 @@ TEST(WifiPolicyTest, AutomaticInAlwaysJoinsWhenNotConnected) {
 }
 
 TEST(WifiPolicyTest, IdleSwitchesOffAfterIdleOnQuietScreens) {
-  for (Screen screen : {Screen::SyncFriendly, Screen::Reading}) {
+  for (Screen screen : {Screen::SyncFriendly, Screen::Reading, Screen::Offline}) {
     WifiPolicy p = policy(WifiMode::OnDemand);
     p.useStarted(1000);
     p.useEnded(2000);
@@ -106,6 +106,11 @@ TEST(WifiPolicyTest, OffAfterUseSkipsTheIdleDelay) {
     EXPECT_EQ(p.tick(1001, radio, Screen::Reading, true), RadioAction::SwitchOff);
     EXPECT_FALSE(p.offAfterUsePending());
   }
+}
+
+TEST(WifiPolicyTest, OffAfterUseOnAnOfflineScreen) {
+  WifiPolicy p = offAfterUsePolicy();
+  EXPECT_EQ(p.tick(1001, Radio::Connected, Screen::Offline, true), RadioAction::SwitchOff);
 }
 
 TEST(WifiPolicyTest, OffAfterUseOnlyForOurRadio) {

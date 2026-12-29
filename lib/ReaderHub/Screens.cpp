@@ -16,6 +16,11 @@ Screen classifyScreen(const std::string_view activityName, const Screen behind) 
         "LinkQr", "PositionQuestion"}) {
     if (activityName == bookScreen) return Screen::Reading;
   }
+  for (const std::string_view offline :
+       {"FileBrowser", "BmpViewer", "About", "ButtonRemap", "ClearCache", "HomeButtonSettings", "KeyboardLayouts",
+        "LanguageSelect", "StatusBarSettings", "TapZonesSettings", "TimezonePicker"}) {
+    if (activityName == offline) return Screen::Offline;
+  }
   if (activityName == "UsbDrive") return Screen::UsbDrive;
   return Screen::Busy;
 }
