@@ -911,9 +911,6 @@ def suite(names):
                     failed.append(name)
                     print("".join((out / name / "run.log").read_text().splitlines(keepends=True)[-30:]))
     finally:
-        # `mise` passes a Ctrl-C on a second time: it must not cut the loops below short.
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         for process in running.values():
             process.terminate()
         for name, process in running.items():
@@ -922,8 +919,17 @@ def suite(names):
     return failed
 
 
+def stop(*_):
+    """Exits through the `finally` blocks, which stop what was started. `mise` passes a Ctrl-C on a second time: it must
+    not cut them short."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit("stopped")
+
+
 def main(mode, names):
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit("stopped"))  # so that `finally` stops what was started
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
     if mode == "group":
         group(*names)
         return
