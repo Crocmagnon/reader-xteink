@@ -80,6 +80,8 @@ cover again.
 
 - During the second drawing, about 2.8 s, a short press on the power button is not seen: it has to be pressed again.
   Holding it wakes the device once asleep.
+- The power button held during the sleep sync, then released while the device checks that hold: it goes back to sleep
+  with "Synchronisation…" on the screen.
 - A notice draws the page again, which counts as a page for the reader's periodic cleaning refresh, as today: once in a
   while that one still flashes.
 - On a page with a gray image the driver redraws the whole page at each change of the band: about 8 complete refreshes
