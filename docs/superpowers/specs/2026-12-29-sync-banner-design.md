@@ -82,6 +82,8 @@ cover again.
   Holding it wakes the device once asleep.
 - The power button held during the sleep sync, then released while the device checks that hold: it goes back to sleep
   with "Synchronisation…" on the screen.
+- On the last page sleep screen, which keeps the page as it was shown, a device put back to sleep during the wake sync
+  keeps "Synchronisation…" on the screen. (Gabriel, 2026-12-29; rejected: drawing the page again before the sleep.)
 - A notice draws the page again, which counts as a page for the reader's periodic cleaning refresh, as today: once in a
   while that one still flashes.
 - On a page with a gray image the driver redraws the whole page at each change of the band: about 8 complete refreshes
