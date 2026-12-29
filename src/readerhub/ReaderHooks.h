@@ -85,11 +85,11 @@ void noteSleepBook(const std::string* book, bool networkAllowed);
 // At the start of the sleep screen, the reader closed and its position queued: decides whether syncOnSleep() will
 // run. band: this screen can show it.
 void planSleepSync(bool band);
-// Runs what was planned. Any key stops it at once; returns true then (the user is waking the device).
+// Runs what was planned. Any key stops it at once; returns true then: the device wakes if the power button stays held.
 bool syncOnSleep();
 // The band into the framebuffer, for each frame or gray plane of a sleep screen; nothing without a text to show.
 void drawSleepBand(const GfxRenderer& renderer);
-// The sync ended by itself and its result is not on the sleep screen yet.
+// The sync's result is not on the sleep screen yet.
 bool sleepResultToShow();
 // What the band says, "" without a band.
 const std::string& sleepBandText();

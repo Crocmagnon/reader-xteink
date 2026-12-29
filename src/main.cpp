@@ -730,7 +730,10 @@ void enterDeepSleep(bool fromTimeout = false) {
     WiFi.mode(WIFI_OFF);
   }
 
-  if (readerhub::sleepResultToShow()) {  // reader-hub: the sleep screen again, with the sync's result
+  // reader-hub: the sleep screen again, with the sync's result, unless the held power button is about to wake the device.
+  gpio.update();
+  const bool hubWaking = hubSyncStoppedByKey && gpio.isPressed(HalGPIO::BTN_POWER);
+  if (readerhub::sleepResultToShow() && !hubWaking) {
     const unsigned long start = millis();
     activityManager.redrawSleepScreen();
     LOG_INF("SLP", "sleep screen drawn again in %lu ms: %s", millis() - start, readerhub::sleepBandText().c_str());

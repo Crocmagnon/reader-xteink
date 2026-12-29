@@ -316,11 +316,14 @@ def sleep_band(env, card):
     assert "sleep sync skipped: network not allowed" in log
     no_band(log)
     with slow_proxy(env["READER_HUB_URL"], "sync", "5") as url:  # the reply held, so that the key lands during the sync
-        log = run(aged, cover, scenario="key", READER_HUB_URL=url,
-                  CROSSPOINT_SIM_INPUT_SCRIPT_AFTER_WAKE="0:WAIT:Entering activity: EpubReader;1000:QUIT")
-    assert "stopped by a key" in log, "the key did not stop the sync"
-    assert re.search(r"(?s)SCREEN: [^\n]*Synchronisation…", log), "no band before the key"
-    assert "sleep screen drawn again" not in log, "drawn again after a key"
+        after_wake = {"CROSSPOINT_SIM_INPUT_SCRIPT_AFTER_WAKE": "0:WAIT:Entering activity: EpubReader;1000:QUIT"}
+        key = run(aged, cover, scenario="key", READER_HUB_URL=url, **after_wake)
+        held = run(aged, cover, scenario="power", READER_HUB_URL=url, **after_wake)
+    for log in key, held:
+        assert "stopped by a key" in log, "the key did not stop the sync"
+    band_drawn(key, "Interrompue")
+    assert re.search(r"SCREEN: [^\n]*Synchronisation…", held), "no band before the key"
+    assert "sleep screen drawn again" not in held, "drawn again although the held power button wakes the device"
     print("sleep screen: the band then the result; none without a sync or on a custom screen")
 
 

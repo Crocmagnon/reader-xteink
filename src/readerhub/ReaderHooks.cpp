@@ -370,7 +370,7 @@ bool syncOnSleep() {
               SLEEP_DOWNLOADS_LEFT);
     }
   }
-  if (!keyPressed) showSleepResult(outcome);
+  showSleepResult(outcome);
   return keyPressed;
 }
 
