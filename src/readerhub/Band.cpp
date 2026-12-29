@@ -26,8 +26,7 @@ void drawBand(const GfxRenderer& renderer, const char* text) {
   const int y = renderer.getScreenHeight() - bottom - visible;
   renderer.fillRect(0, y, width, visible + bottom, false);
   renderer.fillRect(0, y, width, LINE_WIDTH, true);
-  const std::string shown =
-      renderer.truncatedText(UI_10_FONT_ID, text, width - 2 * (std::max(left, right) + PADDING));
+  const std::string shown = renderer.truncatedText(UI_10_FONT_ID, text, width - 2 * (std::max(left, right) + PADDING));
   renderer.drawCenteredText(UI_10_FONT_ID, y + (visible - lineHeight) / 2, shown.c_str());
 }
 
