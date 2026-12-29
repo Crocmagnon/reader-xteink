@@ -84,6 +84,10 @@ cover again.
   of 1.3 s per sync (measured in the emulator), and the image stays in black and white while the band shows. At wake
   too, where nothing showed before. (Gabriel, 2026-12-29; rejected: no band, or only the result, at wake on these
   pages.)
+- When the sleep sync deletes the file of the book whose cover shows (read, closed, then sleep from the home screen),
+  its cover goes with it: the second drawing shows the CrossPoint logo with the result. Before, the cover stayed until
+  the wake. A book left open at sleep is protected. (Gabriel, 2026-12-29; rejected: copying the cover before each sleep
+  sync, one more write to the card every time.)
 
 ## What shows it works
 
