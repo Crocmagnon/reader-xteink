@@ -142,11 +142,10 @@ Scenarios (`dev/scenarios/`):
   and puts the server back.
 - Automatic syncs and the Wi-Fi position, run by `mise run e2e-readerhub`, which also checks each run's `sync.log`
   (`dev/e2e_readerhub.py`'s `triggers()` and `wifi()`); environment as `readerhub-sync` with `SIM_LANGUAGE=FR`; a
-  "seeded" SD is a
-  copy of `dev/sd/` with `/.reader-hub/settings.json` added, passed as `SIM_SD_SEED`:
+  "seeded" SD is a copy of `dev/sd/` with `/.reader-hub/settings.json` added, passed as `SIM_SD_SEED`:
   `readerhub-triggers.txt` (fresh SD, `READER_HUB_URL` on `dev/slow_proxy.py <stack url> sync`: entering the screen
   syncs, so does Back from a document; Sync then a mark during that sync make one more pass, manual, that sends it;
-  a pass asked before a book opens does not start; the script puts the server back), `readerhub-pause.txt`
+  a pass asked before a book opens does not start; it leaves a document marked on the server), `readerhub-pause.txt`
   (`CROSSPOINT_SIM_WIFI_CONNECT=fail`: one automatic attempt, then `En pause`; entering again tries no join; Sync
   joins again), `readerhub-wifi-off.txt` (seeded `{"wifi": "off", "wifi-idle-off": 0.05}`: entering joins nothing,
   `Wi-Fi éteint`; Sync joins; once the radio is off, the sleep sync is skipped before any hub work),

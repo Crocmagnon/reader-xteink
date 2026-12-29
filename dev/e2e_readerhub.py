@@ -886,16 +886,20 @@ def suite(names):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # the groups inherit it: held until the last one ends
     except BlockingIOError:
         sys.exit("another e2e-readerhub is running, or stopping, in this worktree")
+
+    def group_env(name):
+        return {**os.environ, "STACK_RUN": str(out / name / "stack"), "E2E_OUT": str(out / name)}
+
     start, running, failed = time.monotonic(), {}, []
     try:
+        for name in GROUPS:  # all of them: a run killed with SIGKILL may have had others
+            clean(out / name, group_env(name))
         for name in names:
-            env = {**os.environ, "STACK_RUN": str(out / name / "stack"), "E2E_OUT": str(out / name)}
-            clean(out / name, env)  # a run killed with SIGKILL
             shutil.rmtree(out / name, ignore_errors=True)
             (out / name).mkdir()
             with (out / name / "run.log").open("w") as log:
-                running[name] = subprocess.Popen([sys.executable, __file__, "group", name], env=env, stdout=log,
-                                                 stderr=subprocess.STDOUT, start_new_session=True,
+                running[name] = subprocess.Popen([sys.executable, __file__, "group", name], env=group_env(name),
+                                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                                                  pass_fds=[lock.fileno()])
         print(f"{len(names)} groups started, output in {out}/<group>/run.log")
         while running:
@@ -907,6 +911,9 @@ def suite(names):
                     failed.append(name)
                     print("".join((out / name / "run.log").read_text().splitlines(keepends=True)[-30:]))
     finally:
+        # `mise` passes a Ctrl-C on a second time: it must not cut the loops below short.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         for process in running.values():
             process.terminate()
         for name, process in running.items():
