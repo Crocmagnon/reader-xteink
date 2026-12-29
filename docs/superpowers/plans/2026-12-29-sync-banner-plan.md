@@ -99,25 +99,25 @@ bool sleepResultToShow();
 void redrawSleepScreen();
 ```
 
-- [ ] **Step 1: failing checks** on `readerhub-sleep` in the mode `COVER` and in `DARK`: `SCREEN:` shows
+- [x] **Step 1: failing checks** on `readerhub-sleep` in the mode `COVER` and in `DARK`: `SCREEN:` shows
   "Synchronisation…" before `sync outcome`, "Synchronisé à" after it, and the second drawing comes before "Entering deep
   sleep". `readerhub-sleep-cut`: "Interrompue". `readerhub-sleep-paused`, and a sync not due: no band, one drawing.
   A key during the sync, if the simulator can press one while asleep: no second drawing; otherwise say it was not
   tried. `CUSTOM`: the sync runs, no band.
-- [ ] **Step 2:** split `syncOnSleep()`: everything up to the "sleep sync: last sync…" log line goes to
+- [x] **Step 2:** split `syncOnSleep()`: everything up to the "sleep sync: last sync…" log line goes to
   `planSleepSync()`, in the same order and with the same log lines. Both parts share the plan (configuration, kind, last
   sync time, open book); without a plan, `syncOnSleep()` returns false.
-- [ ] **Step 3:** the result's words, from the outcome `sync()` returned: one function shared with `bookSyncResult()`.
-- [ ] **Step 4:** `SleepActivity`: `planSleepSync()` first in `onEnter()`, for every mode. `drawSleepBand()` on the final
+- [x] **Step 3:** the result's words, from the outcome `sync()` returned: one function shared with `bookSyncResult()`.
+- [x] **Step 4:** `SleepActivity`: `planSleepSync()` first in `onEnter()`, for every mode. `drawSleepBand()` on the final
   frame only (not on the "Mise en veille" popup nor on the white cleaning pass of an image), after any inversion of the
   frame, so that the band stays white. In a gray image it goes into the base and into both planes: in an absolute
   plane, black and white as in B/W; in an overlay mask, a zeroed rectangle.
-- [ ] **Step 5:** second drawing in `enterDeepSleep()`, after the Wi-Fi is off and before `display.deepSleep()`, when
+- [x] **Step 5:** second drawing in `enterDeepSleep()`, after the Wi-Fi is off and before `display.deepSleep()`, when
   `sleepResultToShow()`. It skips the popup, `refreshVcom()` (9 s on USB) and the plan. Log:
   `sleep screen drawn again in %lu ms: %s`.
-- [ ] **Step 6:** the checks pass. Look at pictures: gray cover, dark, light, blank, during and after the sync; then a
+- [x] **Step 6:** the checks pass. Look at pictures: gray cover, dark, light, blank, during and after the sync; then a
   wake after it: nothing left of the band.
-- [ ] **Step 7:** x4pro build, format, commit.
+- [x] **Step 7:** x4pro build, format, commit.
 
 ## Task 3: before the merge
 
