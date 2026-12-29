@@ -283,8 +283,11 @@ void noteSleepBook(const std::string* book, const bool networkAllowed) {
 
 void planSleepSync(const bool band) {
   if (!sleepNetworkAllowed) return;
-  std::string open, version;
-  if (sleepBook) parseBookPath(*sleepBook, open, version);
+  std::string open;
+  if (sleepBook) {
+    std::string version;
+    parseBookPath(*sleepBook, open, version);
+  }
   if (worker::running()) {  // stopAndJoin() timed out: two syncs must not share the radio and the state
     LOG_ERR(TAG, "sleep sync skipped: the background sync still runs");
     return;
@@ -330,7 +333,7 @@ void planSleepSync(const bool band) {
 
 bool syncOnSleep() {
   if (!sleepPlan) return false;
-  const auto& [config, kind, lastSync, open] = *sleepPlan;
+  const SleepPlan& plan = *sleepPlan;
   // Asked again: a join that failed since the plan, in the sleep path's other syncs, pauses the automatic ones.
   if (!wifi::allowAutomaticJoin()) {
     LOG_INF(TAG, "sleep sync skipped: network not allowed");
@@ -338,12 +341,12 @@ bool syncOnSleep() {
     return false;
   }
   std::set<std::string> protectedDocs;
-  if (!open.empty()) protectedDocs.insert(open);
+  if (!plan.open.empty()) protectedDocs.insert(plan.open);
   const unsigned long start = millis();
-  const bool full = kind != SleepSync::Queue;
+  const bool full = plan.kind != SleepSync::Queue;
   // Any key stops it: the user is waking the device.
   bool keyPressed = false;
-  const SyncOutcome outcome = sync(config, hub(), protectedDocs,
+  const SyncOutcome outcome = sync(plan.config, hub(), protectedDocs,
                                    {.trigger = SyncTrigger::Sleep,
                                     .stop =
                                         [&] {
@@ -352,7 +355,7 @@ bool syncOnSleep() {
                                         },
                                     .deadline = start + (full ? SLEEP_BUDGET_MS : SHORT_SYNC_BUDGET_MS),
                                     .downloads = full,
-                                    .detail = sleepSyncReason(kind)});
+                                    .detail = sleepSyncReason(plan.kind)});
   LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");
   // A short one leaves missing files for a full one.
   if (full) {
@@ -360,10 +363,10 @@ bool syncOnSleep() {
     ReaderHubClient& client = lock.client();
     SyncStatus& status = lock.status();
     // Adopted (the sync saved a new time) but files left: not retried at every sleep (sleepSyncKind).
-    if (status.lastSyncTime != lastSync && client.pendingDownloads(open) > 0) {
+    if (status.lastSyncTime != plan.lastSync && client.pendingDownloads(plan.open) > 0) {
       status.outcome = SLEEP_DOWNLOADS_LEFT;
       if (!lock.save()) LOG_ERR(TAG, "state NOT saved after a partial sleep sync");
-      LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client.pendingDownloads(open)),
+      LOG_INF(TAG, "sleep sync left %u to download (outcome %s)", unsigned(client.pendingDownloads(plan.open)),
               SLEEP_DOWNLOADS_LEFT);
     }
   }
