@@ -334,8 +334,8 @@ to use another clone or worktree):
   the named ones (`GROUPS` at the end of `dev/e2e_readerhub.py`). Each has its own stack, which it starts and stops
   (`STACK_RUN`,
   Crocmagnon/reader-hub#132; a stack already running is neither used nor touched), and its own output,
-  `dev/out/e2e/<group>/`: `run.log`, `sim/<scenario>/`. One run at a time per worktree. All the groups: MEASURED,
-  about 14 min one after the other.
+  `dev/out/e2e/<group>/`: `run.log`, `sim/<scenario>/`. One run at a time per worktree. All the groups:
+  about 2 min 30 on 16 cores (simulator already built), against about 14 min one after the other.
   - While working on a PR, the implementer and the reviewers run only the groups the change touches. The full
     `mise run e2e-readerhub` runs once, on the head about to be merged; it runs again only if the code changes after
     that.
