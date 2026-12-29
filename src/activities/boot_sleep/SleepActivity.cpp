@@ -805,6 +805,7 @@ void SleepActivity::onEnter() {
 }
 
 void SleepActivity::redraw() const {
+  display.setInverted(false);  // a render still pending at sleep may have set the night polarity again
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
       return renderBlankSleepScreen();
