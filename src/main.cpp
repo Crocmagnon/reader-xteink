@@ -730,7 +730,10 @@ void enterDeepSleep(bool fromTimeout = false) {
     WiFi.mode(WIFI_OFF);
   }
 
-  // reader-hub: the sleep screen again, with the sync's result, unless the held power button is about to wake the device.
+  // reader-hub: the sleep screen again, with the sync's result, unless the held power button is about to wake the
+  // device. Two updates: the debounce takes a release into account at the second one only.
+  gpio.update();
+  delay(10);
   gpio.update();
   const bool hubWaking = hubSyncStoppedByKey && gpio.isPressed(HalGPIO::BTN_POWER);
   if (readerhub::sleepResultToShow() && !hubWaking) {
