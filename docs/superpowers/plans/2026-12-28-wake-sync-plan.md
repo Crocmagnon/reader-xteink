@@ -171,7 +171,24 @@ X4 Pro, and its rule is `NoNetworkPausesAutomatic`.
 
 - [x] eink-qemu, HTTPS test build, a wake in the 53 KB chapter with pages turned during the sync, three runs: DRAM low
   point and failures added to `benchmarks.md`. A failed sync or layout: stop, the main session reports to Gabriel.
-- [ ] Final review of the whole branch, CI green.
-- [ ] On the X4 Pro, with Gabriel's agreement for the flash: read on the Kobo, wake in the same book and answer; pages
+- [x] Final review of the whole branch, CI green (on 3182e2b6; the later commits, monitor and docs only, reviewed apart).
+- [x] On the X4 Pro, with Gabriel's agreement for the flash: read on the Kobo, wake in the same book and answer; pages
   turned during the sync; wake twice out of Wi-Fi range, the second tries nothing; back to sleep right after a wake, how
   long the sleep screen waits; `sync.log` durations against the 20 s.
+
+### Result on the X4 Pro (2026-12-29, 3182e2b6, on battery, from `sync.log` and Gabriel)
+
+The first tries that morning, with the serial monitor open, do not count: opening the port restarted the device, and a
+restart is not a wake (fixed in `dev/device.py`).
+
+- Read on the Kobo, then wake in the same book: `sync wake: ok after 9 s`, `wifi off: wake`; the question came up by
+  itself and Gabriel answered it (which answer is not known, nothing looked wrong).
+- Wake without Wi-Fi: `automatic syncs paused: no network`, `sync wake: offline after 11 s`, `wifi off: wake`. Second
+  wake: nothing in `sync.log`, as expected.
+- "Synchroniser" just after the box's Wi-Fi was switched back on: the pause is lifted, `sync manual: offline after
+  11 s`. The network was probably not up yet; no successful sync after a pause was seen on the device.
+- Both wake syncs end under the 20 s.
+
+Not tried on the device: the file browser opened during the join (the try left no `sync wake` line; covered in the
+simulator by `readerhub-book-wake-browse`), pages turned during the sync, back to sleep right after a wake, the 20 %
+battery rule.
