@@ -80,8 +80,9 @@ cover again.
 ## Accepted costs
 
 - A short press during the sync at sleep may do nothing: the sync goes on and the screen shows its result. The keys are
-  read only between the steps of the sync, every 100 ms while it joins the Wi-Fi, and not during the drawing of the
-  cover; the debounce needs two reads. With the SDK's input code on a PC, read every 100 ms, a press of 80 ms is never
+  read every 100 ms while it joins the Wi-Fi, every 200 ms while it waits for the time, often while it waits for the
+  server, and not during the drawing of the cover or a blocking call; the debounce needs two reads. With the SDK's input
+  code on a PC, read every 100 ms, a press of 80 ms is never
   seen, one of 300 ms always. Holding the power button wakes the device. (Gabriel, 2026-12-29, after his try on the X4
   Pro; rejected: watching the button all along the sync, more code for a press that would only cut the sync short.)
 - During the second drawing, about 2.8 s, a short press on the power button is not seen: it has to be pressed again.

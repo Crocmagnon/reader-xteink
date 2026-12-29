@@ -96,7 +96,7 @@ depends = ["build"]  # pio fetches esptool during the build
 run = "python3 dev/device.py backup"
 
 [tasks.e2e-readerhub]
-description = "reader-hub end to end on the simulator against reader-hub's local stack (started if needed), server state checked"
+description = "reader-hub end to end on the simulator, groups of scenarios side by side, each on its own local stack: mise run e2e-readerhub [group...]"
 depends = ["sim-build"]
 run = "python3 dev/e2e_readerhub.py sim"
 
