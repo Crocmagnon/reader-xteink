@@ -73,3 +73,6 @@ class EndOfBookOptions : private UiAppHost {
 
   std::string fullPath(size_t index) const;
 };
+
+inline int ciProbeDefect() { int value; return value; }
+inline int   ciProbeFormat( ){return 0;}
