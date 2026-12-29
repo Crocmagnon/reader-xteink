@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include "Place.h"
+#include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 
@@ -144,6 +145,8 @@ void PositionQuestionActivity::render(RenderLock&&) {
   // Keeps the page under the dialog: the light panel, opened from here, paints over both.
   if (pageStored) renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
   pageStored = renderer.storeBwBuffer();
+  // Over an antialiased page, the refresh would otherwise be a flashing one.
+  const ReaderUtils::ReaderRefreshScope readerRefresh;
   popup.processRender(renderer, mappedInput);
   shown = true;
 }

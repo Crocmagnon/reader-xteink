@@ -509,16 +509,34 @@ def book_wake(env, card):
         assert added.startswith(history), "sync.log was rotated or rewritten"
         return log, added[len(history):]
 
-    def no_notice(log):
-        """Neither the "syncing" notice nor a result (SyncText.cpp), in French."""
-        shown = re.search(r"SCREEN: .*(Synchronis|Hors ligne|Serveur injoignable|Jeton refusé|Échec de la synchro"
-                          r"|Interrompue|Wi-Fi éteint|En pause).*", log)
-        assert not shown, f"the wake sync showed a notice: {shown.group(0)}"
+    # Either the "syncing" notice or a result (SyncText.cpp), in French.
+    notice = (r"Synchronis|Hors ligne|Serveur injoignable|Jeton refusé|Échec de la synchro|Interrompue|Wi-Fi éteint"
+              r"|En pause")
 
-    def synced(log, added):
+    def screens(log):
+        return re.findall(r"^\[SIM\] SCREEN: (.*)$", log, re.M)
+
+    def no_notice(log):
+        shown = next((s for s in screens(log) if re.search(notice, s)), None)
+        assert not shown, f"a notice without a wake sync: {shown}"
+
+    def noticed(log, result):
+        """The band: "Synchronisation…", then the result."""
+        shown = screens(log)
+        syncing = next((i for i, s in enumerate(shown) if "Synchronisation…" in s), None)
+        assert syncing is not None, "no notice during the wake sync"
+        assert any(result in s for s in shown[syncing + 1:]), f"no {result!r} after the sync"
+
+    def synced(log, added, question=False):
         check_log(added, r"sync wake \(book open, no downloads\)$", 1, "a sync without downloads at wake")
         check_log(added, r"sync wake: ok", 1, "it succeeds")
-        no_notice(log)
+        if not question:
+            noticed(log, "Synchronisé à")
+            return
+        # The question takes the result's place, over a page without the band.
+        before = screens(log[:log.index("Entering activity: PositionQuestion")])
+        assert any("Synchronisation…" in s for s in before), "no notice during the wake sync"
+        assert not re.search(notice, before[-1]), f"the question opened over a notice: {before[-1]}"
 
     def switched_off(log):
         gap = log_ms(log, r"wifi off: wake") - log_ms(log, r"sync outcome: ok")
@@ -529,6 +547,7 @@ def book_wake(env, card):
     synced(log, added)
     switched_off(log)
     assert "PositionQuestion" not in log, "a question, with nothing new on the server"
+    assert not re.search(notice, screens(log)[-1]), "the result did not leave by itself"
 
     log, added = run("wake-quiet", woken=False)
     assert "Entering activity: EpubReader" in log
@@ -543,7 +562,7 @@ def book_wake(env, card):
     check_log(added, r"sync wake: offline", 1, "no network at wake")
     check_log(added, r"automatic syncs paused: no network", 1, "the pause")
     check_log(added, r"sync sleep", 0, "paused: the sleep that follows skips its sync")
-    no_notice(log)
+    noticed(log, "En pause")
 
     log, added = run("wake-browse", CROSSPOINT_SIM_WIFI_CONNECT="fail")
     check_log(added, r"sync wake: stopped", 1, "the file browser stops the sync")
@@ -561,10 +580,13 @@ def book_wake(env, card):
     print(f"the reply past the budget: stopped {stopped - on} ms after the radio went on")
     check_log(added, r"sync wake: stopped", 1, "the outcome")
     check_log(added, r"automatic syncs paused", 0, "no pause")
-    no_notice(log)
+    noticed(log, "Interrompue")
     held = log[log.index("joining"):log.index("sync outcome: stopped")]
     pages = re.findall(r"^\[SIM\] SCREEN: .*\| (\d+/\d+) +\d+%$", held, re.M)
     assert len(set(pages)) > 1, f"pages did not turn during the wake sync: {pages}"
+    log_ms(held, r"Rendered page", log_ms(log, r"joining") + 7000)  # the turn 8 s into the sync
+    last = screens(held)[-1]
+    assert "Synchronisation…" in last and f"| {pages[-1]} " in last, f"no notice on the page turned to: {last}"
 
     log, added = run("wake-suspend", proxy="8")
     check_log(added, r"sync wake: stopped", 1, "sleep stops the wake sync")
@@ -575,6 +597,9 @@ def book_wake(env, card):
     order = r"(?s)sync wake: ok.*sync manual \(book open, no downloads\).*sync manual: ok"
     assert re.search(order, added), added
     print("sync.log: the entry chosen during the wake sync, a manual sync after it")
+    noticed(log, "Synchronisé à")
+    result = re.search(r"^\[SIM\] SCREEN: .*Synchronisé à", log, re.M).start()
+    assert result > log.index("sync worker: one more pass\n"), "the wake sync's result before the manual sync's"
     assert "wifi off" not in log, "the radio went off with a sync asked meanwhile"
 
     koreader = {"username": "e2e", "password": "e2e"}
@@ -594,7 +619,7 @@ def book_wake(env, card):
 
     move_elsewhere(env, 0, 0.5)
     log, added = run("wake-go")
-    synced(log, added)
+    synced(log, added, question=True)
     switched_off(log)
     assert answers_logged(log) == ["go there"]
     assert " queued," not in log[log.index("position shown"):], "not on the received page: closing queued it"
@@ -602,7 +627,7 @@ def book_wake(env, card):
 
     move_elsewhere(env, 1, 0.5)
     log, added = run("wake-stay")
-    synced(log, added)
+    synced(log, added, question=True)
     assert answers_logged(log) == ["stay here"]
     here = re.search(r"stayed on spine (\d+) fraction ([0-9.]+), queued", log).groups()
     here = (int(here[0]), float(here[1]))

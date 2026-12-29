@@ -1,0 +1,34 @@
+#include "Band.h"
+
+#include <GfxRenderer.h>
+
+#include <algorithm>
+#include <string>
+
+#include "components/UITheme.h"
+#include "fontIds.h"
+
+namespace readerhub {
+namespace {
+
+constexpr int LINE_WIDTH = 2;
+constexpr int PADDING = 8;  // around the text
+
+}  // namespace
+
+void drawBand(const GfxRenderer& renderer, const char* text) {
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  const int width = renderer.getScreenWidth();
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  // Above the bezel inset: the whole status bar, at least.
+  const int visible = std::max(lineHeight + 2 * PADDING, UITheme::getInstance().getStatusBarHeight());
+  const int y = renderer.getScreenHeight() - bottom - visible;
+  renderer.fillRect(0, y, width, visible + bottom, false);
+  renderer.fillRect(0, y, width, LINE_WIDTH, true);
+  const std::string shown =
+      renderer.truncatedText(UI_10_FONT_ID, text, width - 2 * (std::max(left, right) + PADDING));
+  renderer.drawCenteredText(UI_10_FONT_ID, y + (visible - lineHeight) / 2, shown.c_str());
+}
+
+}  // namespace readerhub

@@ -58,20 +58,20 @@ drawn a second time with the result.
 void drawBand(const GfxRenderer& renderer, const char* text);
 ```
 
-- [ ] **Step 1: failing checks** in `book_wake()`: replace `no_notice()` with `noticed(log, result)`: a `SCREEN:` line
+- [x] **Step 1: failing checks** in `book_wake()`: replace `no_notice()` with `noticed(log, result)`: a `SCREEN:` line
   with "Synchronisation…", and a later one with `result`. `wake`: "Synchronisé à"; `wake-fail`: "Hors ligne"
   (or "En pause", what `outcomeText()` gives). The runs without a wake sync (`wake-quiet`) must show no notice. With
   the reply held 8 s and a page turned at about 6 s (`wake-ask`, or a new scenario): the page after the turn still
   shows "Synchronisation…". Run it: it fails because the wake shows nothing.
-- [ ] **Step 2:** `drawBand()`. `BookSync::draw()` calls it, then one fast `displayBuffer()` under a
+- [x] **Step 2:** `drawBand()`. `BookSync::draw()` calls it, then one fast `displayBuffer()` under a
   `ReaderUtils::ReaderRefreshScope`.
-- [ ] **Step 3:** remove `quiet`: the wake sync says `STR_RH_SYNCING` once `syncOnWake()` returned true (and asks for a
+- [x] **Step 3:** remove `quiet`: the wake sync says `STR_RH_SYNCING` once `syncOnWake()` returned true (and asks for a
   redraw), then its result. `expire()` leaves the "syncing" notice alone while the sync runs. The question still waits
   for the notice to leave the screen.
-- [ ] **Step 4:** `PositionQuestionActivity::render()` draws under a `ReaderRefreshScope`.
-- [ ] **Step 5:** the checks pass. Look at pictures of the band in portrait and landscape, over a page with text down to
+- [x] **Step 4:** `PositionQuestionActivity::render()` draws under a `ReaderRefreshScope`.
+- [x] **Step 5:** the checks pass. Look at pictures of the band in portrait and landscape, over a page with text down to
   the status bar, and of the question. Compare the page after the notice left with the page before: identical.
-- [ ] **Step 6:** x4pro build, format, commit.
+- [x] **Step 6:** x4pro build, format, commit.
 
 ## Task 2: the band on the sleep screen
 
