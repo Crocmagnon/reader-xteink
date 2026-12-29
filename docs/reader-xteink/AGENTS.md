@@ -432,8 +432,9 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
   `firmware.factory.bin` written at 0x0 would erase; any image over it is refused. About 75 s for the write. Refuses unless a 16 MB `dev/out/device/flash-*.bin` exists (checked before device detection);
   `SKIP_BACKUP=1` overrides. The device may power off about 25 s after esptool's final reset: press Power.
 - `mise run monitor`: serial log (115200) to stdout and `dev/out/device/monitor.log` (appended), reopened
-  when the board resets (DTR/RTS held low on open so the board is not reset). Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
-  is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`, so it waits for a serial client at boot. Pio's monitor
+  when the board resets. Opening it does not reset the board (RTS dropped before DTR). Runs until Ctrl-C; set
+  `MONITOR_SECONDS=n` to bound it (agents must). The firmware is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`: a fixed
+  250 ms delay at boot, not a wait for a serial client. Pio's monitor
   needs a terminal; `scripts/debugging_monitor.py` needs matplotlib, which the toolchain shell lacks.
 - `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<YYYYMMDD-HHMMSS>.bin` through pio's esptool,
   `--no-stub` too (about 2.5 min; depends on `build`, which makes pio fetch esptool; checks the size and deletes a
@@ -452,7 +453,8 @@ First time with the device:
    CrossInk are officially supported by that tool; flashing any other firmware on a locked unit may
    permanently brick it or leave it stuck with no recovery path (once re-locked, only OTA is left, and a
    firmware without OTA has no way out). Ask the owner before using the unlocker with this fork.
-4. `mise run flash`, then `mise run monitor` to watch the boot.
+4. `mise run flash`, then `mise run monitor`. It does not restart the device: to watch a boot, start it first, then
+   restart the device (it reopens the port by itself; the very first lines may be missing).
 
 Going back: stock or previous firmware from the backup, in the toolchain shell:
 `mise run shell -- .venv/bin/python .cache/platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3
