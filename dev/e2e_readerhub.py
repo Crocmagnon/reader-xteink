@@ -230,12 +230,67 @@ def same_position(a, b):
     return a[0] == b[0] and abs(a[1] - b[1]) < 1e-4
 
 
+def screens(log):
+    return re.findall(r"^\[SIM\] SCREEN: (.*)$", log, re.M)
+
+
+def band_drawn(log, result):
+    """The sleep screen with "Synchronisation…" while the sync runs, then drawn again with the result."""
+    order = (rf"(?s)SCREEN: [^\n]*Synchronisation….*sync outcome.*SCREEN: [^\n]*{result}"
+             r".*sleep screen drawn again in \d+ ms: .*Entering deep sleep")
+    assert re.search(order, log), f"no band, or no second drawing with {result!r}"
+    assert log.count("sleep screen drawn again") == 1, "drawn more than twice"
+
+
+def no_band(log):
+    """From the reader's closing on: no band, one drawing."""
+    asleep = log[log.index("Entering activity: Sleep"):]
+    shown = next((s for s in screens(asleep) if re.search(r"Synchronis|Hors ligne|Interrompue|En pause", s)), None)
+    assert not shown and "sleep screen drawn again" not in asleep, f"a band on the sleep screen: {shown}"
+
+
+def sleep_band(env, card):
+    """The sleep screen's band, per screen and when no sync runs. The stack's book has no cover: "cover" shows the
+    default screen in its place."""
+    aged = card_copy("band-aged", card)
+    subprocess.run([sys.executable, "dev/readerhub_age.py", str(aged), "7200"], cwd=ROOT, check=True)
+
+    def run(sd, mode, scenario="band", wifi=None, **extra):
+        seed = card_copy("band", sd)
+        (seed / ".crosspoint/settings.json").write_text(json.dumps({"language": "FR", "sleepScreen": mode}))
+        if wifi:
+            (seed / ".reader-hub/settings.json").write_text(json.dumps({"wifi": wifi}))
+        return sim(f"dev/scenarios/readerhub-sleep-{scenario}.txt", env, SIM_SD_SEED=str(seed), **extra)
+
+    # CrossPointSettings::SLEEP_SCREEN_MODE
+    dark, light, custom, cover, blank = 0, 1, 2, 3, 5
+    for mode in (cover, dark, light, blank):
+        band_drawn(run(aged, mode), "Synchronisé à")
+    log = run(aged, custom)
+    assert "sync outcome: ok" in log
+    no_band(log)
+    log = run(card, cover)
+    assert "sleep sync not due" in log
+    no_band(log)
+    log = run(aged, cover, wifi="off")
+    assert "sleep sync skipped: network not allowed" in log
+    no_band(log)
+    with slow_proxy(env["READER_HUB_URL"], "sync", "5") as url:  # the reply held, so that the key lands during the sync
+        log = run(aged, cover, scenario="key", READER_HUB_URL=url,
+                  CROSSPOINT_SIM_INPUT_SCRIPT_AFTER_WAKE="0:WAIT:Entering activity: EpubReader;1000:QUIT")
+    assert "stopped by a key" in log, "the key did not stop the sync"
+    assert re.search(r"(?s)SCREEN: [^\n]*Synchronisation…", log), "no band before the key"
+    assert "sleep screen drawn again" not in log, "drawn again after a key"
+    print("sleep screen: the band then the result; none without a sync or on a custom screen")
+
+
 def sleep_cut(env, seed):
     """A sleep sync cut after the server took the position: the page back read next still replaces it there."""
     before = server_position()
     with slow_proxy(env["READER_HUB_URL"], "sync", "30") as url:
         log = sim("dev/scenarios/readerhub-sleep-cut.txt", env, READER_HUB_URL=url,
-                  CROSSPOINT_SIM_WAIT_TIMEOUT_MS="40000", **seed)
+                  CROSSPOINT_SIM_WAIT_TIMEOUT_MS="40000", SIM_LANGUAGE="FR", **seed)
+    band_drawn(log, "Interrompue")
     cut = queued_page(log, "closed")
     text = sync_log("readerhub-sleep-cut")
     check_log(text, r"sync sleep: stopped", 1, "the reply held 30 s, the sleep sync stops")
@@ -271,7 +326,9 @@ def sleep_short(env, seed):
 
     sleep_cut(env, seed)
 
-    sim("dev/scenarios/readerhub-sleep-paused.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail", **seed)
+    log = sim("dev/scenarios/readerhub-sleep-paused.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail",
+              **seed)
+    no_band(log)
     check_log(sync_log("readerhub-sleep-paused"), r"sync sleep", 0, "paused: a queued position starts no sleep sync")
 
 
@@ -513,9 +570,6 @@ def book_wake(env, card):
     notice = (r"Synchronis|Hors ligne|Serveur injoignable|Jeton refusé|Échec de la synchro|Interrompue|Wi-Fi éteint"
               r"|En pause")
 
-    def screens(log):
-        return re.findall(r"^\[SIM\] SCREEN: (.*)$", log, re.M)
-
     def no_notice(log):
         shown = next((s for s in screens(log) if re.search(notice, s)), None)
         assert not shown, f"a notice without a wake sync: {shown}"
@@ -649,6 +703,7 @@ def book(env):
     reset()
     sim("dev/scenarios/readerhub-e2e.txt", env)
     card = Card(env, card_copy("book-start", ROOT / "dev/out/sim/readerhub-e2e/sd"))
+    sleep_band(env, card.sd)
     book_sync(env, card)
     book_unsaved(env, card)
     book_during_sync(env, card)
