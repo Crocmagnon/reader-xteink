@@ -293,25 +293,32 @@ after the server took it does not let a later position replace it. The log line 
 sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or off and each pause change is a line of
 `/.reader-hub/sync.log` (local time); past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
+Sync band (design: `docs/superpowers/specs/2026-12-29-sync-banner-design.md`): the notices of a sync from a book, at
+wake and at sleep are a white band at the bottom of the screen, over the status bar, drawn by
+`src/readerhub/ReaderHooks.cpp`. In the reader, the band and the question are drawn without a complete refresh, except
+on a page with a gray image. At sleep, whether a sync is due is decided before the sleep screen is drawn: the screen
+shows "Synchronisation…", then is drawn again once with the result, the radio off, before deep sleep (log: `sleep screen
+drawn again in … ms`). No second drawing without a sync or after a key pressed during it. Only the cover, dark, light
+and blank screens have the band.
+
 Sync from a book (design: `docs/superpowers/specs/2026-12-28-sync-open-book-design.md`): in a reader-hub book, the
 reader menu, list or toolbar, has "Synchroniser avec reader-hub" (not on the end screen). It queues the page shown,
-never a read mark, and runs a manual sync without downloads on the worker while reading goes on: a notice, then the
-result, `sync manual (book open, no downloads)` in `sync.log`. The sync goes on when the book is closed and stops when
-another book opens. A newer position written by another device in the same file version brings up a question
-(`src/readerhub/PositionQuestionActivity.cpp`): "Y aller" goes there, "Rester ici" queues the page shown on the
-received revision, a tap outside or Back decides nothing and the next sync asks again. Only input started once the
+never a read mark, and runs a manual sync without downloads on the worker while reading goes on: "Synchronisation…" in
+the band, then the result, `sync manual (book open, no downloads)` in `sync.log`. The sync goes on when the book is
+closed and stops when another book opens. A newer position written by another device in the same file version brings up
+a question (`src/readerhub/PositionQuestionActivity.cpp`): "Y aller" goes there, "Rester ici" queues the page shown on
+the received revision, a tap outside or Back decides nothing and the next sync asks again. Only input started once the
 question is on screen answers it.
 
 Sync at wake (same design): a wake from sleep that reopens a reader-hub book starts, once the page is shown, the same
 sync without a manual gesture and without queueing the page (sleep did): `sync wake (book open, no downloads)`, 20 s at
-most, Wi-Fi join included, no notice, only the question. Not after a restart, a flash or a crash, not when the opening
-failed, not in the `off` position without a connection, not during the pause nor below 20 % of battery. A radio its
-join switched on goes off as soon as it ends, unless in `always`, another sync was asked meanwhile or a screen that may
-use the network is in front. Any screen counts as one that may, except those `classifyScreen()` lists as `Offline` (the
-file browser, the image viewer, some settings screens): they stop a sync and leave the radio to the Wi-Fi manager.
-"Synchroniser" chosen before or during it brings the notices back. In the simulator a boot is a wake only
-with `CROSSPOINT_SIM_WAKE_REASON=power` and a card that slept in the book; the pause kept across a sleep is in RTC
-memory, which the simulator loses.
+most, Wi-Fi join included, with the same band. Not after a restart, a flash or a crash, not when the opening failed, not
+in the `off` position without a connection, not during the pause nor below 20 % of battery. A radio its join switched on
+goes off as soon as it ends, unless in `always`, another sync was asked meanwhile or a screen that may use the network
+is in front. Any screen counts as one that may, except those `classifyScreen()` lists as `Offline` (the file browser,
+the image viewer, some settings screens): they stop a sync and leave the radio to the Wi-Fi manager. In the simulator a
+boot is a wake only with `CROSSPOINT_SIM_WAKE_REASON=power` and a card that slept in the book; the pause kept across a
+sleep is in RTC memory, which the simulator loses.
 
 A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
@@ -340,9 +347,11 @@ to use another clone or worktree):
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
   `readerhub-browse`, `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`,
-  `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked), then the sync from an open book
-  (`readerhub-book-*`, below). It puts the server back (the book unread, Readeck bookmarks unarchived, no group), so
-  it runs again and again.
+  `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked), the sleep screen's band
+  (`readerhub-sleep-band`, once per screen, then on a cover in grays, whose bottom is checked on the screenshot, and
+  without a sync: no band; `readerhub-sleep-key`: a key during the sync, no second drawing), then the sync from an open
+  book (`readerhub-book-*`, below). It puts the server back (the book unread, Readeck bookmarks unarchived, no group),
+  so it runs again and again.
 - The `readerhub-book-*` scenarios, the only tests of `BookSync::step()`: `-status-sleep` then `-status` (issue 92: a
   book never started, read and put to sleep open, is "En cours" in the list out of network). Then, on a copy of the SD
   of a new `readerhub-e2e` run, each on the SD the one before left, "another device" writing through the device API and

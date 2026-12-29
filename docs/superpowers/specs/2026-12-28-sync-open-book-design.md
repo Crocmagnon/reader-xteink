@@ -199,8 +199,8 @@ position received brings up PR 2's question, some seconds after the page.
   a screen that may use the network is in front (the KOReader sync for instance): the radio is then that screen's. Every
   screen counts as one that may, except those known never to (the file browser, the image viewer, some settings
   screens): they stop the sync and the radio still goes off.
-- No notice, neither at its start nor at its end: only the question shows. *(Designer's call: nobody asked
-  for this sync.)*
+- Its start and its result show in a band at the bottom of the page, as for PR 2's sync
+  ([sync banner](2026-12-29-sync-banner-design.md), which replaces this design's first rule, no notice at wake).
 - `sync.log` names it (`sync wake`), with its outcome and duration as for the others.
 
 It depends on PR 2's sync running in the background. If PR 2 has to fall back on a sync that blocks reading (Memory

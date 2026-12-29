@@ -121,7 +121,7 @@ void redrawSleepScreen();
 
 ## Task 3: before the merge
 
-- [ ] `docs/reader-xteink/AGENTS.md` describes the band and the second drawing ("no notice, only the question" goes);
+- [x] `docs/reader-xteink/AGENTS.md` describes the band and the second drawing ("no notice, only the question" goes);
   the sync design's "No notice" rule points to the new spec; the X4 Pro checkbox of
   `docs/superpowers/plans/2026-12-28-wake-sync-plan.md` is split into what was tried and what was not.
 - [ ] `ctest`, the whole `mise run e2e-readerhub`, x4pro build from an empty cache.
@@ -131,3 +131,5 @@ void redrawSleepScreen();
 ## Later
 
 - The band drawn as part of the page: during a sync, a page turn costs one more fast refresh (about 0.5 s).
+- An automatic check that the band does not flash. The emulator's log shows it (`8279x4_gray_pre_DRF` on an antialiased
+  page, instead of `8279x4_DRF`), but its scenario needs a card made by hand; judged on the device for now.

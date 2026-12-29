@@ -173,8 +173,10 @@ X4 Pro, and its rule is `NoNetworkPausesAutomatic`.
   point and failures added to `benchmarks.md`. A failed sync or layout: stop, the main session reports to Gabriel.
 - [x] Final review of the whole branch, CI green (on 3182e2b6; the later commits, monitor and docs only, reviewed apart).
 - [x] On the X4 Pro, with Gabriel's agreement for the flash: read on the Kobo, wake in the same book and answer; pages
-  turned during the sync; wake twice out of Wi-Fi range, the second tries nothing; back to sleep right after a wake, how
-  long the sleep screen waits; `sync.log` durations against the 20 s.
+  turned during the sync; wake twice out of Wi-Fi range, the second tries nothing; back to sleep right after a wake;
+  `sync.log` durations against the 20 s.
+- [ ] Not tried on the X4 Pro: the file browser opened while the wake sync joins (issue #98), no wake sync below 20 % of
+  battery, how long the sleep screen waits after a wake cut short (seen as "very fast", not timed).
 
 ### Result on the X4 Pro (2026-12-29, 3182e2b6, on battery, from `sync.log` and Gabriel)
 
