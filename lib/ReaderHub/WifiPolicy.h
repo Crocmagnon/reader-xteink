@@ -48,6 +48,14 @@ class WifiPolicy {
   void useStarted(uint32_t nowMs);
   void useEnded(uint32_t nowMs);
 
+  // The use that just ended was the only reason for the radio: tick() switches it off without the idle
+  // delay. Nothing in "always" or while a use runs; forgotten at the next use, at a change of position, and once a
+  // screen that owns the radio is in front.
+  void offAfterUse() {
+    if (settings.mode != WifiMode::Always && !inUse) offAfterUseNow = true;
+  }
+  bool offAfterUsePending() const { return offAfterUseNow; }
+
   // An automatic sync ended as "no network": no automatic action until the pause is lifted.
   void automaticNoNetwork();
   // A manual sync, a join, a connection made by another screen. True when automatic actions were paused.
@@ -72,6 +80,7 @@ class WifiPolicy {
   bool pausedNow;
   bool inUse = false;
   bool offWhenUnused = false;
+  bool offAfterUseNow = false;
   uint32_t lastUseMs = 0;
 };
 

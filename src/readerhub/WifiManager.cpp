@@ -38,6 +38,7 @@ constexpr size_t MAX_SETTINGS_BYTES = 512;
 WifiSettings saved;
 WifiPolicy policy(saved, false);
 bool switchedOnByManager = false;
+bool acquireSwitchedOn = false;  // by the latest acquire()
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;
 // From beginJoin() to the end of joinOwned(), our code calls the Wi-Fi driver only from the joining task (upstream's
@@ -163,9 +164,10 @@ void applyPolicy(const unsigned long now, const Screen screen, const char*& offR
   if (screen == Screen::Busy && current != Radio::Connected) switchedOnByManager = false;
   connectedElsewhere = current == Radio::Connected && !switchedOnByManager && policy.paused();
   const bool forSetting = policy.offPending();
+  const bool forWake = policy.offAfterUsePending();
   switch (policy.tick(now, current, screen, switchedOnByManager)) {
     case RadioAction::SwitchOff:
-      offReason = screen == Screen::UsbDrive ? "usb" : forSetting ? "setting" : "idle";
+      offReason = screen == Screen::UsbDrive ? "usb" : forSetting ? "setting" : forWake ? "wake" : "idle";
       switchOff();
       current = Radio::Off;
       break;
@@ -287,6 +289,7 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
   bool switchingOn;
   {
     Guard guard;
+    acquireSwitchedOn = false;
     const Radio current = readRadio();
     if (!policy.mayUseNetwork(actor, current)) {
       LOG_INF(TAG, "network not allowed: position %s%s", wifiModeName(policy.mode()),
@@ -298,6 +301,7 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
       return Acquire::Connected;
     }
     switchingOn = beginJoin(current);
+    acquireSwitchedOn = switchingOn;
   }
   if (joining) joining();
   if (joinOwned(switchingOn, actor == Actor::Gesture ? "gesture" : "auto", stop)) return Acquire::Connected;
@@ -307,6 +311,14 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
 void release() {
   Guard guard;
   policy.useEnded(millis());
+}
+
+void wakeSyncEnded() {
+  {
+    Guard guard;
+    if (acquireSwitchedOn) policy.offAfterUse();
+  }
+  checkNow = true;
 }
 
 void liftPause(const char* why) {
@@ -355,7 +367,7 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
 bool allowAutomaticJoin() {
   Guard guard;
   if (policy.mayUseNetwork(Actor::Automatic, readRadio())) return true;
-  LOG_INF(TAG, "sleep join not allowed: position %s%s", wifiModeName(policy.mode()),
+  LOG_INF(TAG, "automatic join not allowed: position %s%s", wifiModeName(policy.mode()),
           policy.paused() ? ", automatic syncs paused" : "");
   return false;
 }

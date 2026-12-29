@@ -23,11 +23,18 @@ TEST(SyncLogTest, FormatsStartLine) {
   EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Sleep), "2026-12-02 19:03:48 sync sleep");
   EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Sleep, "queue, no downloads"),
             "2026-12-02 19:03:48 sync sleep (queue, no downloads)");
+  EXPECT_EQ(syncLogStart(at20261202(), SyncTrigger::Wake, "book open, no downloads"),
+            "2026-12-02 19:03:48 sync wake (book open, no downloads)");
 }
 
 TEST(SyncLogTest, FormatsEndLineWithWifiAsked) {
   EXPECT_EQ(syncLogEnd(at20261202(), SyncTrigger::Auto, "offline", 24, true),
             "2026-12-02 19:03:48 sync auto: offline after 24 s, Wi-Fi asked");
+}
+
+TEST(SyncLogTest, FormatsWakeEndLine) {
+  EXPECT_EQ(syncLogEnd(at20261202(), SyncTrigger::Wake, "ok", 3, true),
+            "2026-12-02 19:03:48 sync wake: ok after 3 s, Wi-Fi asked");
 }
 
 TEST(SyncLogTest, FormatsEndLineWithoutWifi) {

@@ -183,7 +183,7 @@ class EpubReaderActivity final : public ReaderActivity {
     int64_t rev;
   };
   std::optional<PendingLanding> pendingLanding;
-  readerhub::BookSync bookSync;  // reader-hub: the sync asked from the menu
+  readerhub::BookSync bookSync;  // reader-hub: the sync from the menu or at wake
   // Under the render lock, or from loadBook().
   void jumpToPosition(const readerhub::PendingJump& to);
   // reader-hub: the menu entry, only with a page to show.

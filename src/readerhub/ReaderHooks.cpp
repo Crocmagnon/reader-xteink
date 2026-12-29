@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 #include "HubSession.h"
 #include "Position.h"
@@ -29,7 +30,15 @@ namespace readerhub {
 namespace {
 
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
-constexpr unsigned long SHORT_SLEEP_BUDGET_MS = 20000;  // for a queued position alone
+std::string wakeBook;  // noteWake()
+
+// As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips an automatic sync.
+bool batteryLow(const char* sync) {
+  uint16_t battery = 0;
+  if (!powerManager.readBatteryPercentage(battery) || battery >= 20) return false;
+  LOG_INF(TAG, "%s skipped: battery %u%%", sync, unsigned(battery));
+  return true;
+}
 
 std::optional<uint32_t> countVisible(void* ctx, const int spine) {
   return ChapterXPathResolver::countVisibleText(*static_cast<const std::shared_ptr<Epub>*>(ctx), spine);
@@ -228,6 +237,22 @@ bool saveLink(const std::string& url) {
   return saved;
 }
 
+void noteWake(const std::string& path) {
+  if (isHubBook(path)) wakeBook = path;
+}
+
+bool takeWake(const std::string& path) { return std::exchange(wakeBook, {}) == path; }
+
+bool syncOnWake() {
+  if (!wifi::allowAutomaticJoin()) {
+    LOG_INF(TAG, "wake sync skipped: network not allowed");
+    return false;
+  }
+  if (batteryLow("wake sync")) return false;
+  worker::requestForBook(SyncTrigger::Wake);
+  return true;
+}
+
 bool syncOnSleep(const std::string& sleepBook) {
   std::string open, version;
   std::set<std::string> protectedDocs;
@@ -265,12 +290,7 @@ bool syncOnSleep(const std::string& sleepBook) {
               status.outcome.c_str());
       return false;
     }
-    // As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips it.
-    uint16_t battery = 0;
-    if (powerManager.readBatteryPercentage(battery) && battery < 20) {
-      LOG_INF(TAG, "sleep sync skipped: battery %u%%", unsigned(battery));
-      return false;
-    }
+    if (batteryLow("sleep sync")) return false;
     LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s, due: %s", age,
             unsigned(pending), unsigned(client.queue.size()), open.empty() ? "none" : open.c_str(),
             sleepSyncReason(kind));
@@ -287,7 +307,7 @@ bool syncOnSleep(const std::string& sleepBook) {
               gpio.update();
               return keyPressed = keyPressed || gpio.wasAnyPressed();
             },
-        .deadline = start + (full ? SLEEP_BUDGET_MS : SHORT_SLEEP_BUDGET_MS),
+        .deadline = start + (full ? SLEEP_BUDGET_MS : SHORT_SYNC_BUDGET_MS),
         .downloads = full,
         .detail = sleepSyncReason(kind)});
   LOG_INF(TAG, "sleep sync ended after %lu ms%s", millis() - start, keyPressed ? ", stopped by a key" : "");

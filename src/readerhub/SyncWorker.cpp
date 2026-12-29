@@ -68,6 +68,7 @@ const char* stopReason(const uint32_t book) {
       return "a book in front";
     case Screen::UsbDrive:
       return "the USB drive in front";
+    case Screen::Offline:
     case Screen::Busy:
       return "another screen in front";
     case Screen::SyncFriendly:
@@ -83,7 +84,8 @@ void runJoin(const char* reason) {
   joinPass.store(false);
 }
 
-void runPass(const SyncTrigger trigger, const uint32_t book) {
+// False when it returned before sync().
+bool runPass(const SyncTrigger trigger, const uint32_t book) {
   HubConfig config;
   std::set<std::string> protectedDocs;
   {
@@ -92,7 +94,7 @@ void runPass(const SyncTrigger trigger, const uint32_t book) {
     if (!lock.config() || !lock.usable()) {
       LOG_ERR(TAG, "sync worker: no config, or the state is unusable");
       shown.outcome = SyncOutcome::Error;
-      return;
+      return false;
     }
     config = *lock.config();
     // One found by an earlier pass: while syncing(), a candidate is this pass's (noteBookOpened()).
@@ -124,10 +126,12 @@ void runPass(const SyncTrigger trigger, const uint32_t book) {
                                           shown.phase = phase;
                                           shown.startedMs = millis();
                                         },
+                                    .deadline = trigger == SyncTrigger::Wake ? millis() + SHORT_SYNC_BUDGET_MS : 0,
                                     .downloads = book == 0,
                                     .detail = book == 0 ? "" : "book open, no downloads"});
   HubLock lock;
   shown.outcome = outcome;
+  return true;
 }
 
 void taskMain(void*) {
@@ -141,6 +145,7 @@ void taskMain(void*) {
     if (!join) again = false;
     portEXIT_CRITICAL(&passLock);
 
+    bool wakeSynced = false;  // this pass was a wake's and reached sync()
     if (join) {
       runJoin(join);
     } else if (mustStop(book)) {
@@ -153,7 +158,7 @@ void taskMain(void*) {
       }
     } else {
       syncPass.store(true);
-      runPass(trigger, book);
+      wakeSynced = runPass(trigger, book) && trigger == SyncTrigger::Wake;
       syncPass.store(false);
     }
     // Only a stop for sleep or the USB drive drops a pass asked meanwhile here; one asked before a screen stop is
@@ -169,6 +174,7 @@ void taskMain(void*) {
     portEXIT_CRITICAL(&passLock);
     if (!more) {
       if (asked) LOG_INF(TAG, "sync worker: stop asked, the pass asked meanwhile is dropped");
+      if (wakeSynced && !asked) wifi::wakeSyncEnded();
       break;
     }
     LOG_INF(TAG, "sync worker: one more pass");
@@ -190,7 +196,7 @@ bool startTask() {
   return false;
 }
 
-// Starts the task, or merges with the pass asked after the running one: the last book wins, and Manual over Auto.
+// Starts the task, or merges with the pass asked after the running one: the last book wins, and Manual over the others.
 void enqueue(const SyncTrigger trigger, const uint32_t book) {
   portENTER_CRITICAL(&passLock);
   const bool start = !taskRunning.load();
@@ -231,13 +237,13 @@ void noteBookOpened(const std::string& path) {
   if ((other || !syncing()) && lock.usable()) lock.client().candidate.reset();
 }
 
-void requestForBook() {
+void requestForBook(const SyncTrigger trigger) {
   if (!isHubBook(openPath)) {
     LOG_INF(TAG, "sync worker: no pass, the open book is not a reader-hub one");
     return;
   }
   publishScreen(Screen::Reading);
-  enqueue(SyncTrigger::Manual, bookNumber.load(std::memory_order_relaxed));
+  enqueue(trigger, bookNumber.load(std::memory_order_relaxed));
 }
 
 bool requestJoin(const char* reason) {

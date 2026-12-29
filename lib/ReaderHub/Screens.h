@@ -9,6 +9,7 @@ enum class Screen {
   SyncFriendly,  // Home, the reader-hub screen, the Library, the settings, the search keyboard: the sync goes on
   Reading,       // a book, or one of its menus and screens
   UsbDrive,      // the SD card is handed to the computer
+  Offline,       // never uses the network: a sync stops, the radio stays the manager's
   Busy,          // anything else: may need the network or the card
 };
 

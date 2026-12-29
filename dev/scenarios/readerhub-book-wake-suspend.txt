@@ -1,0 +1,6 @@
+# Through dev/slow_proxy.py sync 8: sleep during the wake sync.
+0:WAIT:joining
+1000:SLEEP
+0:WAIT:sync worker stopped in \d+ ms
+0:WAIT:Entering deep sleep
+2000:QUIT

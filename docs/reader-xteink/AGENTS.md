@@ -117,7 +117,7 @@ Scenarios (`dev/scenarios/`):
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
   that still jumps, and the hidden notes page.
 - `opds.txt`: OPDS browser on the local catalogue.
-- `readerhub-book-*.txt`: the sync from an open book and its question, run by `mise run e2e-readerhub` (see
+- `readerhub-book-*.txt`: the sync from an open book, at wake and its question, run by `mise run e2e-readerhub` (see
   "reader-hub client" below).
 - `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
   stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`). Source its `dev/stack/run/env` with
@@ -302,6 +302,17 @@ another book opens. A newer position written by another device in the same file 
 received revision, a tap outside or Back decides nothing and the next sync asks again. Only input started once the
 question is on screen answers it.
 
+Sync at wake (same design): a wake from sleep that reopens a reader-hub book starts, once the page is shown, the same
+sync without a manual gesture and without queueing the page (sleep did): `sync wake (book open, no downloads)`, 20 s at
+most, Wi-Fi join included, no notice, only the question. Not after a restart, a flash or a crash, not when the opening
+failed, not in the `off` position without a connection, not during the pause nor below 20 % of battery. A radio its
+join switched on goes off as soon as it ends, unless in `always`, another sync was asked meanwhile or a screen that may
+use the network is in front. Any screen counts as one that may, except those `classifyScreen()` lists as `Offline` (the
+file browser, the image viewer, some settings screens): they stop a sync and leave the radio to the Wi-Fi manager.
+"Synchroniser" chosen before or during it brings the notices back. In the simulator a boot is a wake only
+with `CROSSPOINT_SIM_WAKE_REASON=power` and a card that slept in the book; the pause kept across a sleep is in RTC
+memory, which the simulator loses.
+
 A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
 old base, so the old page cannot replace the newer one.
@@ -345,7 +356,18 @@ to use another clone or worktree):
   (closed during its sync and reopened during the reader-hub screen's: no question; it does not guard the worker's
   `candidate.reset()` calls, as the reader's `BookSync` dies with the book) and `-held` (with
   `touchReaderControls` 0, a finger held while the question opens: its release answers nothing); `-end` (no sync entry
-  in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once.
+  in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once. Then
+  the sync at wake, `readerhub-book-wake*`: `-wake-sleep` makes a card asleep in the book, from which every other one
+  starts, woken: `-wake` (nothing new: no question, the radio off within 4 s), `-wake-quiet` (no wake, or position
+  `off`: no sync), `-wake-fail` (no network: the pause, no sleep sync), `-wake-browse` (join still failing: Home, the
+  file browser, which stops the sync, and back: the radio goes off, no pause), `-wake-always`; through the proxy,
+  `-wake-slow` (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause) and, held 8 s,
+  `-wake-suspend` (sleep during it), `-wake-ask` ("Synchroniser" during it) and `-wake-network` (KOReader's sync opened
+  during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered
+  there: the pause across a sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot
+  interrupt one. On the device the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer
+  should end `unreachable` about 15 s after the join, with no pause. That holds only when the join takes under about
+  5 s; else the 20 s budget ends the sync first, as `stopped`.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a
@@ -410,8 +432,9 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
   `firmware.factory.bin` written at 0x0 would erase; any image over it is refused. About 75 s for the write. Refuses unless a 16 MB `dev/out/device/flash-*.bin` exists (checked before device detection);
   `SKIP_BACKUP=1` overrides. The device may power off about 25 s after esptool's final reset: press Power.
 - `mise run monitor`: serial log (115200) to stdout and `dev/out/device/monitor.log` (appended), reopened
-  when the board resets (DTR/RTS held low on open so the board is not reset). Runs until Ctrl-C; set `MONITOR_SECONDS=n` to bound it (agents must). The firmware
-  is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`, so it waits for a serial client at boot. Pio's monitor
+  when the board resets. Opening it does not reset the board (RTS dropped before DTR). Runs until Ctrl-C; set
+  `MONITOR_SECONDS=n` to bound it (agents must). The firmware is built with `CROSSPOINT_WAIT_FOR_USB_SERIAL`: a fixed
+  250 ms delay at boot, not a wait for a serial client. Pio's monitor
   needs a terminal; `scripts/debugging_monitor.py` needs matplotlib, which the toolchain shell lacks.
 - `mise run backup-flash`: full 16 MB flash to `dev/out/device/flash-<YYYYMMDD-HHMMSS>.bin` through pio's esptool,
   `--no-stub` too (about 2.5 min; depends on `build`, which makes pio fetch esptool; checks the size and deletes a
@@ -430,7 +453,8 @@ First time with the device:
    CrossInk are officially supported by that tool; flashing any other firmware on a locked unit may
    permanently brick it or leave it stuck with no recovery path (once re-locked, only OTA is left, and a
    firmware without OTA has no way out). Ask the owner before using the unlocker with this fork.
-4. `mise run flash`, then `mise run monitor` to watch the boot.
+4. `mise run flash`, then `mise run monitor`. It does not restart the device: to watch a boot, start it first, then
+   restart the device (it reopens the port by itself; the very first lines may be missing).
 
 Going back: stock or previous firmware from the backup, in the toolchain shell:
 `mise run shell -- .venv/bin/python .cache/platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3

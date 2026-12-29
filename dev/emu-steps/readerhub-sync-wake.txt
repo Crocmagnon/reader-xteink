@@ -1,0 +1,36 @@
+# The sync at wake behind a reader-hub book, over HTTPS, on a real wake from deep sleep: the internal heap's low point
+# over the wake boot, pages turned from the first one shown until the radio goes off. The sleep is in the second
+# chapter (a long press of Down), so the wake lands there; its sleep sync sends the pages turned before it.
+# Card and environment as in readerhub-sync-in-book.txt (the card made anew before each run, "--sleep on",
+# EMU_BUILD=.pio/build-tls/x4pro), with dev/slow_proxy.py <stack url> sync 8: the reply then stays under the 20 s of a
+# wake sync, join included. heaps/done.json is walked as the sync ends, heaps/end.json just after the radio is off
+# (eink-qemu's heap breaks a few seconds later, so the run stops there).
+# sync.log, on the run's card (run/card.img, `eink-qemu sd get`), has its `sync wake` lines; the serial log does not.
+ready
+touch:240,220
+wait-log:Page render
+wait-quiet:4
+press:down:1500
+wait-log:Loading file: \S+, index: 1
+wait-log:Page render
+wait-quiet:2
+press:down
+wait-log:Page render
+press:down
+wait-log:Page render
+wait-quiet:2
+press:power:1500
+wait-log:sleep sync: last sync
+wait-log:sync outcome: ok
+wait-log:Entering deep sleep
+heap-on-log:done=sync outcome:
+press:power
+wait-log:Page render
+repeat:30:until-log:wifi off: wake
+press:down
+wait-log:Page render
+end
+heap:end
+shot:end
+expect-log:wifi off: wake
+expect-no-log:Entering activity: PositionQuestion

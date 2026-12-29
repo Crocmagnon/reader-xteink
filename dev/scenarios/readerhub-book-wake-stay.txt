@@ -1,0 +1,7 @@
+# Wake in the book another device moved: the question, "Rester ici", then sleep, which sends the page here.
+0:WAIT:Entering activity: PositionQuestion
+1000:ENTER
+0:WAIT:stayed on
+1000:SLEEP
+0:WAIT:sync outcome: ok
+2000:QUIT

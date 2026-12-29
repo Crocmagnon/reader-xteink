@@ -216,3 +216,28 @@ long), lists, tables, 8 images (400x600 at most), footnotes; 342 pages. Same jum
 - Three earlier trials are not counted: their requests timed out with eink-qemu's default `--sleep off`, not for
   lack of memory.
 - In these paced runs SNTP answered (no "clock not synced" line), unlike in the runs above.
+
+## The sync at wake
+
+eink-qemu 0.9.3, TLS test build of 2d1d732d, built from empty, 2026-12-29, HTTPS, no patch. A real wake from deep
+sleep: the device slept in the second 53 KB chapter and the Power button wakes it (`rst:0x5 (DSLEEP)`, no splash,
+the reader first, then `sync wake` in `sync.log`). The chapter is read from the cache made before the sleep, not laid
+out. 8 documents on the server, nothing new for the device. Pages are turned from the first one shown until the radio
+goes off. Steps: `dev/emu-steps/readerhub-sync-wake.txt`. Low points over the wake boot, KB, same heap walk and
+definitions as above:
+
+| reply | runs | DRAM | main heap | page turns during the sync | sync start to radio off |
+|---|---|---|---|---|---|
+| held 8 s by `dev/slow_proxy.py` | 3 | 63.4 | 31.3-31.4 | 10-14 | 12.0-16.3 s |
+| not held | 1 | 63.4 | 31.3 | 8 | 9.0 s |
+
+- Nothing failed: every sync ended "ok" and was followed by `wifi off: wake` (23 to 55 ms later), no question, no
+  allocation error, no panic. An earlier trial with the reply held, not counted above, gave the same figures (63.4 and
+  31.4); its steps file looked for a `sync wake` line in the serial log, which does not have it.
+- With the reply held, 6 or 7 of the pages were rendered between the handshake and the reply. Page turns take
+  637 to 777 ms. The first page shows 3.9 s after the wake boot starts (firmware time), before the sync starts.
+- The smallest largest internal block logged is 34.8 KB; it was not sampled.
+- The time before the handshake (Wi-Fi join included) varies between runs: the 16.3 s run is under 4 s from the wake
+  sync's 20 s. Not investigated.
+- Not measured: a wake that has to lay the chapter out (after a change of font or layout setting for instance), a
+  newer position received at wake, the "always" Wi-Fi position, Bluetooth, the device.

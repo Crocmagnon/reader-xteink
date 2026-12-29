@@ -122,8 +122,10 @@ def monitor(port: str) -> None:
             try:
                 s = serial.Serial(None, 115200, timeout=0.5)
                 s.port = port
-                s.dtr = s.rts = False  # do not reset the board on open
+                # Linux opens the port with DTR and RTS raised, and RTS alone resets the board: drop RTS first.
+                s.dtr, s.rts = True, False
                 with s:
+                    s.dtr = False
                     while end is None or time.time() < end:
                         data = s.read(4096)
                         if data:

@@ -121,6 +121,7 @@ bool WifiPolicy::mayUseNetwork(const Actor actor, const Radio radio) const {
 
 void WifiPolicy::useStarted(const uint32_t nowMs) {
   inUse = true;
+  offAfterUseNow = false;
   lastUseMs = nowMs;
 }
 
@@ -137,6 +138,7 @@ RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
   settings.mode = mode;
   liftPause();
   offWhenUnused = false;
+  offAfterUseNow = false;
   if (mode == WifiMode::Always && radio == Radio::Off) return RadioAction::SwitchOn;
   if (mode == WifiMode::Off && radio != Radio::Off) {
     if (!inUse) return RadioAction::SwitchOff;
@@ -147,6 +149,7 @@ RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
 
 RadioAction WifiPolicy::tick(const uint32_t nowMs, const Radio radio, const Screen screen,
                              const bool switchedOnByManager) {
+  if (screen == Screen::Busy || screen == Screen::UsbDrive) offAfterUseNow = false;
   if (screen == Screen::UsbDrive) return radio == Radio::Off ? RadioAction::None : RadioAction::SwitchOff;
   if (screen == Screen::Busy || inUse) return RadioAction::None;
   if (offWhenUnused) {
@@ -154,7 +157,9 @@ RadioAction WifiPolicy::tick(const uint32_t nowMs, const Radio radio, const Scre
     if (radio != Radio::Off) return RadioAction::SwitchOff;
   }
   if (settings.mode == WifiMode::Always) return radio == Radio::Off ? RadioAction::SwitchOn : RadioAction::None;
-  if (radio != Radio::Off && switchedOnByManager && nowMs - lastUseMs >= settings.idleOffMs) {
+  const bool afterUse = offAfterUseNow;
+  offAfterUseNow = false;
+  if (radio != Radio::Off && switchedOnByManager && (afterUse || nowMs - lastUseMs >= settings.idleOffMs)) {
     return RadioAction::SwitchOff;
   }
   return RadioAction::None;

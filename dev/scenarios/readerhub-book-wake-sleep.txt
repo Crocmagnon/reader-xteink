@@ -1,0 +1,9 @@
+# Makes the card of the readerhub-book-wake* scenarios: a page back, then sleep in the book; the sleep sync sends it.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:LEFT
+2000:SLEEP
+0:WAIT:closed: spine \d+ fraction [0-9.]+, \d+ queued, state saved
+0:WAIT:sync outcome: ok
+2000:QUIT

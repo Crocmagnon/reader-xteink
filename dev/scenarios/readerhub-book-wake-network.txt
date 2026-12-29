@@ -1,0 +1,14 @@
+# Through dev/slow_proxy.py sync 8, list menu: KOReader's sync (the card's koreader.json, on a closed port) opened
+# during the wake sync. The radio is that screen's: it stays on.
+0:WAIT:joining
+1000:ENTER
+0:WAIT:SCREEN: .*Synchroniser avec reader-hub
+500:UP
+1000:UP
+1500:UP
+2000:SHOT
+2500:ENTER
+0:WAIT:Entering activity: KOReaderSync
+0:WAIT:sync worker stack
+5000:SHOT
+5500:QUIT

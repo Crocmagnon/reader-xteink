@@ -1,0 +1,10 @@
+# Wake in the book another device moved: the question, "Y aller". Closed there: nothing to queue.
+0:WAIT:Entering activity: PositionQuestion
+0:WAIT:wifi off: wake
+1000:SHOT
+1500:DOWN
+2200:ENTER
+0:WAIT:position shown, rev \d+ adopted
+1000:BACK
+0:WAIT:Entering activity: Home
+500:QUIT
