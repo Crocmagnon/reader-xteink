@@ -33,7 +33,8 @@ too long. It covers the status bar.
   ligne · 1 en attente", "Interrompue · 1 en attente"… No sync due: no band and no second drawing.
 - **A key pressed during the sync at sleep:** the sync stops and the device wakes, as today, without the second drawing.
 - **The question** "Y aller / Rester ici" keeps its look and place.
-- Neither a notice nor the question flashes the whole page any more.
+- Neither a notice nor the question flashes the whole page any more, except on a page with a gray image (see "Accepted
+  costs").
 
 ## Goals
 
@@ -79,6 +80,10 @@ cover again.
   Holding it wakes the device once asleep.
 - A notice draws the page again, which counts as a page for the reader's periodic cleaning refresh, as today: once in a
   while that one still flashes.
+- On a page with a gray image the driver redraws the whole page at each change of the band: about 8 complete refreshes
+  of 1.3 s per sync (measured in the emulator), and the image stays in black and white while the band shows. At wake
+  too, where nothing showed before. (Gabriel, 2026-12-29; rejected: no band, or only the result, at wake on these
+  pages.)
 
 ## What shows it works
 
