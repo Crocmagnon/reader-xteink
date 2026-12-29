@@ -22,7 +22,8 @@ drawn a second time with the result.
   `ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS`. No new string.
 - Sleep band only on `COVER`, `DARK`, `LIGHT` and `BLANK`, and not when Quick Resume replaces them. The other modes sync
   as today, without a band.
-- No sync: no band, no second drawing. Stopped by a key: no second drawing.
+- No sync: no band, no second drawing. Stopped by a key: no second drawing if the held power
+  button wakes the device, else "Interrompue".
 - When a sync starts, its budget and what it sends do not change. `sync.log` and the existing log lines do not change:
   scenarios wait on them.
 - The reader's other notices, `freeink-sdk/` and `GUI.drawPopup()` do not change. Upstream files

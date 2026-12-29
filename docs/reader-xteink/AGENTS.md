@@ -294,12 +294,13 @@ sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or 
 `/.reader-hub/sync.log` (local time); past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
 Sync band (design: `docs/superpowers/specs/2026-12-29-sync-banner-design.md`): the notices of a sync from a book, at
-wake and at sleep are a white band at the bottom of the screen, over the status bar, drawn by
-`src/readerhub/ReaderHooks.cpp`. In the reader, the band and the question are drawn without a complete refresh, except
-on a page with a gray image. At sleep, whether a sync is due is decided before the sleep screen is drawn: the screen
-shows "Synchronisation…", then is drawn again once with the result, the radio off, before deep sleep (log: `sleep screen
-drawn again in … ms`). No second drawing without a sync or after a key pressed during it. Only the cover, dark, light
-and blank screens have the band.
+wake and at sleep are a white band at the bottom of the screen, over the status bar, drawn by `src/readerhub/Band.cpp`.
+In the reader, the band and the question are drawn without a complete refresh, except on a page with a gray image and
+for the reader's periodic cleaning. At sleep, whether a sync is due is decided before the sleep screen is drawn: the
+screen shows "Synchronisation…", then is drawn again once with the result, the radio off, before deep sleep (log: `sleep
+screen drawn again in … ms`). No band and no second drawing when no sync is due, nor a second drawing when the held
+power button stops the sync and wakes the device; any other key leaves it asleep, with "Interrompue". Only the cover,
+dark, light and blank screens have the band.
 
 Sync from a book (design: `docs/superpowers/specs/2026-12-28-sync-open-book-design.md`): in a reader-hub book, the
 reader menu, list or toolbar, has "Synchroniser avec reader-hub" (not on the end screen). It queues the page shown,
@@ -349,7 +350,8 @@ to use another clone or worktree):
   `readerhub-browse`, `readerhub-open-during-sync`, then the automatic syncs (`readerhub-triggers`, `-pause`,
   `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off`, their `sync.log` checked), the sleep screen's band
   (`readerhub-sleep-band`, once per screen, then on a cover in grays, whose bottom is checked on the screenshot, and
-  without a sync: no band; `readerhub-sleep-key`: a key during the sync, no second drawing), then the sync from an open
+  without a sync: no band; `readerhub-sleep-key`: a short press during the sync, "Interrompue"; `readerhub-sleep-power`: the button held, no
+  second drawing), then the sync from an open
   book (`readerhub-book-*`, below). It puts the server back (the book unread, Readeck bookmarks unarchived, no group),
   so it runs again and again.
 - The `readerhub-book-*` scenarios, the only tests of `BookSync::step()`: `-status-sleep` then `-status` (issue 92: a

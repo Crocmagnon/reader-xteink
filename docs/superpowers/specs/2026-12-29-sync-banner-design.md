@@ -31,7 +31,9 @@ too long. It covers the status bar.
 - **Sync at sleep:** the sleep screen appears at once with "Synchronisation…" at its bottom. When the sync ends, the
   screen is drawn again once with the result, which stays while the device sleeps: "Synchronisé à 11 h 43", "Hors
   ligne · 1 en attente", "Interrompue · 1 en attente"… No sync due: no band and no second drawing.
-- **A key pressed during the sync at sleep:** the sync stops and the device wakes, as today, without the second drawing.
+- **A key pressed during the sync at sleep:** the sync stops, as today. If the power button is still held, the device
+  wakes, without the second drawing. With any other key, or a short press, it stays asleep, as today: the second
+  drawing shows "Interrompue · 1 en attente", so that "Synchronisation…" does not stay on the screen.
 - **The question** "Y aller / Rester ici" keeps its look and place.
 - Neither a notice nor the question flashes the whole page any more, except on a page with a gray image (see "Accepted
   costs").
@@ -98,7 +100,8 @@ cover again.
   1. "Synchroniser" from a book: band at the bottom, no flash.
   2. Wake in a book: the band, then the result; with a newer position from the Kobo, the question without a flash.
   3. Sleep near the Wi-Fi: cover with "Synchronisation…", then with the result, clean grays and no trace.
-  4. Sleep, then a key during the sync: the device wakes.
+  4. Sleep, then the power button held during the sync: the device wakes. Same with a short press: it stays asleep and
+     the screen says "Interrompue".
 
 The flash and the quality of the grays can only be judged on the device.
 
