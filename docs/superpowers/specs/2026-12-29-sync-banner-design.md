@@ -33,7 +33,8 @@ too long. It covers the status bar.
   ligne · 1 en attente", "Interrompue · 1 en attente"… No sync due: no band and no second drawing.
 - **A key pressed during the sync at sleep:** the sync stops, as today. If the power button is still held, the device
   wakes, without the second drawing. With any other key, or a short press, it stays asleep, as today: the second
-  drawing shows "Interrompue · 1 en attente", so that "Synchronisation…" does not stay on the screen.
+  drawing shows "Interrompue · 1 en attente", so that "Synchronisation…" does not stay on the screen. A short press may
+  not be seen at all (see "Accepted costs"): the sync then ends as if nothing was pressed.
 - **The question** "Y aller / Rester ici" keeps its look and place.
 - Neither a notice nor the question flashes the whole page any more, except on a page with a gray image (see "Accepted
   costs").
@@ -78,6 +79,11 @@ cover again.
 
 ## Accepted costs
 
+- A short press during the sync at sleep may do nothing: the sync goes on and the screen shows its result. The keys are
+  read only between the steps of the sync, every 100 ms while it joins the Wi-Fi, and not during the drawing of the
+  cover; the debounce needs two reads. With the SDK's input code on a PC, read every 100 ms, a press of 80 ms is never
+  seen, one of 300 ms always. Holding the power button wakes the device. (Gabriel, 2026-12-29, after his try on the X4
+  Pro; rejected: watching the button all along the sync, more code for a press that would only cut the sync short.)
 - During the second drawing, about 2.8 s, a short press on the power button is not seen: it has to be pressed again.
   Holding it wakes the device once asleep.
 - The power button held during the sleep sync, then released while the device checks that hold: it goes back to sleep
@@ -104,8 +110,8 @@ cover again.
   1. "Synchroniser" from a book: band at the bottom, no flash.
   2. Wake in a book: the band, then the result; with a newer position from the Kobo, the question without a flash.
   3. Sleep near the Wi-Fi: cover with "Synchronisation…", then with the result, clean grays and no trace.
-  4. Sleep, then the power button held during the sync: the device wakes. Same with a short press: it stays asleep and
-     the screen says "Interrompue".
+  4. Sleep, then the power button held during the sync: the device wakes. With a short press it stays asleep, and the
+     screen says "Interrompue", or the sync's result if the press was not seen.
 
 The flash and the quality of the grays can only be judged on the device.
 
@@ -113,7 +119,7 @@ The flash and the quality of the grays can only be judged on the device.
 
 - The reader's other notices in the band.
 - The band on the random image, transparent and last page sleep screens.
-- Seeing a key pressed during the second drawing.
+- Seeing every key pressed during the sync at sleep and the second drawing.
 
 ## Left to the builder
 

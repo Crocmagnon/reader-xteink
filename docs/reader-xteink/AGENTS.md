@@ -299,7 +299,8 @@ In the reader, the band and the question are drawn without a complete refresh, e
 for the reader's periodic cleaning. At sleep, whether a sync is due is decided before the sleep screen is drawn: the
 screen shows "Synchronisation…", then is drawn again once with the result, the radio off, before deep sleep (log: `sleep
 screen drawn again in … ms`). No band and no second drawing when no sync is due, nor a second drawing when the held
-power button stops the sync and wakes the device; any other key leaves it asleep, with "Interrompue". Only the cover,
+power button stops the sync and wakes the device; any other key leaves it asleep, with "Interrompue"; a press too
+short for the sync's reads of the keys (every 100 ms at best while it joins) does nothing. Only the cover,
 dark, light and blank screens have the band.
 
 Sync from a book (design: `docs/superpowers/specs/2026-12-28-sync-open-book-design.md`): in a reader-hub book, the

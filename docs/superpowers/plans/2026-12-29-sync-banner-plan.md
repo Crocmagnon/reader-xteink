@@ -125,9 +125,11 @@ void redrawSleepScreen();
 - [x] `docs/reader-xteink/AGENTS.md` describes the band and the second drawing ("no notice, only the question" goes);
   the sync design's "No notice" rule points to the new spec; the X4 Pro checkbox of
   `docs/superpowers/plans/2026-12-28-wake-sync-plan.md` is split into what was tried and what was not.
-- [ ] `ctest`, the whole `mise run e2e-readerhub`, x4pro build from an empty cache.
-- [ ] Final review of the whole branch, CI green.
-- [ ] On the X4 Pro, with Gabriel's agreement for the flash: the four tries of the spec, "What shows it works".
+- [x] `ctest`, the whole `mise run e2e-readerhub`, x4pro build from an empty cache.
+- [x] Final review of the whole branch, CI green.
+- [x] On the X4 Pro, with Gabriel's agreement for the flash: the four tries of the spec, "What shows it works"
+  (2026-12-29, 161d132f; the short press was not seen, accepted in the spec; the position
+  question was not reported as tried).
 
 ## Later
 
