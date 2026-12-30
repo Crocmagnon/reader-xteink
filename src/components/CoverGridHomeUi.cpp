@@ -12,9 +12,9 @@
 #include "UITheme.h"
 #include "icons/blocks.h"
 #include "icons/book.h"
-#include "icons/bookmark.h"  // reader-hub
 #include "icons/folder.h"
 #include "icons/library.h"
+#include "icons/readerhub.h"  // reader-hub
 #include "icons/settings2.h"
 #include "icons/transfer.h"
 #include "readerhub/HiddenFeatures.h"  // reader-hub
@@ -314,7 +314,7 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
     // reader-hub: its tab after Library, then the upstream tabs
     if (hidden::LIBRARY && index >= 1) ++index;
     if (index == 2) {
-      self.renderer.drawIcon(BookmarkIcon, iconRect.x, iconRect.y, iconRect.width);
+      self.renderer.drawIcon(ReaderhubIcon, iconRect.x, iconRect.y, iconRect.width);
       return true;
     }
     if (index > 2) --index;

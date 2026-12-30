@@ -1,0 +1,7 @@
+<!-- reader-hub's favicon without its tile, at the line weight of the Home menu icons. Convert to readerhub.h:
+     rsvg-convert -w 32 -h 32 readerhub.svg > /tmp/readerhub.png
+     python3 scripts/convert_icon.py /tmp/readerhub.png readerhub 32 32, then bin/clang-format-fix -->
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="black" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M3 7C7 4 12 4 16 10C20 4 25 4 29 7V25C25 22 20 22 16 28C12 22 7 22 3 25Z"/>
+  <path d="M16 10v18"/>
+</svg>
