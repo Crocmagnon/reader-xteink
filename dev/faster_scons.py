@@ -8,7 +8,9 @@ Nothing is kept on disk or from one build to the next: which files are scanned a
 import functools
 import os
 
+from SCons.Environment import Base
 from SCons.Node.FS import FileFinder
+from SCons.Util import CLVar
 
 Import("env")  # noqa: F821 -- provided by PlatformIO
 
@@ -16,20 +18,29 @@ piolib = env.GetLibBuilders.method.__globals__  # noqa: F821 -- SCons loads this
 LibBuilderBase = piolib["LibBuilderBase"]
 PlatformIOLibBuilder = piolib["PlatformIOLibBuilder"]
 
-build = LibBuilderBase.build
+prepend_unique = Base.PrependUnique
 get_include_dirs = PlatformIOLibBuilder.get_include_dirs
 filedir_lookup = FileFinder.filedir_lookup
 realpath = functools.cache(os.path.realpath)
 include_dirs = {}
 directories = {}
+LISTS = (list, CLVar)
 
 
-def build_once(self):
-    # PlatformIO walks the whole dependency tree of a library each time another one depends on it. After the first
-    # visit that adds nothing. The project itself is marked as built before its first visit.
-    if self.is_built and not isinstance(self, piolib["ProjectAsLibBuilder"]):
-        return []
-    return build(self)
+def prepend_missing(self, delete_existing=False, **kw):
+    # PlatformIO walks the whole dependency tree of a library each time another one depends on it. Most of these visits
+    # add only values that are already there, but SCons copies all the lists before it finds out.
+    if delete_existing or not all(is_present(self._dict.get(key), key, value) for key, value in kw.items()):
+        prepend_unique(self, delete_existing, **kw)
+
+
+def is_present(current, key, value):
+    if key == "CPPDEFINES" or type(value) not in LISTS or type(current) is not type(value):
+        return False
+    try:
+        return value == current or set(value) <= set(current)
+    except TypeError:  # an item of LIBS that has no hash
+        return False
 
 
 def is_common_builder(self, root_path, child_path):
@@ -56,7 +67,7 @@ def cached_filedir_lookup(self, p, fd=None):
     return directories[key]
 
 
-LibBuilderBase.build = build_once
+Base.PrependUnique = prepend_missing
 LibBuilderBase.is_common_builder = is_common_builder
 PlatformIOLibBuilder.get_include_dirs = cached_include_dirs
 FileFinder.filedir_lookup = cached_filedir_lookup
