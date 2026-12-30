@@ -9,7 +9,9 @@ add_executable(ReaderHubTest
   PlaceTest.cpp
   ViewTest.cpp
   WifiPolicyTest.cpp
+  DictionaryChoiceTest.cpp
   ${REPO_ROOT}/lib/ReaderHub/ReaderHubClient.cpp
+  ${REPO_ROOT}/lib/ReaderHub/DictionaryChoice.cpp
   ${REPO_ROOT}/lib/ReaderHub/FirmwareOffer.cpp
   ${REPO_ROOT}/lib/ReaderHub/ManifestReader.cpp
   ${REPO_ROOT}/lib/ReaderHub/Persistence.cpp

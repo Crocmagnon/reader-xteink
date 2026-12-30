@@ -67,6 +67,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/BookDictionary.h"  // reader-hub
 #include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "readerhub/LinkQrActivity.h"
 #include "readerhub/PositionQuestionActivity.h"  // reader-hub
@@ -309,6 +310,7 @@ bool EpubReaderActivity::loadBook() {
     return false;
   }
   epub = std::move(loadedEpub);
+  readerhub::setBookLanguage(epub->getLanguage());  // reader-hub
   vocabularyMetadata.reset();
 #if CROSSPOINT_VECTOR_FONTS
   bookFontSystem.open(epub, renderer);
@@ -629,7 +631,7 @@ void EpubReaderActivity::idlePrewarmTick() {
 }
 
 void EpubReaderActivity::openDictionaryWordSelect() {
-  if (SETTINGS.dictionaryName[0] == '\0') {
+  if (readerhub::bookDictionary().empty()) {  // reader-hub
     pendingLookupSelection = {};
     showDictionaryMessage = true;
     dictionaryMessageTime = millis();
@@ -1524,6 +1526,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
     case EpubReaderMenuActivity::MenuAction::BLUETOOTH:
     case EpubReaderMenuActivity::MenuAction::NIGHT_MODE:
+    case EpubReaderMenuActivity::MenuAction::BOOK_DICTIONARY:  // reader-hub
       // Handled in-place by EpubReaderMenuActivity so its On/Off value updates
       // without closing the menu.
       break;
@@ -3748,6 +3751,8 @@ std::string EpubReaderActivity::moreRowValue(int row) const {
   using MA = EpubReaderMenuActivity::MenuAction;
   if (row < 0 || row >= static_cast<int>(moreItems.size())) return "";
   switch (moreItems[row].action) {
+    case MA::BOOK_DICTIONARY:  // reader-hub
+      return readerhub::bookDictionaryLabel();
     case MA::ROTATE_SCREEN:
       return I18N.get(ORIENTATION_IDS[SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT]);
     case MA::AUTO_PAGE_TURN:
@@ -3793,6 +3798,16 @@ void EpubReaderActivity::activateMoreRow(int row) {
       paintOverlayPopup();
       return;
     }
+    case MA::BOOK_DICTIONARY:  // reader-hub
+      readerhub::showDictionaryChoice(overlayPopup, [this] {
+        RenderLock lock;
+        buildMoreActions();  // "Look Up" comes or goes with the dictionary chosen
+        const auto choice = std::find_if(moreItems.begin(), moreItems.end(),
+                                         [](const auto& item) { return item.action == MA::BOOK_DICTIONARY; });
+        panelIndex = static_cast<int>(choice - moreItems.begin());
+      });
+      paintOverlayPopup();
+      return;
     case MA::BLUETOOTH:
       EpubReaderMenuActivity::toggleBluetooth();
       {

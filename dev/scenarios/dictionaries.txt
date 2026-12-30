@@ -1,0 +1,85 @@
+# Dictionary per book language, list reader menu. Run with `mise run sim-dictionaries`: its SD has ane.epub (fr-FR),
+# boa.epub (FR), cat.epub (en) and two dictionaries defining "nova" (dev/make_dictionaries_sd.py); the global setting
+# is Glossaire-EN. Times are ms since the last matched WAIT; a WAIT after timed steps has a later time than theirs.
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*Carte SD \| ane
+500:ENTER
+0:WAIT:SCREEN: Book \| ane .*1/\d+
+800:TAP:240,400
+# No choice yet: the global setting. Choose the French dictionary in the picker.
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-EN
+500:SHOT
+800:TAP:90,567
+0:WAIT:SCREEN: .*Dictionnaire \(fr\)
+500:SHOT
+800:TAP:240,488
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+500:SHOT
+# Look "nova" up: Look Up row, a word, Look Up in its bar.
+500:TAP:90,505
+0:WAIT:Entering activity: ClipSelection
+1500:TAP:40,203
+2800:TAP:82,136
+0:WAIT:SCREEN: .*Definition du glossaire
+500:SHOT
+# Back to the page, Home, then the file browser.
+800:BACK
+2000:HOME
+3500:TAP:200,345
+3600:WAIT:Entering activity: FileBrowser
+# The same book reopened keeps it.
+1500:TAP:150,137
+0:WAIT:SCREEN: Book \| ane .*1/\d+
+800:TAP:240,400
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+500:BACK
+2000:HOME
+3500:TAP:200,345
+3600:WAIT:Entering activity: FileBrowser
+# The other French book (`FR` against `fr-FR`) uses it too.
+1500:TAP:150,200
+0:WAIT:SCREEN: Book \| boa .*1/\d+
+800:TAP:240,400
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+# Look "nova" up: Look Up row, a word, Look Up in its bar.
+500:TAP:90,505
+0:WAIT:Entering activity: ClipSelection
+1500:TAP:40,203
+2800:TAP:82,136
+0:WAIT:SCREEN: .*Definition du glossaire
+500:SHOT
+# Back to the page, Home, then the file browser.
+800:BACK
+2000:HOME
+3500:TAP:200,345
+3600:WAIT:Entering activity: FileBrowser
+# The English book keeps the global setting.
+1500:TAP:150,262
+0:WAIT:SCREEN: Book \| cat .*1/\d+
+800:TAP:240,400
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-EN
+# Look "nova" up: Look Up row, a word, Look Up in its bar.
+500:TAP:90,505
+0:WAIT:Entering activity: ClipSelection
+1500:TAP:40,203
+2800:TAP:82,136
+0:WAIT:SCREEN: .*from the English
+500:SHOT
+# Back to the page, Home, then the file browser.
+800:BACK
+2000:HOME
+3500:TAP:200,345
+3600:WAIT:Entering activity: FileBrowser
+# Back to the global setting for French: the picker's first entry.
+1500:TAP:150,137
+0:WAIT:SCREEN: Book \| ane .*1/\d+
+800:TAP:240,400
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+500:TAP:90,567
+0:WAIT:SCREEN: .*Dictionnaire \(fr\)
+800:TAP:240,364
+0:WAIT:dictionary choice for 'fr': ''
+0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-EN
+500:SHOT
+800:QUIT
