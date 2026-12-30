@@ -671,7 +671,7 @@ uint8_t ChapterHtmlSlimParser::dropCapLines(const CssStyle& style) {
 }
 
 void ChapterHtmlSlimParser::applyFirstLineStyle(const char* tagName, const std::string& classAttr, const char* idAttr) {
-  if (!cssParser || !cssParser->hasPseudoElementRules() || !currentTextBlock) return;
+  if (!embeddedStyle || !cssParser || !cssParser->hasPseudoElementRules() || !currentTextBlock) return;
   const auto elementDepth = static_cast<size_t>(depth);
   const CssStyle firstLine =
       cssParser->resolveStyle(tagName, classAttr, idAttr, cssAncestors.data(),
@@ -682,7 +682,8 @@ void ChapterHtmlSlimParser::applyFirstLineStyle(const char* tagName, const std::
 
 void ChapterHtmlSlimParser::armFirstLetterDropCap(const char* tagName, const std::string& classAttr,
                                                   const char* idAttr) {
-  if (!cssParser || !cssParser->hasPseudoElementRules() || tableDepth > 0 || dropCap.length > 0) return;
+  if (!embeddedStyle || !cssParser || !cssParser->hasPseudoElementRules() || tableDepth > 0 || dropCap.length > 0)
+    return;
   const auto elementDepth = static_cast<size_t>(depth);
   const CssStyle firstLetter =
       cssParser->resolveStyle(tagName, classAttr, idAttr, cssAncestors.data(),
@@ -1695,6 +1696,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       CssStyle inlineStyle = CssParser::parseInlineStyle(styleAttr);
       cssStyle.applyOver(inlineStyle);
     }
+    if (!self->embeddedStyle) cssStyle = cssStyle.emphasisOnly();
   }
 
   // Resolve explicit inheritance after the cascade, before this element changes the active style.
@@ -2879,7 +2881,7 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
   // "exclude last line" behavior to preserve paragraph flow across chunks.
   const size_t blockWordCount = self->currentTextBlock->size();
   const size_t softFlushThreshold =
-      self->embeddedStyle ? TEXT_BLOCK_SOFT_FLUSH_WORDS_WITH_CSS : TEXT_BLOCK_SOFT_FLUSH_WORDS;
+      self->cssParser ? TEXT_BLOCK_SOFT_FLUSH_WORDS_WITH_CSS : TEXT_BLOCK_SOFT_FLUSH_WORDS;
   if (blockWordCount > softFlushThreshold && !self->inRuby) {
     LOG_DBG("EHP", "Text block soft flush (%u words)", static_cast<unsigned>(blockWordCount));
     self->makePages(/*includeLastLine=*/false);
@@ -3272,7 +3274,7 @@ bool ChapterHtmlSlimParser::beginParse() {
     popupFn();
   }
 
-  if (embeddedStyle && cssParser && !loadStyleBlocks()) {
+  if (cssParser && !loadStyleBlocks()) {
     abortParse();
     return false;
   }

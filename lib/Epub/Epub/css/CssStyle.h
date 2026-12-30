@@ -256,5 +256,22 @@ struct CssStyle {
     return borderTop.visible() || borderRight.visible() || borderBottom.visible() || borderLeft.visible();
   }
 
+  // What carries meaning in the text (italic, bold, underline, strikethrough, super/subscript,
+  // small caps), without the book's layout.
+  [[nodiscard]] CssStyle emphasisOnly() const {
+    CssStyle kept;
+    kept.fontStyle = fontStyle;
+    kept.fontWeight = fontWeight;
+    kept.textDecoration = textDecoration;
+    kept.verticalAlign = verticalAlign;
+    kept.smallCaps = smallCaps;
+    kept.defined.fontStyle = defined.fontStyle;
+    kept.defined.fontWeight = defined.fontWeight;
+    kept.defined.textDecoration = defined.textDecoration;
+    kept.defined.verticalAlign = defined.verticalAlign;
+    kept.defined.smallCaps = defined.smallCaps;
+    return kept;
+  }
+
   void reset() { *this = CssStyle{}; }
 };
