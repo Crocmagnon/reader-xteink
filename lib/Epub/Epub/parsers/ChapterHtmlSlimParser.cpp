@@ -155,11 +155,10 @@ class BodyFontProbe {
       if (style.defined.fontFamily) self.rootFamily = style.fontFamily;
     }
     if (strcmp(name, "body") == 0) frame.inBody = true;
-    frame.ignored = frame.ignored || hidden || style.display == CssDisplay::None ||
-                    VisibleTextUtils::isNonVisibleElement(name) || matches(name, HEADER_TAGS, std::size(HEADER_TAGS)) ||
-                    strcmp(name, "blockquote") == 0 || strcmp(name, "table") == 0 || strcmp(name, "nav") == 0 ||
-                    strcmp(name, "aside") == 0 || strcmp(name, "figure") == 0 || strcmp(name, "pre") == 0 ||
-                    strcmp(name, "rt") == 0;
+    frame.ignored = frame.ignored || hidden || style.isHidden() || VisibleTextUtils::isNonVisibleElement(name) ||
+                    matches(name, HEADER_TAGS, std::size(HEADER_TAGS)) || strcmp(name, "blockquote") == 0 ||
+                    strcmp(name, "table") == 0 || strcmp(name, "nav") == 0 || strcmp(name, "aside") == 0 ||
+                    strcmp(name, "figure") == 0 || strcmp(name, "pre") == 0 || strcmp(name, "rt") == 0;
     if (strcmp(name, "p") == 0) {
       frame.inParagraph = true;
       frame.paragraphFamily = frame.family;
@@ -211,6 +210,43 @@ class BodyFontProbe {
     const auto best =
         std::max_element(usage.begin(), usage.end(), [](const Usage& a, const Usage& b) { return a.bytes < b.bytes; });
     return best->family;
+  }
+};
+
+// The head precedes the text, so the scan normally ends within the first buffer.
+constexpr size_t STYLE_BLOCK_SCAN_BYTES = 128 * 1024;
+
+// Copies the text of the <style> elements that precede <body> to a file, created on the first one.
+struct StyleBlockCollector {
+  XML_Parser parser;
+  const std::string& path;
+  HalFile file;
+  bool inStyle = false;
+  bool failed = false;
+
+  static void XMLCALL start(void* context, const XML_Char* name, const XML_Char**) {
+    auto& self = *static_cast<StyleBlockCollector*>(context);
+    if (strcmp(name, "body") == 0) {
+      XML_StopParser(self.parser, XML_FALSE);
+      return;
+    }
+    if (strcmp(name, "style") != 0 || self.failed) return;
+    if (!self.file && !Storage.openFileForWrite("EHP", self.path, self.file)) {
+      self.failed = true;
+      return;
+    }
+    self.inStyle = true;
+  }
+
+  static void XMLCALL end(void* context, const XML_Char* name) {
+    if (strcmp(name, "style") == 0) static_cast<StyleBlockCollector*>(context)->inStyle = false;
+  }
+
+  static void XMLCALL text(void* context, const XML_Char* text, const int length) {
+    auto& self = *static_cast<StyleBlockCollector*>(context);
+    if (!self.inStyle || self.failed) return;
+    const auto bytes = static_cast<size_t>(length);
+    self.failed = self.file.write(text, bytes) != bytes;
   }
 };
 
@@ -634,7 +670,7 @@ uint8_t ChapterHtmlSlimParser::dropCapLines(const CssStyle& style) {
 }
 
 void ChapterHtmlSlimParser::applyFirstLineStyle(const char* tagName, const std::string& classAttr, const char* idAttr) {
-  if (!cssParser || !cssParser->hasPseudoElementRules() || !currentTextBlock) return;
+  if (!embeddedStyle || !cssParser || !cssParser->hasPseudoElementRules() || !currentTextBlock) return;
   const auto elementDepth = static_cast<size_t>(depth);
   const CssStyle firstLine =
       cssParser->resolveStyle(tagName, classAttr, idAttr, cssAncestors.data(),
@@ -645,7 +681,8 @@ void ChapterHtmlSlimParser::applyFirstLineStyle(const char* tagName, const std::
 
 void ChapterHtmlSlimParser::armFirstLetterDropCap(const char* tagName, const std::string& classAttr,
                                                   const char* idAttr) {
-  if (!cssParser || !cssParser->hasPseudoElementRules() || tableDepth > 0 || dropCap.length > 0) return;
+  if (!embeddedStyle || !cssParser || !cssParser->hasPseudoElementRules() || tableDepth > 0 || dropCap.length > 0)
+    return;
   const auto elementDepth = static_cast<size_t>(depth);
   const CssStyle firstLetter =
       cssParser->resolveStyle(tagName, classAttr, idAttr, cssAncestors.data(),
@@ -1658,6 +1695,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       CssStyle inlineStyle = CssParser::parseInlineStyle(styleAttr);
       cssStyle.applyOver(inlineStyle);
     }
+    if (!self->embeddedStyle) cssStyle = cssStyle.withoutLayout();
   }
 
   // Resolve explicit inheritance after the cascade, before this element changes the active style.
@@ -1709,8 +1747,8 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     cssStyle.defined.direction = 1;
   }
 
-  // Skip elements with display:none before all fast paths (tables, links, etc.).
-  if (cssStyle.hasDisplay() && cssStyle.display == CssDisplay::None) {
+  // Skip hidden elements before all fast paths (tables, links, etc.).
+  if (cssStyle.isHidden()) {
     self->skipUntilDepth = self->depth;
     self->depth += 1;
     return;
@@ -2842,7 +2880,7 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
   // "exclude last line" behavior to preserve paragraph flow across chunks.
   const size_t blockWordCount = self->currentTextBlock->size();
   const size_t softFlushThreshold =
-      self->embeddedStyle ? TEXT_BLOCK_SOFT_FLUSH_WORDS_WITH_CSS : TEXT_BLOCK_SOFT_FLUSH_WORDS;
+      self->cssParser ? TEXT_BLOCK_SOFT_FLUSH_WORDS_WITH_CSS : TEXT_BLOCK_SOFT_FLUSH_WORDS;
   if (blockWordCount > softFlushThreshold && !self->inRuby) {
     LOG_DBG("EHP", "Text block soft flush (%u words)", static_cast<unsigned>(blockWordCount));
     self->makePages(/*includeLastLine=*/false);
@@ -3084,7 +3122,7 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
   // same nesting level starts its own counter/style instead of inheriting this one's.
   // Guarded by depth (not just tag name + non-empty stack): a display:none <ul>/<ol>
   // returns early in startElement without ever pushing a context (see the
-  // hasDisplay()/CssDisplay::None branch above), so its closing tag must not pop
+  // isHidden() branch above), so its closing tag must not pop
   // the *parent* list's context out from under still-unprocessed siblings.
   if ((strcmp(name, "ul") == 0 || strcmp(name, "ol") == 0) && !self->listStack.empty() &&
       self->listStack.back().depth == self->depth) {
@@ -3096,6 +3134,51 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
 }
 
 ChapterHtmlSlimParser::~ChapterHtmlSlimParser() { abortParse(); }
+
+bool ChapterHtmlSlimParser::loadStyleBlocks() {
+  const std::string cssPath = filepath + ".css";
+  StyleBlockCollector collector{xmlParser_, cssPath, {}};
+  XML_SetUserData(xmlParser_, &collector);
+  XML_SetElementHandler(xmlParser_, StyleBlockCollector::start, StyleBlockCollector::end);
+  XML_SetCharacterDataHandler(xmlParser_, StyleBlockCollector::text);
+  size_t consumed = 0;
+  while (parseFile_.available() > 0 && consumed < STYLE_BLOCK_SCAN_BYTES) {
+    void* const buffer = XML_GetBuffer(xmlParser_, PARSE_BUFFER_SIZE);
+    if (!buffer) {
+      LOG_ERR("EHP", "OOM: style block scan buffer");
+      collector.failed = true;
+      break;
+    }
+    const size_t length = parseFile_.read(buffer, PARSE_BUFFER_SIZE);
+    if (length == 0) break;
+    consumed += length;
+    // Stopped at <body>, or malformed XML, which the layout pass reports.
+    if (XML_ParseBuffer(xmlParser_, static_cast<int>(length), parseFile_.available() == 0) == XML_STATUS_ERROR) break;
+  }
+
+  if (collector.file) {
+    collector.file.close();
+    HalFile css;
+    if (!collector.failed && Storage.openFileForRead("EHP", cssPath, css)) {
+      const size_t rulesBefore = cssParser->ruleCount();
+      const CssParser::ParseResult result = cssParser->loadFromStream(css);
+      LOG_DBG("EHP", "Chapter style blocks: %u bytes, %u new rules%s", static_cast<unsigned>(css.size()),
+              static_cast<unsigned>(cssParser->ruleCount() - rulesBefore),
+              result == CssParser::ParseResult::Complete ? "" : ", incomplete");
+      css.close();
+    } else {
+      collector.failed = true;
+    }
+    Storage.remove(cssPath.c_str());
+  }
+  if (collector.failed) LOG_ERR("EHP", "Chapter style blocks not applied");
+
+  if (!XML_ParserReset(xmlParser_, nullptr) || !parseFile_.seek(0)) {
+    LOG_ERR("EHP", "Failed to rewind after style block scan");
+    return false;
+  }
+  return true;
+}
 
 bool ChapterHtmlSlimParser::detectBodyFont() {
   // The bounded ancestor/usage tables exceed the task's small stack budget.
@@ -3188,6 +3271,11 @@ bool ChapterHtmlSlimParser::beginParse() {
   // Get file size to decide whether to show indexing popup.
   if (popupFn && parseFile_.size() >= MIN_SIZE_FOR_POPUP) {
     popupFn();
+  }
+
+  if (cssParser && !loadStyleBlocks()) {
+    abortParse();
+    return false;
   }
 
   if (publisherFonts == PublisherFonts::Accents && embeddedStyle && cssParser && !detectBodyFont()) {

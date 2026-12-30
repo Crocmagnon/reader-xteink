@@ -64,7 +64,7 @@ class ChapterHtmlSlimParser {
   uint16_t viewportHeight;
   bool hyphenationEnabled;
   bool focusReadingEnabled;
-  const CssParser* cssParser;
+  CssParser* cssParser;
   bool embeddedStyle;
   uint8_t imageRendering;
   std::string contentBase;
@@ -121,6 +121,8 @@ class ChapterHtmlSlimParser {
   uint32_t bodyFontFamily = 0;
   bool bodyFontDetected = false;
   bool detectBodyFont();
+  // Adds the rules of the chapter's own <style> blocks to cssParser, after the book's.
+  bool loadStyleBlocks();
   bool pendingPageBreak = false;  // set when a page-break-after element closes
 
   // Initial letter captured from a ::first-letter block or a leading float/initial-letter span,
@@ -331,7 +333,7 @@ class ChapterHtmlSlimParser {
       const std::function<void(std::unique_ptr<Page>, uint16_t, uint16_t, uint32_t)>& completePageFn,
       const bool embeddedStyle, const std::string& contentBase, const std::string& imageBasePath,
       const uint8_t imageRendering = 0, std::vector<std::string> tocAnchors = {},
-      const std::function<void()>& popupFn = nullptr, const CssParser* cssParser = nullptr)
+      const std::function<void()>& popupFn = nullptr, CssParser* cssParser = nullptr)
 
       : epub(epub),
         filepath(filepath),

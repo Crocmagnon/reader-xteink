@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -1960,6 +1961,15 @@ TEST_F(PublisherBodyFontTest, ParagraphBodyFontDoesNotComeFromLeadingDateOrHeadi
   EXPECT_EQ(fontFor("Quotation"), 902100);
 }
 
+TEST_F(PublisherBodyFontTest, ChapterStyleBlockTakesPartInTheBodyFontChoice) {
+  parse(
+      "<html><head><style>p.sgc-1 { font-family: Roboto; }</style></head><body>"
+      "<p class='indent sgc-1'>Ordinary body paragraph with enough narrative text.</p>"
+      "<p class='date'>Date</p></body></html>");
+  EXPECT_EQ(parser.bodyFontFamily, CssParser::hashFontFamily("Roboto"));
+  EXPECT_EQ(fontFor("Ordinary"), 0);
+}
+
 TEST_F(PublisherBodyFontTest, ExplicitRootFontTakesPriorityOverParagraphUsage) {
   parse(
       "<html><body style='font-family: EBGaramond'><p>Body</p>"
@@ -3787,4 +3797,92 @@ TEST_F(ChapterHtmlSlimParserTest, AnchoredTextBeforeOverflowingEmptyBorderedBloc
   ASSERT_TRUE(recorded.has_value());
   EXPECT_EQ(*recorded, 0u);
   EXPECT_NE(pageWords[0].find(" Lead "), std::string::npos);
+}
+
+class ChapterStyleBlockTest : public ::testing::Test {
+ protected:
+  ScopedTempDir tempDir;
+  GfxRenderer renderer;
+  CssParser cssParser{tempDir.path().string()};
+  std::string htmlPath = (tempDir.path() / "chapter.xhtml").string();
+  std::map<std::string, int> styles;
+  std::map<std::string, int> positions;
+
+  void write(const std::string& path, const std::string& content) {
+    HalFile file;
+    ASSERT_TRUE(file.open(path.c_str(), "wb"));
+    ASSERT_EQ(file.write(content.data(), content.size()), content.size());
+  }
+
+  void loadBookCss(const std::string& css) {
+    const std::string path = (tempDir.path() / "book.css").string();
+    write(path, css);
+    HalFile file;
+    ASSERT_TRUE(file.open(path.c_str(), "rb"));
+    ASSERT_EQ(cssParser.loadFromStream(file), CssParser::ParseResult::Complete);
+  }
+
+  void parse(const std::string& head, const std::string& body, const bool embeddedStyle = true) {
+    write(htmlPath, "<html><head>" + head + "</head><body>" + body + "</body></html>");
+    ChapterHtmlSlimParser parser(nullptr, htmlPath, renderer, 0, 1.0f, false, 0, 400, 400, false, false, {},
+                                 embeddedStyle, "", "", 0, {}, nullptr, &cssParser);
+    parser.setParagraphIndentSpaces(0);
+    parser.completePageFn = [&](std::unique_ptr<Page> page, auto, auto, auto) {
+      for (const auto& element : page->elements) {
+        if (element->getTag() != TAG_PageLine) continue;
+        const auto& block = *static_cast<const PageLine&>(*element).getBlock();
+        for (uint16_t i = 0; i < block.wordCount(); ++i) {
+          styles[block.wordText(i)] = block.wordStyle(i);
+          positions[block.wordText(i)] = static_cast<const PageLine&>(*element).xPos + block.wordXpos(i);
+        }
+      }
+    };
+    ASSERT_TRUE(parser.parseAndBuildPages());
+    EXPECT_FALSE(std::filesystem::exists(htmlPath + ".css"));
+  }
+
+  bool italic(const char* word) { return (styles.at(word) & EpdFontFamily::ITALIC) != 0; }
+};
+
+TEST_F(ChapterStyleBlockTest, StyleBlockAppliesAfterTheBookStylesheet) {
+  loadBookCss(".body { font-style: normal } .late { font-style: normal }");
+  parse(
+      "<title>T</title><style type='text/css' xml:space='preserve'>p.sgc-1 {\nfont-style:italic;\n}</style>"
+      "<style><![CDATA[div > p.child, .late { font-style: italic }]]></style>",
+      "<p class='body sgc-1'>Evidemment</p><p class='body'>Plain</p><p class='late'>Late</p>"
+      "<div><p class='child'>Child</p></div>");
+  EXPECT_TRUE(italic("Evidemment"));
+  EXPECT_FALSE(italic("Plain"));
+  EXPECT_TRUE(italic("Late"));
+  EXPECT_TRUE(italic("Child"));
+  EXPECT_EQ(styles.count("font-style:italic;"), 0u);
+}
+
+TEST_F(ChapterStyleBlockTest, StyleBlockLongerThanTheReadBufferIsReadWhole) {
+  std::string css;
+  for (int i = 0; i < 200; ++i) css += ".filler" + std::to_string(i) + " { font-weight: bold }\n";
+  parse("<style>" + css + "p.sgc-1 { font-style: italic }</style>", "<p class='sgc-1'>Evidemment</p>");
+  EXPECT_TRUE(italic("Evidemment"));
+}
+
+TEST_F(ChapterStyleBlockTest, WithoutEmbeddedStylesOnlyTheLayoutOfTheBookIsIgnored) {
+  loadBookCss(
+      ".strong { font-weight: bold; margin-left: 100px; text-indent: 50px; text-align: right }"
+      ".note { vertical-align: super; font-size: 50% } .upper { text-transform: uppercase }"
+      ".cap::first-letter { initial-letter: 2 } .gone { display: none } .unseen { visibility: hidden }");
+  parse("<style>p.sgc-1 { font-style: italic }</style>",
+        "<p class='sgc-1'>Evidemment</p><p class='strong'>Strong</p><p>Plain <span class='note'>12</span></p>"
+        "<p class='upper'>Upper</p><p class='cap'>Capital</p><p class='gone'>Gone</p><p class='unseen'>Unseen</p>"
+        "<p style='text-decoration: underline; margin-left: 100px'>Inline</p>",
+        false);
+  EXPECT_TRUE(italic("Evidemment"));
+  EXPECT_EQ(styles.at("Strong"), EpdFontFamily::BOLD);
+  EXPECT_EQ(styles.at("12"), EpdFontFamily::SUP);
+  EXPECT_EQ(styles.at("Inline"), EpdFontFamily::UNDERLINE);
+  EXPECT_EQ(styles.at("Plain"), EpdFontFamily::REGULAR);
+  for (const char* word : {"Upper", "Capital"}) EXPECT_EQ(styles.count(word), 1u) << word;
+  for (const char* word : {"Gone", "Unseen"}) EXPECT_EQ(styles.count(word), 0u) << word;
+  for (const char* word : {"Evidemment", "Strong", "Plain", "Upper", "Capital", "Inline"}) {
+    EXPECT_EQ(positions.at(word), 0) << word;
+  }
 }

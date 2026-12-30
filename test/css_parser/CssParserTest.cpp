@@ -177,6 +177,46 @@ TEST_F(CssParserTest, CanonicalCacheRoundTripPreservesStyles) {
   EXPECT_FLOAT_EQ(paragraph.marginTop.value, 2.0f);
 }
 
+TEST_F(CssParserTest, SemiBoldIsBold) {
+  EXPECT_EQ(CssParser::parseInlineStyle("font-weight:600").fontWeight, CssFontWeight::Bold);
+  EXPECT_EQ(CssParser::parseInlineStyle("font-weight:599").fontWeight, CssFontWeight::Normal);
+}
+
+TEST_F(CssParserTest, VerticalAlignLengthGivesSuperOrSubscriptBySign) {
+  EXPECT_EQ(CssParser::parseInlineStyle("vertical-align:70%").verticalAlign, CssVerticalAlign::Super);
+  EXPECT_EQ(CssParser::parseInlineStyle("vertical-align:0.4em").verticalAlign, CssVerticalAlign::Super);
+  EXPECT_EQ(CssParser::parseInlineStyle("vertical-align:-0.25rem").verticalAlign, CssVerticalAlign::Sub);
+  for (const char* css : {"vertical-align:0", "vertical-align:middle", "vertical-align:top"}) {
+    EXPECT_FALSE(CssParser::parseInlineStyle(css).hasVerticalAlign()) << css;
+  }
+}
+
+TEST_F(CssParserTest, HiddenVisibilityHidesTheElement) {
+  const std::vector<std::pair<const char*, bool>> declarations = {
+      {"visibility:hidden", true},
+      {"visibility:visible", false},
+      {"visibility:hidden; visibility:visible", false},
+      {"visibility:hidden; display:block", true},
+      {"display:none; visibility:visible", true},
+  };
+  for (const auto& [css, hidden] : declarations) {
+    EXPECT_EQ(CssParser::parseInlineStyle(css).isHidden(), hidden) << css;
+  }
+
+  CssParser writer(cachePath());
+  ASSERT_EQ(loadCss(writer,
+                    ".a { visibility: hidden } .a.shown { visibility: visible } .a.block { display: block }"
+                    ".gone { display: none } .gone.shown { visibility: visible }"),
+            CssParser::ParseResult::Complete);
+  ASSERT_TRUE(writer.saveToCache(true));
+  CssParser reader(cachePath());
+  ASSERT_EQ(reader.loadFromCache(), CssParser::CacheLoadResult::Complete);
+  EXPECT_TRUE(reader.resolveStyle("p", "a").isHidden());
+  EXPECT_FALSE(reader.resolveStyle("p", "a shown").isHidden());
+  EXPECT_TRUE(reader.resolveStyle("p", "a block").isHidden());
+  EXPECT_TRUE(reader.resolveStyle("p", "gone shown").isHidden());
+}
+
 TEST_F(CssParserTest, DefinedFlagsKeepCacheBitsAndCascade) {
   struct FlagCase {
     uint8_t bit;

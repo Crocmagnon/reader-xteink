@@ -101,7 +101,8 @@ namespace {
 // v85: both histories merged (this fork). Upstream used 85 for the line below.
 // v85: Footnotes are stored on the page their reference is drawn on, also after hyphenated words.
 // v86: both histories merged.
-constexpr uint8_t SECTION_FILE_VERSION = 86;
+// v87: a chapter's own <style> blocks apply; emphasis is kept with embedded styles off (this fork).
+constexpr uint8_t SECTION_FILE_VERSION = 87;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -451,21 +452,19 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->contentBase = (lastSlash != std::string::npos) ? localPath.substr(0, lastSlash + 1) : "";
   ctx->imageBasePath = epub->getCachePath() + "/img_" + std::to_string(spineIndex) + "_";
 
-  if (spec.embeddedStyle) {
-    ctx->cssParser = epub->getCssParser();
-    if (ctx->cssParser) {
-      const CssParser::CacheLoadResult cacheResult = ctx->cssParser->loadFromCache();
-      if (cacheResult == CssParser::CacheLoadResult::LowMemory) {
-        LOG_ERR("SCT", "Insufficient heap to hydrate CSS; section build deferred");
-        ctx->cssParser->clear();
-        file.close();
-        Storage.remove(binTmpPath().c_str());
-        if (!ctx->reusedHtml) Storage.remove(ctx->tmpHtmlPath.c_str());
-        return false;
-      }
-      if (cacheResult == CssParser::CacheLoadResult::Invalid) {
-        LOG_ERR("SCT", "Failed to load CSS from cache");
-      }
+  ctx->cssParser = epub->getCssParser();
+  if (ctx->cssParser) {
+    const CssParser::CacheLoadResult cacheResult = ctx->cssParser->loadFromCache();
+    if (cacheResult == CssParser::CacheLoadResult::LowMemory) {
+      LOG_ERR("SCT", "Insufficient heap to hydrate CSS; section build deferred");
+      ctx->cssParser->clear();
+      file.close();
+      Storage.remove(binTmpPath().c_str());
+      if (!ctx->reusedHtml) Storage.remove(ctx->tmpHtmlPath.c_str());
+      return false;
+    }
+    if (cacheResult == CssParser::CacheLoadResult::Invalid) {
+      LOG_ERR("SCT", "Failed to load CSS from cache");
     }
   }
 
