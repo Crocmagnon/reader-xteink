@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "CrossPointSettings.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 
 namespace PluginLocations {
 
@@ -38,7 +39,7 @@ std::vector<Entry> scanPluginsOnDisk() {
 }
 
 std::vector<Entry> scanPlugins() {
-  if (!SETTINGS.pluginsEnabled) return {};
+  if (hidden::PLUGINS || !SETTINGS.pluginsEnabled) return {};  // reader-hub
   auto plugins = scanPluginsOnDisk();
   plugins.erase(std::remove_if(plugins.begin(), plugins.end(),
                                [](const Entry& entry) {
@@ -78,7 +79,7 @@ std::string findPluginDirOnDisk(const char* name) {
 bool isPluginQuarantined(const std::string& dir) { return Storage.exists((dir + "/" + INSTALL_MARKER).c_str()); }
 
 std::string findPluginDir(const char* name) {
-  if (!SETTINGS.pluginsEnabled) return {};
+  if (hidden::PLUGINS || !SETTINGS.pluginsEnabled) return {};  // reader-hub
   const std::string dir = findPluginDirOnDisk(name);
   if (dir.empty() || isPluginQuarantined(dir)) return {};
   return dir;

@@ -3,7 +3,6 @@
 # through the join phase to "offline"; dev/e2e_readerhub.py checks sync.log afterwards.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER

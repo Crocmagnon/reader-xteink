@@ -2,7 +2,6 @@
 # usable. The book read last went with them: Home has no card for it.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:SCREEN: .*reader-hub \| Articles \| Flux \|
 500:SHOT

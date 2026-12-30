@@ -4,7 +4,6 @@
 0:WAIT:Entering activity: Home
 500:DOWN
 800:DOWN
-1100:DOWN
 1400:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:automatic syncs paused: no network
@@ -13,7 +12,6 @@
 # Home keeps reader-hub selected; up to the continue reading card.
 500:UP
 800:UP
-1100:UP
 1400:ENTER
 0:WAIT:Entering activity: EpubReader
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%

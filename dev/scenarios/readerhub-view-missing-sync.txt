@@ -1,7 +1,6 @@
 # readerhub-view-missing.txt's SD with the server there: the sync of entering the screen downloads Flux, still shown.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:SCREEN: .*reader-hub \| Articles \| Flux \|.*Non lu
 500:SHOT

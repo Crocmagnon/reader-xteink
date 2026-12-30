@@ -10,6 +10,7 @@
 #include "SettingsActivity.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 
 namespace fui = freeink::ui;
 
@@ -48,10 +49,11 @@ void SettingsListActivity::loop() {
 // Rebuilds row labels; call when entering and after a section returns (the
 // UI language may have changed).
 void SettingsListActivity::rebuildRows() {
-  for (size_t i = 0; i < SETTINGS_SECTION_COUNT; ++i) {
+  for (int i = 0; i < listCount(); ++i) {
     auto& item = rowItems_[i];
-    item.label = I18N.get(SETTINGS_SECTION_TITLES[i]);
-    item.icon = fui::bitmapFromIcon(*SECTION_ICONS[i]);
+    const auto section = static_cast<size_t>(hidden::sectionAtRow(i));
+    item.label = I18N.get(SETTINGS_SECTION_TITLES[section]);
+    item.icon = fui::bitmapFromIcon(*SECTION_ICONS[section]);
     item.actionValue = static_cast<int16_t>(i);
   }
 }
@@ -61,7 +63,7 @@ void SettingsListActivity::buildScreen(UiScreen& screen) {
 
   fui::ListProps props = makeListProps();
   props.items = rowItems_.data();
-  props.count = static_cast<uint16_t>(rowItems_.size());
+  props.count = static_cast<uint16_t>(listCount());
   props.action = ACTION_ROW;
   // Rows are as tall as a label plus a small second line, giving the icons air.
   const auto& theme = screen.theme();
@@ -77,11 +79,11 @@ void SettingsListActivity::activateIndex(const int index) {
   // The section screen replaces this one; a lingering flash would gray an
   // unrelated element on return.
   app.clearTapFlash();
-  openSection(static_cast<SettingsSection>(index));
+  openSection(hidden::sectionAtRow(index));
 }
 
 void SettingsListActivity::openSection(const SettingsSection section) {
-  nav.selected = static_cast<int>(section);
+  nav.selected = hidden::rowOfSection(section);
   auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, section);
   if (!activity) {
     LOG_ERR("SETTINGS", "OOM: SettingsActivity");

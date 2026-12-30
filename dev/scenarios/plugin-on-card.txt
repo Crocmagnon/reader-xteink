@@ -1,0 +1,10 @@
+# A plugin already on the card, subscribed to open and sleep, with a queued event: nothing of it runs
+# (hidden::PLUGINS). Run by `mise run sim-plugins`, which seeds the SD and fails on any plugin line in the log.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: FileBrowser
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:SLEEP
+0:WAIT:Entering deep sleep
+1000:QUIT

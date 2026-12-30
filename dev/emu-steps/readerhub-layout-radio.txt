@@ -3,7 +3,7 @@
 # first entry of Browse Files at 240,138); entering the reader-hub screen syncs the stack's documents.
 # Compare with readerhub-layout-always.txt and smoke.txt (radio never on).
 ready
-touch:240,490
+touch:240,418
 wait-log:Entering activity: ReaderHub
 wait-log:sync outcome: ok
 wait-log:Min Free

@@ -47,12 +47,22 @@ run = [
   "SIM_SD_SEED=dev/out/seed-footnotes mise run sim-run dev/scenarios/footnotes.txt",
 ]
 
+[tasks.sim-plugins]
+description = "A plugin left on the card does not run: dev/sd/ plus dev/plugin-sd/, then no plugin line in the log"
+run = [
+  "rm -rf dev/out/seed-plugin && mkdir -p dev/out && cp -r dev/sd dev/out/seed-plugin && cp -r dev/plugin-sd/. dev/out/seed-plugin/",
+  "SIM_SD_SEED=dev/out/seed-plugin mise run sim-run dev/scenarios/plugin-on-card.txt",
+  "! grep -E 'PEVT|PHTP|Joining|wifi on' dev/out/sim/plugin-on-card/log.txt",
+  "cmp dev/plugin-sd/.plugins/probe/events.jsonl dev/out/sim/plugin-on-card/sd/.plugins/probe/events.jsonl",
+]
+
 [tasks.smoke-sim]
-description = "Simulator smoke: read a book and turn a page, then browse the local OPDS catalogue (request must reach dev/opds/)"
+description = "Simulator smoke: read a book and turn a page, walk the menus (hidden entries stay out), a plugin on the card stays idle"
 run = [
   "mise run sim-run dev/scenarios/smoke.txt",
-  "mise run sim-run dev/scenarios/opds.txt",
-  "grep 'GET /catalog.xml' dev/out/sim/opds/opds-http.log",
+  "mise run sim-run dev/scenarios/menus.txt",
+  "mise run sim-run dev/scenarios/usb-drive.txt",
+  "mise run sim-plugins",
 ]
 
 [tasks.emu-install]

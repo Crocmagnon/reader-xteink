@@ -11,6 +11,7 @@
 #include "ReaderUtils.h"
 #include "SettingLabels.h"
 #include "components/UITheme.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "util/PluginEvents.h"
 #include "util/SlideSwitch.h"
 
@@ -101,7 +102,7 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   for (size_t event = 0; !canSync && event < static_cast<size_t>(pluginevents::Event::COUNT); ++event) {
     canSync = pluginevents::anySubscriber(static_cast<pluginevents::Event>(event));
   }
-  if (canSync) {
+  if (canSync && !hidden::KOREADER_SYNC) {
     items.push_back({MenuAction::SYNC, StrId::STR_SYNC_PROGRESS});
   }
   items.push_back({MenuAction::DELETE_CACHE, StrId::STR_DELETE_CACHE});

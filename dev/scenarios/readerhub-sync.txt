@@ -2,9 +2,8 @@
 # Needs READER_HUB_URL and READER_HUB_TOKEN in the environment (reader-hub's dev/stack/run/env):
 # dev/sim.py writes them to the run's SD, never to dev/sd/. SIM_LANGUAGE=FR for the French screen.
 0:WAIT:Entering activity: Home
-# Browse Files, Library, reader-hub (list home, no recent book).
+# Browse Files, reader-hub (list home, no recent book).
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER

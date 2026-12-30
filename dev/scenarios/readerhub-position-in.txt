@@ -2,10 +2,9 @@
 # "Three Stories" on the server (see docs/reader-xteink/AGENTS.md). Sync adopts the position;
 # opening the book from Home's continue reading lands on it; Back writes nothing (same page).
 0:WAIT:Entering activity: Home
-# Continue reading card, Browse Files, Library, reader-hub.
+# Continue reading card, Browse Files, reader-hub.
 500:DOWN
 800:DOWN
-1100:DOWN
 1400:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER

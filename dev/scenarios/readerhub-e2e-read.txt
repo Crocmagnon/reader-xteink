@@ -1,10 +1,9 @@
 # End to end, part 2, on part 1's SD (SIM_SD_SEED=dev/out/sim/readerhub-e2e/sd): mark "Three Stories"
 # read from the list: the automatic sync that follows sends mark_read. The script then checks the server and BookOrbit.
 0:WAIT:Entering activity: Home
-# Continue reading card, Browse Files, Library, reader-hub.
+# Continue reading card, Browse Files, reader-hub.
 500:DOWN
 800:DOWN
-1100:DOWN
 1400:ENTER
 0:WAIT:Entering activity: ReaderHub
 # The list reopens on Livres, where part 1 left it; the second book. From Sync: Search, Library, then the books.

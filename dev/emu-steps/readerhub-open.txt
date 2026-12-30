@@ -1,7 +1,7 @@
 # readerhub-open-during-sync.txt's open without a sync: its card with {"wifi": "off"} in /.reader-hub/settings.json,
 # so entering the screen joins nothing.
 ready
-touch:240,490
+touch:240,418
 wait-log:Entering activity: ReaderHub
 wait-log:network not allowed: position off
 heap:no-sync

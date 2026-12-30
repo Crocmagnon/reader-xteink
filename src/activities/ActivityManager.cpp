@@ -41,6 +41,7 @@
 #include "util/PluginEvents.h"
 #include "util/PluginLocations.h"
 #endif
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "util/FullScreenMessageActivity.h"
 
 static portMUX_TYPE activityManagerSpinlock = portMUX_INITIALIZER_UNLOCKED;
@@ -340,6 +341,9 @@ void ActivityManager::replaceActivity(std::unique_ptr<Activity>&& newActivity) {
 }
 
 void ActivityManager::goToFileTransfer() {
+#if FREEINK_CAP_USB_MSC
+  if (hidden::NETWORK_FILE_TRANSFER) return goToUsbDrive();  // the one mode left
+#endif
   replaceActivity(std::make_unique<CrossPointWebServerActivity>(renderer, mappedInput));
 }
 

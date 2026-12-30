@@ -2,10 +2,9 @@
 # server. Sync learns its position; dev/e2e_readerhub.py checks the list shows that position's percentage, not the
 # one this device left.
 0:WAIT:Entering activity: Home
-# Continue reading card, Browse Files, Library, reader-hub.
+# Continue reading card, Browse Files, reader-hub.
 500:DOWN
 800:DOWN
-1100:DOWN
 1400:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER

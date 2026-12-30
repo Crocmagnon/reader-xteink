@@ -27,11 +27,12 @@
 #include "RecentBooksStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/HiddenFeatures.h"     // reader-hub
 #include "readerhub/ReaderHubActivity.h"  // reader-hub
 #include "util/BookProgress.h"
 
 int HomeActivity::getMenuItemCount() const {
-  int count = 4;  // File Browser, Library, File transfer, Settings
+  int count = hidden::LIBRARY ? 3 : 4;  // File Browser, Library, File transfer, Settings
   if (!recentBooks.empty()) {
     count += recentBooks.size();
   }
@@ -66,7 +67,7 @@ void HomeActivity::loadRecentBooks(int maxBooks) {
 }
 
 void HomeActivity::fillCoverGridFromLibrary() {
-  if (recentBooks.size() >= CoverGridHomeUi::MAX_BOOKS) return;
+  if (hidden::LIBRARY || recentBooks.size() >= CoverGridHomeUi::MAX_BOOKS) return;
   // Keep the index and record together off the task stack; reuse for every row.
   struct LibraryReader {
     library::LibraryIndexFile index;
@@ -273,11 +274,11 @@ bool HomeActivity::loadRecentCovers(int coverHeight) {
 void HomeActivity::onEnter() {
   Activity::onEnter();
 
-  hasOpdsServers = OPDS_STORE.hasServers();
+  hasOpdsServers = !hidden::OPDS && OPDS_STORE.hasServers();
   // Plugin System is the global opt-in. Once enabled, expose the Plugins entry
   // even when no SD plugins are installed yet so Plugin Hub can be installed
   // from inside the Plugins screen (or users can sideload plugins manually).
-  hasPlugins = SETTINGS.pluginsEnabled != 0;
+  hasPlugins = !hidden::PLUGINS && SETTINGS.pluginsEnabled != 0;
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   if (UITheme::getInstance().hasCoverGridHome()) {
@@ -608,6 +609,10 @@ void HomeActivity::render(RenderLock&&) {
   {  // reader-hub: after Library
     menuItems.insert(menuItems.begin() + 2, tr(STR_READER_HUB));
     menuIcons.insert(menuIcons.begin() + 2, Book);
+  }
+  if (hidden::LIBRARY) {
+    menuItems.erase(menuItems.begin() + 1);
+    menuIcons.erase(menuIcons.begin() + 1);
   }
 
   if (metrics.homeContinueReadingInMenu && !recentBooks.empty()) {

@@ -3,7 +3,6 @@
 # then checks the server has the position this run's log shows.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 500:ENTER

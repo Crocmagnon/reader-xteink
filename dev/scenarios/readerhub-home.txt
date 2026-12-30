@@ -30,7 +30,6 @@
 # Home selects its reader-hub entry; up to the continue reading card: The Orchard, opened from Home this time.
 500:UP
 800:UP
-1100:UP
 1400:ENTER
 0:WAIT:Entering activity: EpubReader
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
