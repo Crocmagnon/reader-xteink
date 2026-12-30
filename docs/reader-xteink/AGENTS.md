@@ -35,7 +35,8 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `platformio.ini` (below), and `.gitignore` lines. In `platformio.ini`: the `[env:simulator_x4pro]` and
   `[reader_xteink_slim]` sections appended at the end, and `extends = base, reader_xteink_slim` in `[env:x4pro]` and
   `[env:x4pro-gh_release]`: these two envs leave out the Bluetooth page turner, the Dessen apps and every interface
-  language but French and English (`docs/reader-xteink/decisions/2026-12-30-slim-fork-over-hard-fork.md`). By
+  language but French and English (`docs/reader-xteink/decisions/2026-12-30-slim-fork-over-hard-fork.md`), and load
+  `dev/faster_scons.py` (`docs/reader-xteink/decisions/2026-12-30-faster-noop-build.md`). By
   exception in `lib/`, the guard of `bleturner::begin()` for a build without the radio
   (`lib/BlePageTurner/src/Runtime.cpp`) and its test (`lib/BlePageTurner/test/NoRadioTest.cpp`). Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
