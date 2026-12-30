@@ -29,6 +29,8 @@ std::string primaryLanguage(std::string_view tag) {
     if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     if (c < 'a' || c > 'z') return "";
   }
+  // Codes for no known, several or no language: reader-hub writes "und" in articles of any language.
+  if (language == "und" || language == "mul" || language == "zxx") return "";
   return language;
 }
 

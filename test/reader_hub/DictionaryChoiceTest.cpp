@@ -16,6 +16,13 @@ TEST(DictionaryChoice, HasNoLanguageForAnUnusableTag) {
   }
 }
 
+TEST(DictionaryChoice, HasNoLanguageForACodeThatNamesNone) {
+  // reader-hub writes "und" in every article whose language it does not know.
+  for (const char* tag : {"und", "UND", "und-Latn", "mul", "Mul_FR", "zxx", " ZXX-x-a\n"}) {
+    EXPECT_EQ(primaryLanguage(tag), "") << tag;
+  }
+}
+
 TEST(DictionaryChoice, ReadsTheFolderOfALanguage) {
   const char* file = "fr\tWiktionnaire (fr)\nen\tWiktionary en\n";
   EXPECT_EQ(savedDictionary(file, "fr"), "Wiktionnaire (fr)");
