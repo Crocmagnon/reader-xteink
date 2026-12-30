@@ -608,7 +608,7 @@ void HomeActivity::render(RenderLock&&) {
   }
   {  // reader-hub: after Library
     menuItems.insert(menuItems.begin() + 2, tr(STR_READER_HUB));
-    menuIcons.insert(menuIcons.begin() + 2, Book);
+    menuIcons.insert(menuIcons.begin() + 2, ReaderHub);
   }
   if (hidden::LIBRARY) {
     menuItems.erase(menuItems.begin() + 1);
