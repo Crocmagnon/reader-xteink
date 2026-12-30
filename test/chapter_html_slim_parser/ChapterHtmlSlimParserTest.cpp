@@ -3342,6 +3342,12 @@ TEST_F(ChapterWebLinkTest, WebLinkAcrossLineBreakKeepsTarget) {
   EXPECT_EQ(footnoteCount(), 0u);
 }
 
+TEST_F(ChapterWebLinkTest, WebLinkAroundABlockAddsNoFootnote) {
+  parseHtml("<p><a href=\"https://e.com/x\">alpha<p>beta</p></a></p>");
+  EXPECT_EQ(allLinks().size(), 2u);
+  EXPECT_EQ(footnoteCount(), 0u);
+}
+
 TEST_F(ChapterWebLinkTest, InternalLinkStillFootnote) {
   link("#note", "1");
   EXPECT_EQ(allLinks().size(), 1u);
