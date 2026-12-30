@@ -46,8 +46,11 @@ void save(const std::string& folder) {
   const std::string before = readChoices();
   const std::string after = withDictionary(before, language, folder);
   if (after == before) return;
-  const bool written = writeChoices(after);
-  LOG_INF(TAG, "dictionary choice for '%s': '%s'%s", language.c_str(), folder.c_str(), written ? "" : " NOT written");
+  if (!writeChoices(after)) {
+    LOG_ERR(TAG, "dictionary choice for '%s': '%s' NOT written", language.c_str(), folder.c_str());
+    return;
+  }
+  LOG_INF(TAG, "dictionary choice for '%s': '%s'", language.c_str(), folder.c_str());
 }
 
 }  // namespace
