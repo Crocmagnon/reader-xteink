@@ -105,6 +105,7 @@ class GfxRenderer {
   HalDisplay& display;
   RenderMode renderMode;
   mutable bool absoluteGrayPlanes = false;
+  bool smoothAbsoluteText = false;
   bool ditherImagesInBw = false;
   Orientation orientation;
   bool fadingFix;
@@ -620,6 +621,12 @@ class GfxRenderer {
   void displayGrayBuffer(void (*idleWork)(void* ctx), void* ctx) const;
   // Active input encoding, used when drawing monochrome overlays into planes.
   bool grayPlanesAreAbsolute() const { return absoluteGrayPlanes; }
+  // Absolute planes: give black text gray edges. Otherwise, and for white text,
+  // glyphs stay black and white there.
+  void setSmoothAbsoluteText(bool enabled) { smoothAbsoluteText = enabled; }
+  RenderMode glyphMode(RenderMode mode, bool black) const {
+    return absoluteGrayPlanes && !(smoothAbsoluteText && black) ? BW : mode;
+  }
   // B/W pass: draw 2-bit image pixels as a 2x2 ordered dither instead of
   // "any ink is black". Only for pages that get no image grayscale pass,
   // because overlay gray planes expect every gray pixel black in the base.

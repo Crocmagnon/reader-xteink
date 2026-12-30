@@ -9,7 +9,23 @@
 namespace glyphBitmap {
 
 // Framebuffer plane a glyph is painted into.
-enum class Plane : uint8_t { BW, GrayLSB, GrayMSB };
+enum class Plane : uint8_t { BW, GrayLSB, GrayMSB, AbsoluteLSB, AbsoluteMSB };
+
+// Smooth text in absolute planes: the image gray level (0=black, 1=dark,
+// 2=light, 3=white) of each 2bpp glyph value. Both edge values take one gray, as
+// in the text waveform. Dark gray because eink-qemu renders it nearest to that
+// waveform's gray, and light gray as white; not yet compared on a device. Also
+// worth comparing there: {3, 2, 2, 0} (light gray) and {3, 2, 1, 0} (two grays).
+inline constexpr uint8_t kAbsoluteEdgeLevels[4] = {3, 1, 1, 0};
+
+// Bit n set means glyph value n clears its bit in the plane holding levelBit of
+// the gray level.
+constexpr uint8_t absoluteInk(int levelBit) {
+  uint8_t values = 0;
+  for (int value = 1; value < 4; ++value)
+    if (!((kAbsoluteEdgeLevels[value] >> levelBit) & 1)) values |= 1u << value;
+  return values;
+}
 
 // Position of glyph pixel (0, 0) plus the step for one move along the glyph's
 // x and y axes, all in one coordinate space. The axes must describe an
@@ -88,8 +104,8 @@ __attribute__((always_inline)) inline void paint(uint8_t* buffer, int destinatio
 // plane: which 2bpp values are painted. BW paints every non-white value and
 //   honours state (true clears the bit, i.e. black). The gray planes only ever
 //   set bits, because there 0 means leave alone and 1 means update: MSB paints
-//   both grays, LSB paints dark gray only. 1bpp glyphs paint ink with state on
-//   every plane.
+//   both grays, LSB paints dark gray only. The absolute planes start white and
+//   honour state like BW. 1bpp glyphs paint ink with state on every plane.
 // Clipping happens before pixel decoding, so fully hidden glyphs cost nothing.
 template <bool paired>
 inline void drawImpl(const uint8_t* bitmap, int width, int height, bool twoBit, Plane plane, bool state,
@@ -98,8 +114,12 @@ inline void drawImpl(const uint8_t* bitmap, int width, int height, bool twoBit, 
   uint8_t levels = 0x02;
   bool clearBits = state;
   if (twoBit) {
-    levels = plane == Plane::BW ? 0x0e : plane == Plane::GrayMSB ? 0x06 : 0x04;
-    if (plane != Plane::BW) clearBits = false;
+    if (plane == Plane::AbsoluteLSB || plane == Plane::AbsoluteMSB) {
+      levels = absoluteInk(plane == Plane::AbsoluteMSB);
+    } else {
+      levels = plane == Plane::BW ? 0x0e : plane == Plane::GrayMSB ? 0x06 : 0x04;
+      if (plane != Plane::BW) clearBits = false;
+    }
   }
 
   const auto paintPixel = [&](int destination, uint8_t ink) __attribute__((always_inline)) {
