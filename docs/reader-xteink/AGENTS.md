@@ -31,8 +31,13 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), one simulator env
-  appended to `platformio.ini`, and `.gitignore` lines. Also ours, by exception
+  `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), a few lines of
+  `platformio.ini` (below), and `.gitignore` lines. In `platformio.ini`: the `[env:simulator_x4pro]` and
+  `[reader_xteink_slim]` sections appended at the end, and `extends = base, reader_xteink_slim` in `[env:x4pro]` and
+  `[env:x4pro-gh_release]`: these two envs leave out the Bluetooth page turner, the Dessen apps and every interface
+  language but French and English (`docs/reader-xteink/decisions/2026-12-30-slim-fork-over-hard-fork.md`). By
+  exception in `lib/`, the guard of `bleturner::begin()` for a build without the radio
+  (`lib/BlePageTurner/src/Runtime.cpp`) and its test (`lib/BlePageTurner/test/NoRadioTest.cpp`). Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
   `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Also ours in `ci.yml`
   (`docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`): the `push` trigger on `main`, the `Cache PlatformIO
@@ -600,6 +605,12 @@ fast-forward (`git push origin <merge>:main` while `main` is still its first par
 squash button (the only one the repository allows): a squash drops upstream's history, and the next merge
 would replay those commits as conflicts. GitHub then marks the PR merged. This push to `main` is done only on Gabriel's explicit order.
 
+`build_unflags` removes exact strings: if upstream renames `-DFREEINK_CAP_BLE_HID_HOST=1` or
+`-DCROSSPOINT_DESSEN_APPS=1`, or gives it another value, the feature silently comes back. After `mise run build`,
+this must print 0, and the build log must say `Languages: 2 of`:
+`.cache/platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm -C .pio/build/x4pro/firmware.elf |
+grep -ciE 'nimble|ble_gap|dessen'`.
+
 After the merge, check that no deleted file came back: upstream may add a file at a deleted path without any
 conflict. `git ls-files .github/FUNDING.yml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md` must print
 nothing; `git rm -f <path>` what it lists (`-f`: in a conflicted merge the file upstream just added is staged,
@@ -613,8 +624,9 @@ Resolving conflicts, by file:
   deletion (`git rm -f <path>`).
 - `AGENTS.md` (`CLAUDE.md` is a symlink to it): keep our top block (the quoted lines before `# CrossPoint Reader
   agent guide`) and take upstream's changes below it.
-- `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` section is appended at the end). `.gitignore`:
-  keep both sides (our `/dev/out/` line).
+- `platformio.ini`: keep both sides (our `[env:simulator_x4pro]` and `[reader_xteink_slim]` sections are appended at
+  the end), and `reader_xteink_slim` in the `extends` of the two `x4pro` envs. `.gitignore`: keep both sides (our
+  `/dev/out/` line).
 - `.github/workflows/ci.yml`: in the build matrix keep our single `x4pro` entry (a new upstream board is a
   conflict there); keep `main` in the `push` trigger and our `Cache PlatformIO build output` step; on `uses:`
   lines keep our digest-pinned version (Renovate keeps it current); keep our clang-format, ccache and cppcheck cache

@@ -392,6 +392,8 @@ void resetForTests() {
 }  // namespace detail
 
 void begin(const Host& h, Config& c) {
+  // Without the radio a saved opt-in must act as off: keep the disabled defaults.
+  if (!port::compiledIn()) return;
   host = &h;
   config = &c;
 }

@@ -12,7 +12,8 @@ open-source e-reader firmware, for the Xteink X4 Pro. It makes the device a clie
 - A link menu in the reader: a tap on a web link shows its QR code and an "Add to Readeck" button.
 - A host simulator and an emulator ([eink-qemu](https://github.com/serialx/eink-qemu)) to test without a device.
 
-Everything else is CrossPoint's firmware: EPUB reader, file formats, web server, themes, fonts, languages.
+Everything else is CrossPoint's firmware: EPUB reader, file formats, web server, themes, fonts. The X4 Pro build
+leaves out CrossPoint's Bluetooth page turner and Dessen apps, and offers the interface in French and English only.
 
 ## Target device
 
