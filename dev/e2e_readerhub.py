@@ -818,6 +818,39 @@ def browse(env):
     open_during_sync(env)
 
 
+def view(env):
+    """The reader-hub screen reopens on the collection shown last: after Home, a document, a restart, then what is
+    left of it once emptied or removed."""
+    stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
+    sim("dev/scenarios/readerhub-view.txt", env, SIM_LANGUAGE="FR")
+    card = OUT / "sim/readerhub-view/sd"
+    kept = card / ".reader-hub/view"
+    assert kept.read_text() == "articles\nflux\n", kept.read_text()
+    flux = {d["id"] for d in stack.hub_sync()["documents"] if "flux" in d["ranks"]}
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        closed = f"http://127.0.0.1:{s.getsockname()[1]}"
+        offline_env = {"READER_HUB_URL": closed, "SIM_LANGUAGE": "FR"}
+        sim("dev/scenarios/readerhub-view-again.txt", env, SIM_SD_SEED=str(card), **offline_env)
+        emptied = OUT / "seed-view-emptied"
+        shutil.rmtree(emptied, ignore_errors=True)
+        shutil.copytree(card, emptied)
+        removed = [f for f in (emptied / ".reader-hub").glob("*.epub") if f.name.rsplit("-", 1)[0] in flux]
+        assert removed, "no file of Flux on the card"
+        for f in removed:
+            f.unlink()
+        sim("dev/scenarios/readerhub-view-emptied.txt", env, SIM_SD_SEED=str(emptied), **offline_env)
+    gone = OUT / "seed-view-gone"
+    shutil.rmtree(gone, ignore_errors=True)
+    shutil.copytree(card, gone)
+    (gone / ".reader-hub/view").write_text("articles\n*\n")
+    stack.main(["hub", "ungroup", "articles"])
+    sim("dev/scenarios/readerhub-view-gone.txt", env, SIM_LANGUAGE="FR", SIM_SD_SEED=str(gone))
+    kept = (OUT / "sim/readerhub-view-gone/sd/.reader-hub/view").read_text()
+    assert kept == "\n*\n", kept
+    print("view: reopened after Home, a document and a restart; up to the group, then to everything")
+
+
 def emu_run(steps, env, seed):
     # eink-qemu's NAT (slirp) reaches the host's 127.0.0.1 at 10.0.2.2.
     # EMU_READER_HUB_URL: the emulator only, e.g. dev/tlstest.go's proxy (the simulator stays on plain http).
@@ -849,7 +882,8 @@ def emu(env):
 # Each runs on its own stack: scenarios that need what another left, card or server, go in the same group. The suite
 # lasts as long as the longest group plus a stack's start (about 35 s).
 GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
-          "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question, "book-wake": book_wake,
+          "view": view, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
+          "book-wake": book_wake,
           "book-wake-during": book_wake_during}
 
 

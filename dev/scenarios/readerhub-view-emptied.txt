@@ -1,0 +1,9 @@
+# As readerhub-view-again.txt, the files of Flux's documents removed from the card: the group's documents. The book read last
+# went with them: Home has no card for it.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Articles \| Toutes \|
+500:SHOT
+800:QUIT

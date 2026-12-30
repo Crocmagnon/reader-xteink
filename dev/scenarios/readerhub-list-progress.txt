@@ -10,13 +10,7 @@
 0:WAIT:Entering activity: ReaderHub
 500:ENTER
 0:WAIT:status line: Synced at \d+
-500:DOWN
-800:DOWN
-1100:ENTER
-0:WAIT:SCREEN: .*(Library|Bibliothèque) \|
-500:DOWN
-800:DOWN
-1100:ENTER
+# The list reopens on Livres, where part 1 left it.
 0:WAIT:SCREEN: .*Livres \|.*Three Stories \| Reading \d+%
 500:SHOT
 800:QUIT

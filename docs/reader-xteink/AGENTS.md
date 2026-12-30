@@ -276,9 +276,13 @@ Home key: Settings, Controls, Home button gestures offers reader-hub for Tap, Do
 the list and view a document was opened from when it was (as Back from the reader); on the reader-hub screen it
 goes Home. The default Tap stays Home.
 
-Wake: a device that slept on the reader-hub screen wakes on it, in the same library or collection, without the
-sync of entering it (none starts at boot). The sleep path writes `/.reader-hub/wake-screen` (the view's group and
-library ids, one per line) and removes it when sleeping elsewhere; the boot reads and removes it
+View: the reader-hub screen reopens on the library or collection shown last, after a restart too. Its group and
+collection ids are in `/.reader-hub/view` (one per line, written when the view changes). On entering, a view with no
+document on the card (removed, renamed to a new id, or emptied) gives way to its group, then to every document
+(`lib/ReaderHub/View.cpp`); with no document at all on the card it is kept.
+
+Wake: a device that slept on the reader-hub screen wakes on it, without the sync of entering it (none starts at boot).
+The sleep path writes `/.reader-hub/wake-screen` and removes it when sleeping elsewhere; the boot reads and removes it
 (`readerhub::noteSleepScreen` and `openOnWake`). Holding Back at the wake goes Home, as for a book.
 
 Wi-Fi and syncs (design: `docs/superpowers/specs/2026-12-02-sync-wifi-design.md`). Outside upstream's network screens,
@@ -367,7 +371,9 @@ to use another clone or worktree):
   settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-wake-sleep` then
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
-  `readerhub-nowifi`. `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
+  `readerhub-nowifi`. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
+  on its SD `readerhub-view-again` (a restart), `-emptied` (Flux's files removed) and `-gone` (the group removed on the
+  server). `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
   `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
   two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per
   screen, then on a cover in grays, whose bottom is checked on the screenshot, and

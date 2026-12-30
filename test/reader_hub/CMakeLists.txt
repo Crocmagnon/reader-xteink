@@ -7,6 +7,7 @@ add_executable(ReaderHubTest
   SyncLogTest.cpp
   ScreensTest.cpp
   PlaceTest.cpp
+  ViewTest.cpp
   WifiPolicyTest.cpp
   ${REPO_ROOT}/lib/ReaderHub/ReaderHubClient.cpp
   ${REPO_ROOT}/lib/ReaderHub/FirmwareOffer.cpp
@@ -15,6 +16,7 @@ add_executable(ReaderHubTest
   ${REPO_ROOT}/lib/ReaderHub/Place.cpp
   ${REPO_ROOT}/lib/ReaderHub/Position.cpp
   ${REPO_ROOT}/lib/ReaderHub/Screens.cpp
+  ${REPO_ROOT}/lib/ReaderHub/View.cpp
   ${REPO_ROOT}/lib/ReaderHub/SyncLog.cpp
   ${REPO_ROOT}/lib/ReaderHub/WifiPolicy.cpp
   ${REPO_ROOT}/lib/ReaderHub/WireJson.cpp

@@ -1,0 +1,10 @@
+# On readerhub-view.txt's SD with the group's documents as the remembered view, SIM_LANGUAGE=FR, after the group was
+# removed on the server: the sync of entering the screen leaves every document.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
+500:SHOT
+800:QUIT
