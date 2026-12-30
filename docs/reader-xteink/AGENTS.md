@@ -278,8 +278,9 @@ goes Home. The default Tap stays Home.
 
 View: the reader-hub screen reopens on the library or collection shown last, after a restart too. Its group and
 collection ids are in `/.reader-hub/view` (one per line, written when the view changes). On entering, a view with no
-document on the card (removed, renamed to a new id, or emptied) gives way to its group, then to every document
-(`lib/ReaderHub/View.cpp`); with no document at all on the card it is kept.
+document in the manifest (removed, renamed to a new id, or emptied by the server) gives way to its group, then to
+every document (`lib/ReaderHub/View.cpp`). A view whose documents are not downloaded yet is kept, and so is any view
+while the card has no document at all.
 
 Wake: a device that slept on the reader-hub screen wakes on it, without the sync of entering it (none starts at boot).
 The sleep path writes `/.reader-hub/wake-screen` and removes it when sleeping elsewhere; the boot reads and removes it
@@ -372,8 +373,9 @@ to use another clone or worktree):
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
   `readerhub-nowifi`. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
-  on its SD `readerhub-view-again` (a restart), `-emptied` (Flux's files removed) and `-gone` (the group removed on the
-  server). `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
+  on its SD `readerhub-view-again` (a restart), `-missing` (Flux's files removed, no server: still Flux, empty),
+  `-missing-sync` (the same with the server: Flux downloaded) and `-gone` (the group removed on the server).
+  `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
   `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
   two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per
   screen, then on a cover in grays, whose bottom is checked on the screenshot, and

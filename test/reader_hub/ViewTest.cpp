@@ -92,6 +92,14 @@ TEST(ViewTest, AVanishedCollectionIsRestoredToItsParent) {
   EXPECT_EQ(restoreView(c, ids("gone", "gone")), ids("", ALL_ID));
 }
 
+TEST(ViewTest, KeepsAViewWhoseDocumentsAreNotDownloaded) {
+  auto c = client({"later", "books"});
+  c.held.erase("in-later");
+  for (const ViewIds& v : {ids("news", "later"), ids("news", ALL_ID)}) {
+    EXPECT_EQ(restoreView(c, v), v) << v.group << "/" << v.library;
+  }
+}
+
 TEST(ViewTest, KeepsTheViewWithNothingToCompareIt) {
   EXPECT_EQ(restoreView(client({}), ids("news", "feeds")), ids("news", "feeds"));
   EXPECT_EQ(restoreView(ReaderHubClient(nullptr, nullptr), ids("news", "feeds")), ids("news", "feeds"));

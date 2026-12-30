@@ -15,11 +15,9 @@ int libraryIndex(const Manifest& m, const std::string& id) {
   return -1;
 }
 
-// Whether a document on the card is listed in that view.
-bool lists(const ReaderHubClient& client, const View v) {
-  const Manifest& m = client.manifest;
+// Whether the manifest has a document in that view, downloaded or not.
+bool lists(const Manifest& m, const View v) {
   for (const Document& d : m.documents) {
-    if (client.held.count(d.id) == 0) continue;
     for (const Rank& r : d.ranks) {
       if (r.library >= m.libraries.size()) continue;
       if (v.library >= 0 ? r.library == v.library
@@ -47,13 +45,13 @@ View resolveView(const Manifest& m, const std::string& group, const std::string&
 }
 
 ViewIds restoreView(const ReaderHubClient& client, const ViewIds& remembered) {
-  if (remembered == ViewIds{}) return remembered;
+  if (remembered == ViewIds{} || client.held.empty()) return remembered;
   const Manifest& m = client.manifest;
   View v = resolveView(m, remembered.group, remembered.library);
   if (v.library == -1) return remembered;
-  if (v.library >= 0 && v.group >= 0 && !lists(client, v)) v.library = View::ALL;
-  if (!lists(client, v)) v = {-1, View::ALL};
-  if (!lists(client, v)) return remembered;
+  if (v.library >= 0 && v.group >= 0 && !lists(m, v)) v.library = View::ALL;
+  if (!lists(m, v)) v = {-1, View::ALL};
+  if (!lists(m, v)) return remembered;
   return {v.group >= 0 ? m.groups[v.group].id : "", v.library >= 0 ? m.libraries[v.library].id : ALL_ID};
 }
 

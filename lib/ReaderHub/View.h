@@ -27,8 +27,8 @@ struct View {
 // gives the first collection.
 View resolveView(const Manifest& m, const std::string& group, const std::string& library);
 
-// The view to reopen: as resolveView(), then up to the group, then to everything, while it lists no document on the
-// card. Kept as it is when the card has none at all.
+// The view to reopen: as resolveView(), then up to the group, then to everything, while the manifest has no document
+// in it: one not downloaded yet still counts. Kept as it is when the card has no document at all.
 ViewIds restoreView(const ReaderHubClient& client, const ViewIds& remembered);
 
 // The file the view is kept in: the group id then the collection id, one per line. Nothing remembered for anything

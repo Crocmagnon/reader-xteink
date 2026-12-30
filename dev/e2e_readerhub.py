@@ -820,7 +820,7 @@ def browse(env):
 
 def view(env):
     """The reader-hub screen reopens on the collection shown last: after Home, a document, a restart, then what is
-    left of it once emptied or removed."""
+    left of it with its files missing or once removed."""
     stack.main(["hub", "group", "articles", "Articles", "readeck", "flux"])
     sim("dev/scenarios/readerhub-view.txt", env, SIM_LANGUAGE="FR")
     card = OUT / "sim/readerhub-view/sd"
@@ -832,14 +832,17 @@ def view(env):
         closed = f"http://127.0.0.1:{s.getsockname()[1]}"
         offline_env = {"READER_HUB_URL": closed, "SIM_LANGUAGE": "FR"}
         sim("dev/scenarios/readerhub-view-again.txt", env, SIM_SD_SEED=str(card), **offline_env)
-        emptied = OUT / "seed-view-emptied"
-        shutil.rmtree(emptied, ignore_errors=True)
-        shutil.copytree(card, emptied)
-        removed = [f for f in (emptied / ".reader-hub").glob("*.epub") if f.name.rsplit("-", 1)[0] in flux]
+        missing = OUT / "seed-view-missing"
+        shutil.rmtree(missing, ignore_errors=True)
+        shutil.copytree(card, missing)
+        removed = [f for f in (missing / ".reader-hub").glob("*.epub") if f.name.rsplit("-", 1)[0] in flux]
         assert removed, "no file of Flux on the card"
         for f in removed:
             f.unlink()
-        sim("dev/scenarios/readerhub-view-emptied.txt", env, SIM_SD_SEED=str(emptied), **offline_env)
+        sim("dev/scenarios/readerhub-view-missing.txt", env, SIM_SD_SEED=str(missing), **offline_env)
+    sim("dev/scenarios/readerhub-view-missing-sync.txt", env, SIM_LANGUAGE="FR", SIM_SD_SEED=str(missing))
+    kept = (OUT / "sim/readerhub-view-missing-sync/sd/.reader-hub/view").read_text()
+    assert kept == "articles\nflux\n", kept
     gone = OUT / "seed-view-gone"
     shutil.rmtree(gone, ignore_errors=True)
     shutil.copytree(card, gone)
@@ -848,7 +851,7 @@ def view(env):
     sim("dev/scenarios/readerhub-view-gone.txt", env, SIM_LANGUAGE="FR", SIM_SD_SEED=str(gone))
     kept = (OUT / "sim/readerhub-view-gone/sd/.reader-hub/view").read_text()
     assert kept == "\n*\n", kept
-    print("view: reopened after Home, a document and a restart; up to the group, then to everything")
+    print("view: reopened after Home, a document, a restart and without its files; gone, everything")
 
 
 def emu_run(steps, env, seed):
