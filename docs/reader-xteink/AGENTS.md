@@ -35,7 +35,9 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `platformio.ini` (below), and `.gitignore` lines. In `platformio.ini`: the `[env:simulator_x4pro]` and
   `[reader_xteink_slim]` sections appended at the end, and `extends = base, reader_xteink_slim` in `[env:x4pro]` and
   `[env:x4pro-gh_release]`: these two envs leave out the Bluetooth page turner, the Dessen apps and every interface
-  language but French and English (`docs/reader-xteink/decisions/2026-12-30-slim-fork-over-hard-fork.md`). Also ours, by exception
+  language but French and English (`docs/reader-xteink/decisions/2026-12-30-slim-fork-over-hard-fork.md`). By
+  exception in `lib/`, the guard of `bleturner::begin()` for a build without the radio
+  (`lib/BlePageTurner/src/Runtime.cpp`) and its test (`lib/BlePageTurner/test/NoRadioTest.cpp`). Also ours, by exception
   (`docs/reader-xteink/decisions/2026-12-19-fork-identity-files.md`): `README.md` (rewritten),
   `.github/FUNDING.yml`, `.github/ISSUE_TEMPLATE/` and `.github/PULL_REQUEST_TEMPLATE.md` (deleted), and the build matrix of `.github/workflows/ci.yml` (the single `x4pro` entry). Also ours in `ci.yml`
   (`docs/reader-xteink/decisions/2026-12-19-ci-build-cache.md`): the `push` trigger on `main`, the `Cache PlatformIO
@@ -596,6 +598,12 @@ On a branch from `main`: `git fetch upstream && git merge upstream/develop`, res
 fast-forward (`git push origin <merge>:main` while `main` is still its first parent), not with the PR's
 squash button (the only one the repository allows): a squash drops upstream's history, and the next merge
 would replay those commits as conflicts. GitHub then marks the PR merged. This push to `main` is done only on Gabriel's explicit order.
+
+`build_unflags` removes exact strings: if upstream renames `-DFREEINK_CAP_BLE_HID_HOST=1` or
+`-DCROSSPOINT_DESSEN_APPS=1`, or gives it another value, the feature silently comes back. After `mise run build`,
+this must print 0, and the build log must say `Languages: 2 of`:
+`.cache/platformio/packages/toolchain-xtensa-esp-elf/bin/xtensa-esp32s3-elf-nm -C .pio/build/x4pro/firmware.elf |
+grep -ciE 'nimble|ble_gap|dessen'`.
 
 After the merge, check that no deleted file came back: upstream may add a file at a deleted path without any
 conflict. `git ls-files .github/FUNDING.yml .github/ISSUE_TEMPLATE .github/PULL_REQUEST_TEMPLATE.md` must print

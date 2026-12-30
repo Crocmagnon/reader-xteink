@@ -8,7 +8,7 @@ The firmware carries features that Gabriel does not use on the X4 Pro, some of w
 idle. The question was whether to keep following CrossPoint, fork it for good, or rewrite the firmware.
 
 Following upstream still pays off and still costs little: 4 upstream merges in December 2026, 105 commits, about 40
-of them improving reading, the display or the X4 Pro, with 0, 1, 4 and 11 conflicting files per merge.
+of them improving reading, the display or the X4 Pro, with 0, 1, 2 and 10 conflicting files per merge.
 
 ## Decision
 
@@ -16,7 +16,9 @@ Gabriel (2026-12-30): keep following upstream with a slimmer fork. Unused featur
 switch exists, otherwise hidden from the menus, never deleted.
 
 The first cut is in `platformio.ini`: the X4 Pro envs leave out the Bluetooth page turner, the Dessen apps and every
-interface language but French and English.
+interface language but French and English. A build without the radio also needs one guard in the code:
+`bleturner::begin()` (`lib/BlePageTurner/src/Runtime.cpp`) does nothing there, so settings saved with Bluetooth on
+act as off and are left alone. Without it the refused radio start kept the reader's background chapter build parked.
 
 ## Rejected options
 
@@ -28,8 +30,8 @@ interface language but French and English.
 
 ## Consequences
 
-- The diff with upstream stays small, and the code and tests of the features left out stay in the tree: removing a
-  line of `platformio.ini` brings a feature back.
+- The diff with upstream stays small, and the code and tests of the features left out stay in the tree: removing
+  `reader_xteink_slim` from an env's `extends` in `platformio.ini` brings them back.
 - Upstream merges, their conflicts and the code we do not use stay.
 - Reopen the question when an upstream merge costs more than one day, or when upstream goes in a contrary direction.
   Reopen the Rust option when `esp-radio` 1.0 is stable and a Rust reader for the X4 Pro is usable daily.
