@@ -6,6 +6,7 @@ add_executable(ChapterHtmlSlimParserTest
   ${REPO_ROOT}/src/util/DictHtmlPages.cpp
   ${REPO_ROOT}/src/util/NotePages.cpp
   ${REPO_ROOT}/lib/Epub/Epub/NoteExtractor.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
   ${REPO_ROOT}/lib/Epub/Epub/Page.cpp
   ${REPO_ROOT}/lib/Epub/Epub/blocks/TextBlock.cpp
   ${REPO_ROOT}/lib/Epub/Epub/CjkBreaks.cpp

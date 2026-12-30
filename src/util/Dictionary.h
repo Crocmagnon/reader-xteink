@@ -124,8 +124,8 @@ class Dictionary {
   // can fail the build (a failed .syn pass just disables synonyms).
   bool buildIndex(void (*yieldFn)(void*) = nullptr, void* ctx = nullptr, IndexResult* outResult = nullptr);
 
-  // Clean the word, look it up, and on a miss retry dictionary-authored
-  // synonyms then mini stem variants (-'s/-s/-es/-ies/-ed/-ing). When several
+  // Clean the word, look it up together with the dictionary-authored synonyms,
+  // and on a miss retry mini stem variants (-'s/-s/-es/-ies/-ed/-ing). When several
   // .syn records resolve to distinct headwords, their definitions are combined
   // in dictionary order and capped at MAX_DEFINITION_BYTES. Each headword is
   // labelled: <h2> in the HTML path, DICTIONARY_PLAIN_HEADWORD_MARKER in the
