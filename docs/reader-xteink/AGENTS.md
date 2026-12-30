@@ -82,8 +82,10 @@ dictionary: "Global setting" (Settings, Reader, Dictionary), then the card's dic
 lookup uses. The choice is kept for the language's primary subtag, lower case (`fr-FR` and `FR` are `fr`), in
 `/.reader-hub/dictionaries`, one `<language>\t<folder>` line each, written only when it changes; "Global setting"
 removes the line. A saved dictionary that is no longer on the card is kept, and the global setting applies meanwhile.
-A book without a language has no entry: the global setting applies. No dictionary's language is guessed. Each
-resolution logs `[RHUB] dictionary '<folder>' for language '<language>': saved choice | global setting | ...`.
+A book without a language has no entry: the global setting applies. `und`, `mul` and `zxx` count as no language
+(reader-hub writes `und` in an article whose language it does not know). Of several `dc:language`, the first non-empty
+one is the book's. No dictionary's language is guessed. Each resolution logs
+`[RHUB] dictionary '<folder>' for language '<language>': saved choice | global setting | ...`.
 Pure rules: `lib/ReaderHub/DictionaryChoice.cpp`; card and menu: `src/readerhub/BookDictionary.cpp`, read by one-line
 hooks in upstream files. Works for any EPUB, reader-hub's or not.
 
