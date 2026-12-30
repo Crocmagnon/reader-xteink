@@ -91,6 +91,15 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 87
+
+Binary layout unchanged from Version 86. Completed and partial sections rebuild: a chapter's own
+`<style>` blocks now apply, and with embedded styles off the book's emphasis and hidden text do too.
+
+CSS cache version 24 keeps the layout of version 23. `font-weight` is bold from 600, a non-zero
+length or percentage in `vertical-align` gives a superscript or a subscript, and
+`visibility: hidden` hides the element. Older CSS caches are rebuilt.
+
 ### Version 86
 
 Binary layout unchanged. reader-xteink only: its Version 85 (web page links with its hidden

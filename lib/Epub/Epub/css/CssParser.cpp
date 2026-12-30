@@ -776,10 +776,10 @@ CssFontWeight CssParser::interpretFontWeight(std::string_view val) {
 
   // Numeric values: 100-900
   // CSS spec: 400 = normal, 700 = bold
-  // We use: 0-400 = normal, 700+ = bold, 500-600 = normal (conservative)
+  // Font matching with only these two weights: 600 and up picks bold, 500 picks normal.
   long numericWeight = 0;
   if (tryParseNumber(val, numericWeight)) {
-    return numericWeight >= 700 ? CssFontWeight::Bold : CssFontWeight::Normal;
+    return numericWeight >= 600 ? CssFontWeight::Bold : CssFontWeight::Normal;
   }
   return CssFontWeight::Normal;
 }
@@ -999,6 +999,11 @@ void CssParser::parseDeclarationIntoStyle(std::string_view decl, CssStyle& style
   } else if (iequalsAscii(name, "display")) {
     style.display = iequalsAscii(value, "none") ? CssDisplay::None : CssDisplay::Block;
     style.defined.display = 1;
+  } else if (iequalsAscii(name, "visibility")) {
+    if (iequalsAscii(value, "hidden")) {
+      style.display = CssDisplay::None;
+      style.defined.display = 1;
+    }
   } else if (iequalsAscii(name, "direction")) {
     if (iequalsAscii(value, "rtl")) {
       style.direction = CssTextDirection::Rtl;
@@ -1013,6 +1018,9 @@ void CssParser::parseDeclarationIntoStyle(std::string_view decl, CssStyle& style
       style.defined.verticalAlign = 1;
     } else if (iequalsAscii(value, "sub")) {
       style.verticalAlign = CssVerticalAlign::Sub;
+      style.defined.verticalAlign = 1;
+    } else if (CssLength shift; tryInterpretLength(value, shift) && shift.value != 0.0f) {
+      style.verticalAlign = shift.value > 0.0f ? CssVerticalAlign::Super : CssVerticalAlign::Sub;
       style.defined.verticalAlign = 1;
     }
   } else if (iequalsAscii(name, "font-size")) {

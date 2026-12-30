@@ -1696,7 +1696,7 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
       CssStyle inlineStyle = CssParser::parseInlineStyle(styleAttr);
       cssStyle.applyOver(inlineStyle);
     }
-    if (!self->embeddedStyle) cssStyle = cssStyle.emphasisOnly();
+    if (!self->embeddedStyle) cssStyle = cssStyle.withoutLayout();
   }
 
   // Resolve explicit inheritance after the cascade, before this element changes the active style.

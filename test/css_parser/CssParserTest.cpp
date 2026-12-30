@@ -177,6 +177,25 @@ TEST_F(CssParserTest, CanonicalCacheRoundTripPreservesStyles) {
   EXPECT_FLOAT_EQ(paragraph.marginTop.value, 2.0f);
 }
 
+TEST_F(CssParserTest, SemiBoldIsBold) {
+  EXPECT_EQ(CssParser::parseInlineStyle("font-weight:600").fontWeight, CssFontWeight::Bold);
+  EXPECT_EQ(CssParser::parseInlineStyle("font-weight:599").fontWeight, CssFontWeight::Normal);
+}
+
+TEST_F(CssParserTest, VerticalAlignLengthGivesSuperOrSubscriptBySign) {
+  EXPECT_EQ(CssParser::parseInlineStyle("vertical-align:70%").verticalAlign, CssVerticalAlign::Super);
+  EXPECT_EQ(CssParser::parseInlineStyle("vertical-align:0.4em").verticalAlign, CssVerticalAlign::Super);
+  EXPECT_EQ(CssParser::parseInlineStyle("vertical-align:-0.25rem").verticalAlign, CssVerticalAlign::Sub);
+  for (const char* css : {"vertical-align:0", "vertical-align:middle", "vertical-align:top"}) {
+    EXPECT_FALSE(CssParser::parseInlineStyle(css).hasVerticalAlign()) << css;
+  }
+}
+
+TEST_F(CssParserTest, HiddenVisibilityHidesTheElement) {
+  EXPECT_EQ(CssParser::parseInlineStyle("visibility:hidden").display, CssDisplay::None);
+  EXPECT_FALSE(CssParser::parseInlineStyle("visibility:visible").hasDisplay());
+}
+
 TEST_F(CssParserTest, DefinedFlagsKeepCacheBitsAndCascade) {
   struct FlagCase {
     uint8_t bit;

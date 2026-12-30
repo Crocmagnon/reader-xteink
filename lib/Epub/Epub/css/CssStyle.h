@@ -257,19 +257,21 @@ struct CssStyle {
   }
 
   // What carries meaning in the text (italic, bold, underline, strikethrough, super/subscript,
-  // small caps), without the book's layout.
-  [[nodiscard]] CssStyle emphasisOnly() const {
+  // small caps) or hides it, without the book's layout.
+  [[nodiscard]] CssStyle withoutLayout() const {
     CssStyle kept;
     kept.fontStyle = fontStyle;
     kept.fontWeight = fontWeight;
     kept.textDecoration = textDecoration;
     kept.verticalAlign = verticalAlign;
     kept.smallCaps = smallCaps;
+    kept.display = display;
     kept.defined.fontStyle = defined.fontStyle;
     kept.defined.fontWeight = defined.fontWeight;
     kept.defined.textDecoration = defined.textDecoration;
     kept.defined.verticalAlign = defined.verticalAlign;
     kept.defined.smallCaps = defined.smallCaps;
+    kept.defined.display = defined.display;
     return kept;
   }
 
