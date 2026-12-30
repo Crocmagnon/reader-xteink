@@ -70,7 +70,7 @@ int main() {
   grayPlanes = false;
   assert(!usePairedPass());
   const int fontId = 0, orientedMarginTop = 0, orientedMarginLeft = 0;
-  const bool absoluteImageGrayscale = false;
+  bool absoluteImageGrayscale = false;
   bool needsTextGrayscale = true;
   auto drawClippingHighlights = [&](Page&, int, int, int) { assert(++order == 1); };
   auto renderStatusBar = [&] { assert(++order == 3); };
@@ -80,6 +80,12 @@ int main() {
   assert(order == 3);
   order = 0;
   needsTextGrayscale = false;
+  renderGrayscalePass();
+  assert(order == 3);
+  // Absolute image planes replace the text too, on any board: they carry the highlights, before the page.
+  BoardConfig::a4 = false;
+  absoluteImageGrayscale = true;
+  order = 0;
   renderGrayscalePass();
   assert(order == 3);
 }

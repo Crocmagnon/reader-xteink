@@ -1,0 +1,23 @@
+# Pages of dev/make_highlights_epub.py: the second paragraph is highlighted on each. Page 1 has no image, page 2 a small
+# one (both through the text's gray pass), page 3 a large one (absolute grayscale, which replaces the text too). The log
+# cannot show the highlight: look at the screenshots. Run with `mise run emu-highlights`.
+ready
+touch:240,346
+wait-log:Entering activity: FileBrowser
+touch:240,138
+wait-log:Page render
+wait-log:Progress saved: spine=0 offset=\d+ page=0
+shot:page1
+mark:page2
+press:down
+wait-log:Page render
+wait-log:Progress saved: spine=1 offset=\d+ page=0
+shot:page2
+expect-no-log:absolute grayscale waveform
+mark:page3
+press:down
+wait-log:Image page: absolute grayscale waveform
+wait-log:Page render
+# The last page is saved as the end of the book.
+wait-log:Progress saved: spine=3 offset=0 page=0
+shot:page3

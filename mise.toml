@@ -77,6 +77,14 @@ run = [
   "EMU_SD_SEED=dev/out/seed-small-images python3 dev/emu.py smoke dev/emu-steps/small-images.txt",
 ]
 
+[tasks.emu-highlights]
+description = "Highlights on pages without, with a small and with a large image, book of dev/make_highlights_epub.py -> dev/out/emu/highlights/"
+depends = ["build"]
+run = [
+  "mise run shell -- python3 dev/make_highlights_epub.py",
+  "EMU_SD_SEED=dev/out/seed-highlights python3 dev/emu.py smoke dev/emu-steps/highlights.txt",
+]
+
 [tasks.emu-compare]
 description = "Compare a saved build dir with the current build (boot, heap, screens): mise run emu-compare <base-build-dir>"
 depends = ["build"]

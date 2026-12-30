@@ -226,6 +226,9 @@ page count varies between runs (78 vs 82), so scenarios match `\d+` for totals.
 - `mise run emu-small-images`: `dev/emu-steps/small-images.txt` on a book made by `dev/make_small_images_epub.py`: a
   page whose images are all at most 64 px high (`Page::hasLargeImages()`) turns with the text waveform, a page with a
   larger one with the image waveform; the log's `Wait complete` lines give each page's refreshes.
+- `mise run emu-highlights`: `dev/emu-steps/highlights.txt` on a book and saved highlights made by
+  `dev/make_highlights_epub.py`: a highlighted paragraph on a page without an image, with a small one and with a large
+  one (absolute grayscale, which redraws the whole page). Check the highlight on the three screenshots.
 - `mise run emu-compare <base-build-dir>`: the same steps on a saved build (copy `.pio/build/x4pro/`
   before your change) and on the current one, side by side from identical cards, into
   `dev/out/emu/compare/run/compare.md` (boot time, guest time per `mark:` window, heaps, error lines, screenshot
