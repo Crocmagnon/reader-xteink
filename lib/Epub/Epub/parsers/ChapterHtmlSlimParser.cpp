@@ -214,6 +214,43 @@ class BodyFontProbe {
   }
 };
 
+// The head precedes the text, so the scan normally ends within the first buffer.
+constexpr size_t STYLE_BLOCK_SCAN_BYTES = 128 * 1024;
+
+// Copies the text of the <style> elements that precede <body> to a file, created on the first one.
+struct StyleBlockCollector {
+  XML_Parser parser;
+  const std::string& path;
+  HalFile file;
+  bool inStyle = false;
+  bool failed = false;
+
+  static void XMLCALL start(void* context, const XML_Char* name, const XML_Char**) {
+    auto& self = *static_cast<StyleBlockCollector*>(context);
+    if (strcmp(name, "body") == 0) {
+      XML_StopParser(self.parser, XML_FALSE);
+      return;
+    }
+    if (strcmp(name, "style") != 0 || self.failed) return;
+    if (!self.file && !Storage.openFileForWrite("EHP", self.path, self.file)) {
+      self.failed = true;
+      return;
+    }
+    self.inStyle = true;
+  }
+
+  static void XMLCALL end(void* context, const XML_Char* name) {
+    if (strcmp(name, "style") == 0) static_cast<StyleBlockCollector*>(context)->inStyle = false;
+  }
+
+  static void XMLCALL text(void* context, const XML_Char* text, const int length) {
+    auto& self = *static_cast<StyleBlockCollector*>(context);
+    if (!self.inStyle || self.failed) return;
+    const auto bytes = static_cast<size_t>(length);
+    self.failed = self.file.write(text, bytes) != bytes;
+  }
+};
+
 }  // namespace
 
 const char* getAttribute(const XML_Char** atts, const char* attrName) {
@@ -3097,6 +3134,51 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
 
 ChapterHtmlSlimParser::~ChapterHtmlSlimParser() { abortParse(); }
 
+bool ChapterHtmlSlimParser::loadStyleBlocks() {
+  const std::string cssPath = filepath + ".css";
+  StyleBlockCollector collector{xmlParser_, cssPath, {}};
+  XML_SetUserData(xmlParser_, &collector);
+  XML_SetElementHandler(xmlParser_, StyleBlockCollector::start, StyleBlockCollector::end);
+  XML_SetCharacterDataHandler(xmlParser_, StyleBlockCollector::text);
+  size_t consumed = 0;
+  while (parseFile_.available() > 0 && consumed < STYLE_BLOCK_SCAN_BYTES) {
+    void* const buffer = XML_GetBuffer(xmlParser_, PARSE_BUFFER_SIZE);
+    if (!buffer) {
+      LOG_ERR("EHP", "OOM: style block scan buffer");
+      collector.failed = true;
+      break;
+    }
+    const size_t length = parseFile_.read(buffer, PARSE_BUFFER_SIZE);
+    if (length == 0) break;
+    consumed += length;
+    // Stopped at <body>, or malformed XML, which the layout pass reports.
+    if (XML_ParseBuffer(xmlParser_, static_cast<int>(length), parseFile_.available() == 0) == XML_STATUS_ERROR) break;
+  }
+
+  if (collector.file) {
+    collector.file.close();
+    HalFile css;
+    if (!collector.failed && Storage.openFileForRead("EHP", cssPath, css)) {
+      const size_t rulesBefore = cssParser->ruleCount();
+      const CssParser::ParseResult result = cssParser->loadFromStream(css);
+      LOG_DBG("EHP", "Chapter style blocks: %u bytes, %u new rules%s", static_cast<unsigned>(css.size()),
+              static_cast<unsigned>(cssParser->ruleCount() - rulesBefore),
+              result == CssParser::ParseResult::Complete ? "" : ", incomplete");
+      css.close();
+    } else {
+      collector.failed = true;
+    }
+    Storage.remove(cssPath.c_str());
+  }
+  if (collector.failed) LOG_ERR("EHP", "Chapter style blocks not applied");
+
+  if (!XML_ParserReset(xmlParser_, nullptr) || !parseFile_.seek(0)) {
+    LOG_ERR("EHP", "Failed to rewind after style block scan");
+    return false;
+  }
+  return true;
+}
+
 bool ChapterHtmlSlimParser::detectBodyFont() {
   // The bounded ancestor/usage tables exceed the task's small stack budget.
   auto probe = makeUniqueNoThrow<BodyFontProbe>(*cssParser);
@@ -3188,6 +3270,11 @@ bool ChapterHtmlSlimParser::beginParse() {
   // Get file size to decide whether to show indexing popup.
   if (popupFn && parseFile_.size() >= MIN_SIZE_FOR_POPUP) {
     popupFn();
+  }
+
+  if (embeddedStyle && cssParser && !loadStyleBlocks()) {
+    abortParse();
+    return false;
   }
 
   if (publisherFonts == PublisherFonts::Accents && embeddedStyle && cssParser && !detectBodyFont()) {

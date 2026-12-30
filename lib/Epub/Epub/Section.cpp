@@ -101,7 +101,8 @@ namespace {
 // v85: both histories merged (this fork). Upstream used 85 for the line below.
 // v85: Footnotes are stored on the page their reference is drawn on, also after hyphenated words.
 // v86: both histories merged.
-constexpr uint8_t SECTION_FILE_VERSION = 86;
+// v87: a chapter's own <style> blocks apply (this fork).
+constexpr uint8_t SECTION_FILE_VERSION = 87;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
