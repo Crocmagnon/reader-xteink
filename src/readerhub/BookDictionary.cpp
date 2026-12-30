@@ -20,15 +20,14 @@ namespace readerhub {
 namespace {
 
 constexpr char CHOICES[] = "/.reader-hub/dictionaries";
-constexpr char CHOICES_TMP[] = "/.reader-hub/dictionaries.tmp";
-constexpr char CHOICES_BAK[] = "/.reader-hub/dictionaries.bak";  // HalStorage::replaceFile's backup
+constexpr char CHOICES_BAK[] = "/.reader-hub/dictionaries.bak";  // HalStorage::writeFile's backup
 
 std::string language;  // of the open book, "" for none
 std::string resolved;
 
 // "" for a file that is missing, empty, too large or unreadable.
 std::string readChoices() {
-  // A crash inside HalStorage::replaceFile can leave only the backup: put it back.
+  // A crash inside HalStorage::writeFile can leave only the backup: put it back.
   if (!Storage.exists(CHOICES) && Storage.exists(CHOICES_BAK)) Storage.rename(CHOICES_BAK, CHOICES);
   std::string file;
   if (!Storage.exists(CHOICES) || !Storage.readFileToString(TAG, CHOICES, MAX_DICTIONARY_CHOICES_BYTES, file)) {
@@ -40,7 +39,7 @@ std::string readChoices() {
 bool writeChoices(const std::string& file) {
   if (file.size() > MAX_DICTIONARY_CHOICES_BYTES) return false;
   Storage.mkdir(DIR);
-  return Storage.writeFile(CHOICES_TMP, String(file.c_str())) && Storage.replaceFile(CHOICES_TMP, CHOICES);
+  return Storage.writeFile(CHOICES, String(file.c_str()));
 }
 
 void save(const std::string& folder) {
