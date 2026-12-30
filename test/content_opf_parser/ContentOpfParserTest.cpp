@@ -53,6 +53,19 @@ Octavia E. Butler
   EXPECT_EQ(parser.author, "Ursula K. Le Guin, Octavia E. Butler");
 }
 
+TEST(ContentOpfParserMetadata, KeepsTheFirstNonEmptyLanguage) {
+  const std::string xml = R"(<package xmlns:dc="urn:dc"><metadata>
+    <dc:language> </dc:language>
+    <dc:language>fr</dc:language>
+    <dc:language>en</dc:language>
+  </metadata></package>)";
+  ContentOpfParser parser("", "", xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  EXPECT_EQ(parser.language, "fr");
+}
+
 TEST(ContentOpfParserMetadata, ExtractsIsbnAsinAndCalibreSeries) {
   const std::string xml = R"(<package xmlns:dc="urn:dc" xmlns:opf="urn:opf"><metadata>
     <dc:identifier opf:scheme="ISBN">978-1-4028-9462-6</dc:identifier>

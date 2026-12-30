@@ -216,7 +216,8 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     return;
   }
 
-  if (self->state == IN_METADATA && xmlLocalNameEquals(name, "language")) {
+  // Only the first non-empty one: a second would be appended to it.
+  if (self->state == IN_METADATA && xmlLocalNameEquals(name, "language") && self->language.empty()) {
     self->state = IN_BOOK_LANGUAGE;
     self->metadataSpacePending = false;
     return;
