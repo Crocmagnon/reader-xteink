@@ -75,6 +75,18 @@ feature, read by one-line hooks in upstream files: setting a constant to `false`
   not recorded; plugins on the card do not run and have no Home entry; a saved OPDS server is not offered. The Cover
   Grid theme stays.
 
+## Dictionary per book language
+
+An EPUB's reader menu, list or toolbar ("Plus"), has "Dictionary" when the book has a `dc:language` and the card a
+dictionary: "Global setting" (Settings, Reader, Dictionary), then the card's dictionaries. The row shows the one a
+lookup uses. The choice is kept for the language's primary subtag, lower case (`fr-FR` and `FR` are `fr`), in
+`/.reader-hub/dictionaries`, one `<language>\t<folder>` line each, written only when it changes; "Global setting"
+removes the line. A saved dictionary that is no longer on the card is kept, and the global setting applies meanwhile.
+A book without a language has no entry: the global setting applies. No dictionary's language is guessed. Each
+resolution logs `[RHUB] dictionary '<folder>' for language '<language>': saved choice | global setting | ...`.
+Pure rules: `lib/ReaderHub/DictionaryChoice.cpp`; card and menu: `src/readerhub/BookDictionary.cpp`, read by one-line
+hooks in upstream files. Works for any EPUB, reader-hub's or not.
+
 ## Commands
 
 All via `mise run <task>`. PlatformIO runs inside upstream's Nix shell (`nix develop ./nix`); the first
@@ -143,6 +155,12 @@ Scenarios (`dev/scenarios/`):
   made by `dev/make_footnotes_epub.py`, needs Pillow; the book is not kept in `dev/sd/`): a note in
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
   that still jumps, and the hidden notes page.
+- `dictionaries.txt`, `dictionaries-toolbar.txt`: the dictionary per book language, list menu then toolbar; run them
+  with `mise run sim-dictionaries`, whose seed SDs (`dev/make_dictionaries_sd.py`, not kept in `dev/sd/`) hold two
+  French books, an English one and two dictionaries defining the same word. List menu, the English dictionary being
+  the global setting: choose the French one in a French book and look the word up, reopen it, open the other French
+  book, then the English one (global setting), then go back to the global setting. Toolbar, no global setting:
+  choosing a dictionary brings "Look Up", used at once.
 - `menus.txt`: walk the menus that lost an entry (Home, settings, Home key actions) and match each one's screen text,
   so that a hidden entry coming back fails it; then a screenshot of the reader's toolbar.
 - `usb-drive.txt`: File Transfer goes straight to USB Drive.

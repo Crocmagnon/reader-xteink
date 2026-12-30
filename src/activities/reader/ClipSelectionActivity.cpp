@@ -21,6 +21,7 @@
 #include "clippings/SelectionGeometry.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
+#include "readerhub/BookDictionary.h"  // reader-hub
 #include "util/DictionaryRegistry.h"
 #include "util/WordSelectionInput.h"
 
@@ -75,7 +76,8 @@ void ClipSelectionActivity::onEnter() {
   Activity::onEnter();
   std::string dictionaryPath;
   lookupAvailable =
-      mode == Mode::DefinitionLookup || DictionaryRegistry::resolveBasePath(SETTINGS.dictionaryName, dictionaryPath);
+      mode == Mode::DefinitionLookup ||
+      DictionaryRegistry::resolveBasePath(readerhub::bookDictionary().c_str(), dictionaryPath);  // reader-hub
   fontId = SETTINGS.getReaderFontId();
   lineHeight = renderer.getLineHeight(fontId);
   const bool extracted = extractWords();

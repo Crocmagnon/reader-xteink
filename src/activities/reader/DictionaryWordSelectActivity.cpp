@@ -10,6 +10,7 @@
 #include "DictionaryDefinitionActivity.h"
 #include "EpubReaderUtils.h"
 #include "components/UITheme.h"
+#include "readerhub/BookDictionary.h"  // reader-hub
 #include "readerhub/HiddenFeatures.h"  // reader-hub
 
 namespace {
@@ -37,7 +38,7 @@ void DictionaryWordSelectActivity::performLookup() {
   }
   if (!dictOpenAttempted) {
     dictOpenAttempted = true;
-    dictOpenOk = dict.open(SETTINGS.dictionaryName);
+    dictOpenOk = dict.open(readerhub::bookDictionary().c_str());  // reader-hub
     // needsIndex() opens and validates the .qidx sidecar, so ask it once per
     // open rather than once per word: the answer only changes when we build
     // the sidecar ourselves, which is handled below.

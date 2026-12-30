@@ -5,12 +5,16 @@
 #include <HalFrontlight.h>
 #include <I18n.h>
 
+#include <algorithm>
+#include <iterator>
+
 #include "CrossPointSettings.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
 #include "ReaderUtils.h"
 #include "SettingLabels.h"
 #include "components/UITheme.h"
+#include "readerhub/BookDictionary.h"  // reader-hub
 #include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "util/PluginEvents.h"
 #include "util/SlideSwitch.h"
@@ -63,6 +67,24 @@ void EpubReaderMenuActivity::buildMenuRowItems() {
   }
 }
 
+// reader-hub: "Look Up", just above the choice, comes or goes with the dictionary chosen.
+void EpubReaderMenuActivity::onDictionaryChosen() {
+  RenderLock lock;
+  auto choice = std::find_if(menuItems.begin(), menuItems.end(),
+                             [](const MenuItem& item) { return item.action == MenuAction::BOOK_DICTIONARY; });
+  if (choice == menuItems.end()) return;
+  const bool hasLookup = choice != menuItems.begin() && std::prev(choice)->action == MenuAction::DICTIONARY;
+  const bool wantsLookup = !readerhub::bookDictionary().empty();
+  if (wantsLookup && !hasLookup) {
+    choice = std::next(menuItems.insert(choice, {MenuAction::DICTIONARY, StrId::STR_LOOKUP}));
+  } else if (!wantsLookup && hasLookup) {
+    choice = menuItems.erase(std::prev(choice));
+  }
+  nav.selected = static_cast<int>(choice - menuItems.begin());
+  buildMenuRowItems();
+  requestUpdate();
+}
+
 void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const bool hasFootnotes,
                                             const bool hasBookmarks, const bool hasClippings, const bool hubBook) {
   items.clear();
@@ -89,8 +111,11 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (bleturner::status().compiledIn && SETTINGS.ble.peerAddr[0] != '\0') {
     items.push_back({MenuAction::BLUETOOTH, StrId::STR_BT_PAGE_TURNER});
   }
-  if (SETTINGS.dictionaryName[0] != '\0') {
+  if (!readerhub::bookDictionary().empty()) {  // reader-hub
     items.push_back({MenuAction::DICTIONARY, StrId::STR_LOOKUP});
+  }
+  if (readerhub::offersDictionaryChoice()) {  // reader-hub
+    items.push_back({MenuAction::BOOK_DICTIONARY, StrId::STR_DICTIONARY});
   }
   items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
   items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
@@ -150,6 +175,12 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
                        app.setDevice(uiTarget.deviceContext());  // hit rects follow the new frame
                        requestUpdate(true);
                      });
+    requestUpdate();
+    return;
+  }
+
+  if (selectedAction == MenuAction::BOOK_DICTIONARY) {  // reader-hub
+    readerhub::showDictionaryChoice(optionPopup, [this] { onDictionaryChosen(); });
     requestUpdate();
     return;
   }
@@ -235,6 +266,8 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
       menuRowItems[i].value = I18N.get(ORIENTATION_IDS[pendingOrientation]);
     } else if (action == MenuAction::AUTO_PAGE_TURN) {
       menuRowItems[i].value = pageTurnLabels[selectedPageTurnOption];
+    } else if (action == MenuAction::BOOK_DICTIONARY) {  // reader-hub
+      menuRowItems[i].value = readerhub::bookDictionaryLabel();
     } else if (action == MenuAction::NIGHT_MODE) {
       GUI.setCheckboxRow(menuRowItems[i], SETTINGS.screenInverted);
     } else if (action == MenuAction::BLUETOOTH) {

@@ -1,0 +1,25 @@
+# Dictionary per book language, toolbar reader menu ("Plus"), no global setting. Run with `mise run sim-dictionaries`.
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*Carte SD \| ane
+500:ENTER
+0:WAIT:SCREEN: Book \| ane .*1/\d+
+800:TAP:240,400
+1500:TAP:386,752
+# Nothing to look up in yet: no "Look Up" row.
+2000:WAIT:SCREEN: .*Plus \| 1/\d+ .*Éclairage \| .*Dictionnaire \| Aucun
+500:SHOT
+800:TAP:100,672
+0:WAIT:SCREEN: .*Dictionnaire \(fr\)
+500:SHOT
+800:TAP:240,488
+# The choice brings "Look Up", used at once.
+0:WAIT:SCREEN: .*Plus \| 1/\d+ .*Éclairage \| .*Rechercher
+500:SHOT
+800:TAP:90,672
+0:WAIT:Entering activity: ClipSelection
+1500:TAP:40,203
+2800:TAP:82,136
+0:WAIT:SCREEN: .*Definition du glossaire
+500:SHOT
+800:QUIT

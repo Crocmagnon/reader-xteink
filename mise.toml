@@ -56,6 +56,14 @@ run = [
   "cmp dev/plugin-sd/.plugins/probe/events.jsonl dev/out/sim/plugin-on-card/sd/.plugins/probe/events.jsonl",
 ]
 
+[tasks.sim-dictionaries]
+description = "Dictionary per book language, list menu then toolbar, on generated seed SDs (dev/make_dictionaries_sd.py)"
+run = [
+  "python3 dev/make_dictionaries_sd.py",
+  "SIM_SD_SEED=dev/out/seed-dictionaries mise run sim-run dev/scenarios/dictionaries.txt",
+  "SIM_SD_SEED=dev/out/seed-dictionaries-toolbar mise run sim-run dev/scenarios/dictionaries-toolbar.txt",
+]
+
 [tasks.smoke-sim]
 description = "Simulator smoke: read a book and turn a page, walk the menus (hidden entries stay out), a plugin on the card stays idle"
 run = [
