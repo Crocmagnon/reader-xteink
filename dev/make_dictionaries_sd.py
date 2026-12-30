@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the SD seeds of the dictionary scenarios: three one-chapter books (two in French, `fr-FR` and `FR`, one in
 English) and two StarDict dictionaries that define the same word differently, so the definition shown names the
-dictionary used. In dev/out/seed-dictionaries/ (list reader menu, global setting "Glossaire-EN") and
+dictionary used. The French one also has a .syn saying that word is a form of another one, shown after it. In dev/out/seed-dictionaries/ (list reader menu, global setting "Glossaire-EN") and
 dev/out/seed-dictionaries-toolbar/ (toolbar, no global setting). Not kept in dev/sd/, whose single book the other scenarios assume.
 Run by `mise run sim-dictionaries`.
 """
@@ -18,6 +18,7 @@ BOOKS = {"ane": "fr-FR", "boa": "FR", "cat": "en"}
 DICTIONARIES = {"Glossaire-EN": "Definition from the English glossary.",
                 "Glossaire-FR": "Definition du glossaire francais."}
 WORD = "nova"
+BASE_FORMS = {"Glossaire-FR": ("astre", "Forme de base trouvee par le syn.")}  # sorts before WORD
 
 CONTAINER = """<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
@@ -46,13 +47,20 @@ def book(path: Path, name: str, language: str) -> None:
 
 def dictionary(folder: Path, name: str, definition: str) -> None:
     folder.mkdir(parents=True)
-    data = definition.encode()
-    index = WORD.encode() + b"\0" + struct.pack(">II", 0, len(data))
+    entries = [(WORD, definition)]
+    if name in BASE_FORMS:
+        entries.insert(0, BASE_FORMS[name])
+    data = index = b""
+    for headword, text in entries:
+        index += headword.encode() + b"\0" + struct.pack(">II", len(data), len(text.encode()))
+        data += text.encode()
+    if name in BASE_FORMS:  # WORD is also a form of the first entry
+        (folder / f"{name}.syn").write_bytes(WORD.encode() + b"\0" + struct.pack(">I", 0))
     (folder / f"{name}.dict").write_bytes(data)
     (folder / f"{name}.idx").write_bytes(index)
     (folder / f"{name}.ifo").write_text(
-        f"StarDict's dict ifo file\nversion=2.4.2\nbookname={name}\nwordcount=1\nidxfilesize={len(index)}\n"
-        "sametypesequence=m\n")
+        f"StarDict's dict ifo file\nversion=2.4.2\nbookname={name}\nwordcount={len(entries)}\nidxfilesize={len(index)}\n"
+        + ("synwordcount=1\n" if name in BASE_FORMS else "") + "sametypesequence=m\n")
 
 
 def seed(sd: Path, menu_style: int, global_dictionary: str) -> None:

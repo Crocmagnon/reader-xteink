@@ -544,7 +544,8 @@ int main() {
 dictionary_source = (ROOT / "src/util/Dictionary.cpp").read_text()
 lookup_methods = "\n".join(block(dictionary_source, name) for name in (
     "std::string Dictionary::cleanWord", "void Dictionary::stemVariants",
-    "std::string Dictionary::lowerCased", "bool Dictionary::lookup"
+    "std::string Dictionary::lowerCased", "bool Dictionary::lookup", "bool Dictionary::readEntries",
+    "bool DictEntryList::appendUnique"
 ))
 lookup_harness = r'''
 #include <algorithm>
@@ -552,14 +553,17 @@ lookup_harness = r'''
 #include <cctype>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 #include <CjkBreaks.h>
+#include <Memory.h>
 #include <Utf8.h>
-#define LOG_ERR(...) ((void)0)
-#define LOG_INF(...) ((void)0)
+unsigned logs = 0;
+#define LOG_ERR(...) ((void)++logs)
+#define LOG_INF(...) ((void)++logs)
 constexpr size_t DEFINITION_HEAP_HEADROOM_BYTES = 8192;
 struct HalMemory {
   struct Heap { size_t freeBytes, largestBlockBytes; };
@@ -568,7 +572,8 @@ struct HalMemory {
 };
 bool isWordByte(unsigned char c) { return c >= 0x80 || std::isalnum(c) != 0; }
 struct EspStub {
-  size_t getMaxAllocHeap() { return 1024 * 1024; }
+  size_t maxAlloc = 1024 * 1024;
+  size_t getMaxAllocHeap() { return maxAlloc; }
 };
 EspStub ESP;
 struct TxtToHtml {
@@ -586,22 +591,49 @@ class Dictionary {
   unsigned searches = 0;
   std::string searchedWord;
   std::unique_ptr<DictEntryList> entryList = std::make_unique<DictEntryList>();
+  // .idx and .syn: word -> entries. A .dict offset names one card.
+  using Entries = std::vector<std::pair<std::string, DictLocation>>;
+  std::map<std::string, Entries> idx, syn;
+  std::map<uint32_t, std::string> cards;
+  std::map<uint32_t, LookupResult> unreadable;
+  bool synReadError = false;
+  bool synLowMemory = false;
   bool isOpen() const { return true; }
   bool openSession(LookupSession&) { return true; }
-  void locateAll(LookupSession&, const char* word, DictEntryList&, bool* readError) {
+  void locateAll(LookupSession&, const char* word, DictEntryList& out, bool* readError) {
     ++searches;
     searchedWord = word;
     if (readError) *readError = false;
+    for (const auto& [headword, location] : idx[word]) out.appendUnique(headword.c_str(), location);
   }
-  bool locateSynonyms(LookupSession&, const char*, DictEntryList&, bool*) {
+  bool locateSynonyms(LookupSession&, const char* word, DictEntryList& out, bool* readError) {
     ++searches;
-    return false;
+    if (readError) *readError = synReadError;
+    if (synReadError) return false;
+    if (synLowMemory) HalMemory::heap = {0, 0};
+    for (const auto& [headword, location] : syn[word]) out.appendUnique(headword.c_str(), location);
+    return !out.empty();
   }
-  bool readDefinition(DictLocation, std::string&, LookupResult*, bool = false, bool* = nullptr) { return false; }
+  bool readDefinition(DictLocation location, std::string& out, LookupResult* result, bool append = false,
+                      bool* exceedsLimit = nullptr) {
+    if (unreadable.count(location.offset)) {
+      if (result) *result = unreadable.at(location.offset);
+      return false;
+    }
+    const std::string& card = cards.at(location.offset);
+    if (append && out.size() + card.size() > MAX_DEFINITION_BYTES) {
+      if (exceedsLimit) *exceedsLimit = true;
+      return false;
+    }
+    if (!append) out.clear();
+    out += card;
+    return true;
+  }
   static std::string cleanWord(const char*);
   static void stemVariants(const std::string&, std::vector<std::string>&);
   static std::string lowerCased(const std::string&);
   bool lookup(const char*, std::string&, std::string&, LookupResult*);
+  bool readEntries(std::string&, bool, size_t, LookupResult*);
 };
 ''' + lookup_methods + r'''
 int main() {
@@ -652,6 +684,72 @@ int main() {
     assert(!dictionary.lookup(lowered, definition, headword, nullptr));
     assert(dictionary.searches == 1 && dictionary.searchedWord == lowered);
   }
+  // A word with its own entry that is also a form of another word shows both, its own first.
+  {
+    using Result = Dictionary::LookupResult;
+    Dictionary french;
+    french.hasSyn = true;
+    french.cards = {{1, "bed"}, {2, "to read"}, {3, "writing"}, {4, "to write"}, {5, "cat"}};
+    const auto at = [&french](const char* headword, uint32_t offset) {
+      return std::pair<std::string, DictLocation>{
+          headword, {offset, static_cast<uint32_t>(french.cards.at(offset).size()), true, false}};
+    };
+    french.idx = {{"lit", {at("lit", 1)}}, {"écrit", {at("écrit", 3)}}, {"chat", {at("chat", 5)}}};
+    french.syn = {{"lit", {at("lire", 2)}}, {"lu", {at("lire", 2)}}, {"écrit", {at("écrire", 4)}},
+                  {"chat", {at("chat", 5)}}};
+    std::string shown, title;
+    Result result{};
+    const auto look = [&](const char* word) {
+      shown.clear();
+      logs = 0;
+      result = Result::NotFound;
+      return french.lookup(word, shown, title, &result);
+    };
+    const std::string marked(1, DICTIONARY_PLAIN_HEADWORD_MARKER);
+    const std::string both = marked + "lit\nbed\n\n" + marked + "lire\nto read";
+    assert(look("lit") && result == Result::Found && title == "lit" && shown == both && logs == 0);
+    // A form only, and a word that is no form or only a form of itself: unchanged.
+    assert(look("lu") && title == "lu" && shown == marked + "lire\nto read");
+    assert(look("chat") && title == "chat" && shown == "cat");
+    french.syn.erase("chat");
+    assert(look("chat") && title == "chat" && shown == "cat");
+    // The lowercase retry ("Écrit" starting a sentence) does the same.
+    assert(look("Écrit") && title == "écrit" && shown == marked + "écrit\nwriting\n\n" + marked + "écrire\nto write");
+
+    // Whatever fails for the other words, the word's own entry is shown as before, with a log line.
+    const auto ownAlone = [&] {
+      return look("lit") && result == Result::Found && title == "lit" && shown == "bed" && logs > 0;
+    };
+    french.synReadError = true;
+    assert(ownAlone());
+    french.synReadError = false;
+    french.synLowMemory = true;
+    french.syn["lit"] = {at("a headword too long for any buffer kept from an earlier lookup", 2)};
+    french.entryList = std::make_unique<DictEntryList>();
+    assert(ownAlone());
+    HalMemory::heap = {65536, 65536};
+    french.synLowMemory = false;
+    french.syn["lit"] = {at("lire", 2)};
+    for (const auto failure : {Result::LowMemory, Result::ReadError, Result::Decompress}) {
+      french.unreadable = {{2, failure}};
+      assert(ownAlone());
+    }
+    french.unreadable.clear();
+    ESP.maxAlloc = DEFINITION_HEAP_HEADROOM_BYTES + 4;  // not enough for both
+    assert(ownAlone());
+    ESP.maxAlloc = 1024 * 1024;
+    // An own entry at the 64 KB limit has no room for a label: still the one shown.
+    french.cards[1] = std::string(Dictionary::MAX_DEFINITION_BYTES, 'b');
+    french.idx["lit"] = {at("lit", 1)};
+    assert(look("lit") && shown == french.cards[1] && logs > 0);
+    // A form that does not fit after the own entry is left out.
+    french.cards[1] = std::string(Dictionary::MAX_DEFINITION_BYTES - 10, 'b');
+    french.idx["lit"] = {at("lit", 1)};
+    assert(look("lit") && shown == marked + "lit\n" + french.cards[1] && logs > 0);
+    // Its own entry unreadable: reported as before, even with a form to show.
+    french.unreadable = {{1, Result::ReadError}};
+    assert(!look("lit") && result == Result::ReadError);
+  }
   for (const char* suffix : {"ing", "ed", "ies"}) {
     const std::string phrase = std::string(4096 - std::strlen(suffix), 'a') + suffix;
     auto result = Dictionary::LookupResult::Found;
@@ -688,7 +786,7 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run([str(path / "navigation")], check=True)
     (path / "lookup.cpp").write_text(lookup_harness)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
-                    "-I", str(ROOT / "lib/Epub/Epub"), "-I", str(ROOT / "lib/Utf8"),
+                    "-I", str(ROOT / "lib/Epub/Epub"), "-I", str(ROOT / "lib/Utf8"), "-I", str(ROOT / "lib/Memory"),
                     str(path / "lookup.cpp"),
                     str(ROOT / "lib/Utf8/Utf8.cpp"), str(ROOT / "lib/Epub/Epub/CjkBreaks.cpp"),
                     str(ROOT / "lib/Epub/Epub/hyphenation/HyphenationCommon.cpp"),

@@ -21,7 +21,7 @@
 0:WAIT:Entering activity: ClipSelection
 1500:TAP:40,203
 2800:TAP:82,136
-0:WAIT:SCREEN: .*Definition du glossaire
+0:WAIT:SCREEN: .*Definition du glossaire.*astre.*Forme de base
 500:SHOT
 # Back to the page, Home, then the file browser.
 800:BACK
@@ -47,7 +47,7 @@
 0:WAIT:Entering activity: ClipSelection
 1500:TAP:40,203
 2800:TAP:82,136
-0:WAIT:SCREEN: .*Definition du glossaire
+0:WAIT:SCREEN: .*Definition du glossaire.*astre.*Forme de base
 500:SHOT
 # Back to the page, Home, then the file browser.
 800:BACK

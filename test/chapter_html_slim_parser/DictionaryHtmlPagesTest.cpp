@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Epub/blocks/TextBlock.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <gtest/gtest.h>
@@ -24,6 +25,18 @@ class DictionaryHtmlPagesTest : public ::testing::Test {
     ESP = {};
   }
 
+  std::string words() const {
+    std::string text;
+    for (const auto& page : pages) {
+      for (const auto& element : page->elements) {
+        if (element->getTag() != TAG_PageLine) continue;
+        const auto& block = *static_cast<const PageLine*>(element.get())->getBlock();
+        for (uint16_t i = 0; i < block.wordCount(); ++i) text += std::string(block.wordText(i)) + "|";
+      }
+    }
+    return text;
+  }
+
   void expectEarlyStop(uint32_t freeHeap, uint32_t maxAllocHeap) {
     std::string definition;
     for (int i = 0; i < 100; ++i) definition += "<p>one two three four five six seven eight</p>";
@@ -43,6 +56,23 @@ TEST_F(DictionaryHtmlPagesTest, SmallDefinitionKeepsStyledPages) {
   ASSERT_EQ(pages.size(), 1u);
   EXPECT_FALSE(pages.front()->elements.empty());
   EXPECT_FALSE(Storage.exists(Storage.dictionaryTempPath.c_str()));
+}
+
+TEST_F(DictionaryHtmlPagesTest, HtmlEntitiesKeepStyledPages) {
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>one&nbsp;two &mdash; three</p>", 440, 64, pages));
+  EXPECT_NE(words().find("two"), std::string::npos);
+  EXPECT_NE(words().find("\u2014"), std::string::npos);
+  EXPECT_EQ(words().find("nbsp"), std::string::npos);
+}
+
+TEST_F(DictionaryHtmlPagesTest, XmlAndNumericEntitiesStayEscaped) {
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>a &lt; b &amp; c &#61; d</p>", 440, 64, pages));
+  EXPECT_EQ(words(), "a|<|b|&|c|=|d|");
+}
+
+TEST_F(DictionaryHtmlPagesTest, UnknownEntityIsShownAsText) {
+  ASSERT_TRUE(buildDictionaryHtmlPages(renderer, "<p>one &bogus; two</p>", 440, 64, pages));
+  EXPECT_EQ(words(), "one|&bogus;|two|");
 }
 
 TEST_F(DictionaryHtmlPagesTest, LowHeadroomStopsBeforePreparingAnotherParagraph) {

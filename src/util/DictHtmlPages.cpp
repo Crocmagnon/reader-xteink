@@ -1,6 +1,7 @@
 #include "DictHtmlPages.h"
 
 #include <Arduino.h>
+#include <Epub/htmlEntities.h>
 #include <Epub/parsers/ChapterHtmlSlimParser.h>
 #include <HalStorage.h>
 #include <Logging.h>
@@ -101,8 +102,9 @@ bool isEntityRef(const std::string& html, const size_t pos, size_t* end) {
 // well-formed XHTML document from the fragment: wrap it in a root element,
 // lowercase tag names (XML is case-sensitive and the parser matches
 // lowercase), self-close void elements (<br> → <br/>), drop stray void
-// closers (</br>) and <!…>/<?…> constructs, and escape '&'/'<' characters
-// that are not part of markup. Structural damage this cannot repair
+// closers (</br>) and <!…>/<?…> constructs, replace the named entities XML
+// does not define (&nbsp;), and escape '&'/'<' characters that are not part of
+// markup. Structural damage this cannot repair
 // (mismatched tags, unquoted attribute values) surfaces as a parse error and
 // the caller falls back to the plain-text path.
 bool writeNormalizedXhtml(const std::string& html, HalFile& file) {
@@ -174,7 +176,15 @@ bool writeNormalizedXhtml(const std::string& html, HalFile& file) {
     if (c == '&') {
       size_t entityEnd = 0;
       if (isEntityRef(html, i, &entityEnd)) {
-        if (!out.append(html.data() + i, entityEnd - i + 1)) return false;
+        const size_t len = entityEnd - i + 1;
+        const char* value = lookupHtmlEntity(html.data() + i, len);
+        if (html[i + 1] == '#' || (value && (*value == '&' || *value == '<'))) {
+          if (!out.append(html.data() + i, len)) return false;
+        } else if (value) {
+          if (!out.append(value)) return false;
+        } else {
+          if (!out.append("&amp;") || !out.append(html.data() + i + 1, len - 1)) return false;
+        }
         i = entityEnd + 1;
       } else {  // bare ampersand ("Tom & Jerry")
         if (!out.append("&amp;")) return false;

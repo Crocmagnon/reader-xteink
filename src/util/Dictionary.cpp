@@ -905,6 +905,18 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
   group.clear();
   bool groupFromSynonyms = false;
   bool searchFailed = false;
+  size_t ownCount = 0;  // the word's own .idx entries, listed first
+  // The word may also be a form of other words: their entries follow its own,
+  // and failing to find them must not lose those.
+  const auto appendFormsOf = [&](LookupSession& session, const std::string& target) {
+    ownCount = group.size();
+    if (!hasSyn) return;
+    bool synonymReadError = false;
+    locateSynonyms(session, target.c_str(), group, &synonymReadError);
+    if (!synonymReadError && !group.lowMemory()) return;
+    LOG_ERR("DICT", "Synonym search failed; showing what was found");
+    if (group.lowMemory()) group.truncate(ownCount);
+  };
   {
     LookupSession session;
     // Couldn't open .idx: the search never reached a verdict, so this is a read
@@ -917,7 +929,10 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
     bool idxReadError = false;
     locateAll(session, cleaned.c_str(), group, &idxReadError);
     searchFailed = idxReadError;
-    if (!group.empty() && !group.lowMemory()) matchedHeadwordOut = group.front().headword.get();
+    if (!group.empty() && !group.lowMemory()) {
+      matchedHeadwordOut = group.front().headword.get();
+      appendFormsOf(session, cleaned);
+    }
 
     // Dictionary-authored synonyms (alternate spellings, irregular forms) take
     // precedence over the English-only stemmer, and are language-agnostic.
@@ -943,6 +958,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
         searchFailed = searchFailed || loweredReadError;
         if (!group.empty() && !group.lowMemory()) {
           matchedHeadwordOut = group.front().headword.get();
+          appendFormsOf(session, lowered);
         } else if (group.empty() && !group.lowMemory() && hasSyn) {
           bool synonymReadError = false;
           locateSynonyms(session, lowered.c_str(), group, &synonymReadError);
@@ -981,6 +997,22 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
     if (searchFailed) setResult(LookupResult::ReadError);
     return false;
   }
+
+  const bool withForms = ownCount > 0 && group.size() > ownCount;
+  if (readEntries(definitionOut, groupFromSynonyms, withForms ? ownCount : 0, outResult)) return true;
+  if (!withForms) return false;
+  LOG_INF("DICT", "Showing the word's own entry without the words it is a form of");
+  group.truncate(ownCount);
+  std::string().swap(definitionOut);
+  return readEntries(definitionOut, false, 0, outResult);
+}
+
+bool Dictionary::readEntries(std::string& definitionOut, bool groupFromSynonyms, size_t requiredEntries,
+                             LookupResult* outResult) {
+  const auto setResult = [outResult](LookupResult r) {
+    if (outResult) *outResult = r;
+  };
+  const DictEntryList& group = *entryList;
 
   // Found in the index — propagate the precise failure reason from readDefinition
   // (decompression / low memory / read error) so the caller can name it.
@@ -1023,6 +1055,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       const size_t entrySize = labelSize + std::min<uint32_t>(group.at(i).location.size, MAX_DEFINITION_BYTES);
       if (entrySize > MAX_DEFINITION_BYTES - definitionOut.size()) {
         LOG_INF("DICT", "Definition does not fit; skipping entry");
+        if (i < requiredEntries) return false;
         continue;
       }
       // Inline text escaping can outgrow the original raw-entry reserve.
@@ -1053,7 +1086,7 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       auto entryResult = LookupResult::Found;
       if (!readDefinition(group.at(i).location, definitionOut, &entryResult, true, &exceedsLimit)) {
         definitionOut.resize(previousSize);
-        if (exceedsLimit || entryResult == LookupResult::NotFound) continue;
+        if (i >= requiredEntries && (exceedsLimit || entryResult == LookupResult::NotFound)) continue;
         setResult(entryResult);
         return false;
       }
