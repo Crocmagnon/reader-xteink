@@ -22,15 +22,14 @@ jobs:
 
       - name: Install clang-format-21
         run: |
-          wget https://apt.llvm.org/llvm.sh
-          chmod +x llvm.sh
-          sudo ./llvm.sh 21
-          sudo apt-get update
-          sudo apt-get install -y clang-format-21
+          pip install clang-format==21.1.8
+          # bin/clang-format-fix prefers clang-format-21: give it this one, not one from the runner image.
+          ln -s clang-format "$(dirname "$(command -v clang-format)")/clang-format-21"
+          clang-format-21 --version
 
       - name: Run clang-format
         run: |
-          PATH="/usr/lib/llvm-21/bin:$PATH" ./bin/clang-format-fix
+          ./bin/clang-format-fix
           git diff --exit-code || (echo "Please run 'bin/clang-format-fix' to fix formatting issues" && exit 1)
 
   cppcheck:
@@ -82,6 +81,29 @@ jobs:
             sudo dpkg -i "${PKG}"
             rm -f "${PKG}"
           fi
+
+      # cppcheck still reads every file, and reuses a file's result only when the code it sees
+      # (headers included) is unchanged.
+      - name: Set up the cppcheck result cache
+        id: cppcheck-cache
+        run: |
+          mkdir -p .cache/cppcheck
+          cat > platformio.local.ini <<'EOF'
+          [env:default]
+          check_flags =
+            ${base.check_flags}
+            --cppcheck-build-dir=.cache/cppcheck
+          EOF
+          # cppcheck does not notice a suppression comment changing in a header: it goes in the key.
+          echo "suppressions=$(git grep cppcheck-suppress -- '*.h' '*.hpp' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache cppcheck results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/cppcheck
+          key: cppcheck-v1-${{ runner.os }}-${{ hashFiles('platformio.ini') }}-${{ steps.cppcheck-cache.outputs.suppressions }}-${{ github.sha }}
+          # Only pull requests start from earlier results: a push analyses everything again.
+          restore-keys: ${{ github.event_name == 'pull_request' && format('cppcheck-v1-{0}-{1}-{2}-', runner.os, hashFiles('platformio.ini'), steps.cppcheck-cache.outputs.suppressions) || '' }}
 
       - name: Run cppcheck
         run: pio check --fail-on-defect low --fail-on-defect medium --fail-on-defect high
@@ -202,6 +224,13 @@ jobs:
 
   unit-tests:
     runs-on: ubuntu-latest
+    env:
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      # A new runner image may ship another compiler: identify it by content, not by date.
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 400M
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -216,7 +245,14 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build zlib1g-dev
+          sudo apt-get install -y ccache cmake ninja-build zlib1g-dev
+
+      - name: Cache compiled objects
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-v1-${{ runner.os }}-${{ github.sha }}
+          restore-keys: ccache-v1-${{ runner.os }}-
 
       - name: Cache googletest source
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -228,7 +264,9 @@ jobs:
         run: cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build/test
+        run: |
+          cmake --build build/test
+          ccache --show-stats
 
       - name: Run tests
         run: ctest --test-dir build/test --output-on-failure -j
