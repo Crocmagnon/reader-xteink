@@ -3,7 +3,6 @@
 0:WAIT:Entering activity: Home
 500:DOWN
 800:DOWN
-1100:DOWN
 1400:ENTER
 0:WAIT:SCREEN: .*reader-hub \| Tous \|
 500:SHOT

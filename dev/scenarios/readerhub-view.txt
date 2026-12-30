@@ -4,7 +4,6 @@
 # start from this run's SD.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:status line: Synchronisé à \d+
 # The Library dropdown, then its group.
