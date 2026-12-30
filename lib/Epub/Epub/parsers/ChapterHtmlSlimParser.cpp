@@ -3493,7 +3493,7 @@ void ChapterHtmlSlimParser::addLineToPage(std::unique_ptr<TextBlock> line, const
   for (const auto& link : line->takeLinkSpans()) {
     // A <br/>, a block or a flush inside the link lays out its first line before </a> queues the entry.
     if (insideFootnoteLink && !currentReferencePlaced && link.reference == currentReference &&
-        currentFootnote.number[0] != '\0') {
+        currentFootnote.number[0] != '\0' && currentFootnote.href[0] != '\0') {  // a web link has no note
       pendingFootnotes.push_back({currentFootnote, currentReference});
       currentReferencePlaced = true;
     }
