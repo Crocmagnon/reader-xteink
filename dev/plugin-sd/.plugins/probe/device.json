@@ -1,0 +1,2 @@
+{"events": {"reader.open": {"connect": true, "request": {"url": "http://127.0.0.1:9/open"}},
+            "sleep.enter": {"request": {"url": "http://127.0.0.1:9/sleep"}}}}

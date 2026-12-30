@@ -71,7 +71,8 @@ feature, read by one-line hooks in upstream files: setting a constant to `false`
 - File transfer opens USB Drive directly: no web server, Calibre or hotspot, hence no web settings UI.
 - A value saved earlier stays on the card and does nothing: a Home key gesture set to KOReader Sync shows "Ignore";
   a long press or power button set to it does nothing; KOReader's sync at sleep does not run; vocabulary lookups are
-  not recorded; with plugins enabled, no Home entry; a saved OPDS server is not offered. The Cover Grid theme stays.
+  not recorded; plugins on the card do not run and have no Home entry; a saved OPDS server is not offered. The Cover
+  Grid theme stays.
 
 ## Commands
 
@@ -144,6 +145,8 @@ Scenarios (`dev/scenarios/`):
 - `menus.txt`: walk the menus that lost an entry (Home, settings, Home key actions) and match each one's screen text,
   so that a hidden entry coming back fails it; then a screenshot of the reader's toolbar.
 - `usb-drive.txt`: File Transfer goes straight to USB Drive.
+- `plugin-on-card.txt`: a plugin left on the card does not run; run it with `mise run sim-plugins` (a seed SD of
+  `dev/sd/` plus `dev/plugin-sd/`), which fails on any plugin line in the log or a changed event queue.
 - `opds.txt`: OPDS browser on the local catalogue; passes only with `hidden::OPDS` false.
 - `readerhub-book-*.txt`: the sync from an open book, at wake and its question, run by `mise run e2e-readerhub` (see
   "reader-hub client" below).
@@ -213,7 +216,7 @@ Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD in
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
 
-`mise run smoke-sim` runs `smoke`, `menus` and `usb-drive`.
+`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive` and `sim-plugins`.
 The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on failure) and the failure
 report points at the one of the failing `WAIT`. The simulator reads other settings from the environment
 (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
@@ -287,11 +290,10 @@ The X4 Pro client of reader-hub: `lib/ReaderHub/` (protocol core, host-tested in
 
 Configuration: `/.reader-hub/config.json` on the SD card, `{"url": "https://reader-hub.example", "token": "..."}`
 (`http://` is accepted as written, for local tests). The token is a device token: in reader-hub's web UI,
-Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. Copy the file over USB (File Transfer) or with a card reader: the web server, plugins and Dessen apps cannot
-read or write it
-(`src/network/ProtectedPaths.h`). The sync joins a Wi-Fi network
-already saved on the device (Settings, Wi-Fi). Files live next to it: `<document-id>-<version>.epub` and
-`state.bin`.
+Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. Copy the file over USB (File Transfer)
+or with a card reader: the web server, plugins and Dessen apps cannot read or write it
+(`src/network/ProtectedPaths.h`). The sync joins a Wi-Fi network already saved on the device (Settings, Wi-Fi). Files
+live next to it: `<document-id>-<version>.epub` and `state.bin`.
 
 Home key: Settings, Controls, Home button gestures offers reader-hub for Tap, Double Tap and Long Press
 (`readerhub::homeKeyAction`, called from `ActivityManager::loop`). It opens the reader-hub screen from any screen,
@@ -426,12 +428,11 @@ to use another clone or worktree):
   file browser, which stops the sync, and back: the radio goes off, no pause) and, through the proxy, `-wake-slow`
   (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause). `book-wake-during`: `-wake-always`; through
   the proxy, held 8 s, `-wake-suspend` (sleep during it), `-wake-ask` ("Synchroniser" during it) and `-wake-network`
-  (the Wi-Fi networks screen
-  opened during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered
-  there: the pause across a sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot
-  interrupt one. On the device the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer
-  should end `unreachable` about 15 s after the join, with no pause. That holds only when the join takes under about
-  5 s; else the 20 s budget ends the sync first, as `stopped`.
+  (the Wi-Fi networks screen opened during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other
+  device moved the book. Not covered there: the pause across a sleep, the battery under 20 %, and a request cut at the
+  budget, as the simulator cannot interrupt one. On the device the client gives up on headers after 15 s
+  (`SecureHttpClient.h`): a reply held longer should end `unreachable` about 15 s after the join, with no pause. That
+  holds only when the join takes under about 5 s; else the 20 s budget ends the sync first, as `stopped`.
 - `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a
@@ -506,9 +507,8 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
 
 First time with the device:
 
-1. Plug it in, wake it (Power). The default USB personality is Serial/JTAG; File Transfer
-   exports the SD card as mass storage and reboots back to Serial/JTAG on exit. Flash and monitor need
-   Serial/JTAG, not USB Drive.
+1. Plug it in, wake it (Power). The default USB personality is Serial/JTAG; File Transfer exports the SD card as
+   mass storage and reboots back to Serial/JTAG on exit. Flash and monitor need Serial/JTAG, not USB Drive.
 2. `mise run backup-flash` first, before any flash, and keep the file out of the repository (`dev/out/` is
    git-ignored). Check its size is 16777216 bytes.
 3. If the device does not show up on a different cable or port, it may be USB-locked (units from third-party
