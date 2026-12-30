@@ -3869,10 +3869,10 @@ TEST_F(ChapterStyleBlockTest, WithoutEmbeddedStylesOnlyTheLayoutOfTheBookIsIgnor
   loadBookCss(
       ".strong { font-weight: bold; margin-left: 100px; text-indent: 50px; text-align: right }"
       ".note { vertical-align: super; font-size: 50% } .upper { text-transform: uppercase }"
-      ".cap::first-letter { initial-letter: 2 } .gone { display: none }");
+      ".cap::first-letter { initial-letter: 2 } .gone { display: none } .unseen { visibility: hidden }");
   parse("<style>p.sgc-1 { font-style: italic }</style>",
         "<p class='sgc-1'>Evidemment</p><p class='strong'>Strong</p><p>Plain <span class='note'>12</span></p>"
-        "<p class='upper'>Upper</p><p class='cap'>Capital</p><p class='gone'>Gone</p>"
+        "<p class='upper'>Upper</p><p class='cap'>Capital</p><p class='gone'>Gone</p><p class='unseen'>Unseen</p>"
         "<p style='text-decoration: underline; margin-left: 100px'>Inline</p>",
         false);
   EXPECT_TRUE(italic("Evidemment"));
@@ -3881,7 +3881,7 @@ TEST_F(ChapterStyleBlockTest, WithoutEmbeddedStylesOnlyTheLayoutOfTheBookIsIgnor
   EXPECT_EQ(styles.at("Inline"), EpdFontFamily::UNDERLINE);
   EXPECT_EQ(styles.at("Plain"), EpdFontFamily::REGULAR);
   for (const char* word : {"Upper", "Capital"}) EXPECT_EQ(styles.count(word), 1u) << word;
-  EXPECT_EQ(styles.count("Gone"), 0u);
+  for (const char* word : {"Gone", "Unseen"}) EXPECT_EQ(styles.count(word), 0u) << word;
   for (const char* word : {"Evidemment", "Strong", "Plain", "Upper", "Capital", "Inline"}) {
     EXPECT_EQ(positions.at(word), 0) << word;
   }

@@ -155,11 +155,10 @@ class BodyFontProbe {
       if (style.defined.fontFamily) self.rootFamily = style.fontFamily;
     }
     if (strcmp(name, "body") == 0) frame.inBody = true;
-    frame.ignored = frame.ignored || hidden || style.display == CssDisplay::None ||
-                    VisibleTextUtils::isNonVisibleElement(name) || matches(name, HEADER_TAGS, std::size(HEADER_TAGS)) ||
-                    strcmp(name, "blockquote") == 0 || strcmp(name, "table") == 0 || strcmp(name, "nav") == 0 ||
-                    strcmp(name, "aside") == 0 || strcmp(name, "figure") == 0 || strcmp(name, "pre") == 0 ||
-                    strcmp(name, "rt") == 0;
+    frame.ignored = frame.ignored || hidden || style.isHidden() || VisibleTextUtils::isNonVisibleElement(name) ||
+                    matches(name, HEADER_TAGS, std::size(HEADER_TAGS)) || strcmp(name, "blockquote") == 0 ||
+                    strcmp(name, "table") == 0 || strcmp(name, "nav") == 0 || strcmp(name, "aside") == 0 ||
+                    strcmp(name, "figure") == 0 || strcmp(name, "pre") == 0 || strcmp(name, "rt") == 0;
     if (strcmp(name, "p") == 0) {
       frame.inParagraph = true;
       frame.paragraphFamily = frame.family;
@@ -1748,8 +1747,8 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     cssStyle.defined.direction = 1;
   }
 
-  // Skip elements with display:none before all fast paths (tables, links, etc.).
-  if (cssStyle.hasDisplay() && cssStyle.display == CssDisplay::None) {
+  // Skip hidden elements before all fast paths (tables, links, etc.).
+  if (cssStyle.isHidden()) {
     self->skipUntilDepth = self->depth;
     self->depth += 1;
     return;
@@ -3123,7 +3122,7 @@ void XMLCALL ChapterHtmlSlimParser::endElement(void* userData, const XML_Char* n
   // same nesting level starts its own counter/style instead of inheriting this one's.
   // Guarded by depth (not just tag name + non-empty stack): a display:none <ul>/<ol>
   // returns early in startElement without ever pushing a context (see the
-  // hasDisplay()/CssDisplay::None branch above), so its closing tag must not pop
+  // isHidden() branch above), so its closing tag must not pop
   // the *parent* list's context out from under still-unprocessed siblings.
   if ((strcmp(name, "ul") == 0 || strcmp(name, "ol") == 0) && !self->listStack.empty() &&
       self->listStack.back().depth == self->depth) {

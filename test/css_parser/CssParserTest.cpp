@@ -192,8 +192,29 @@ TEST_F(CssParserTest, VerticalAlignLengthGivesSuperOrSubscriptBySign) {
 }
 
 TEST_F(CssParserTest, HiddenVisibilityHidesTheElement) {
-  EXPECT_EQ(CssParser::parseInlineStyle("visibility:hidden").display, CssDisplay::None);
-  EXPECT_FALSE(CssParser::parseInlineStyle("visibility:visible").hasDisplay());
+  const std::vector<std::pair<const char*, bool>> declarations = {
+      {"visibility:hidden", true},
+      {"visibility:visible", false},
+      {"visibility:hidden; visibility:visible", false},
+      {"visibility:hidden; display:block", true},
+      {"display:none; visibility:visible", true},
+  };
+  for (const auto& [css, hidden] : declarations) {
+    EXPECT_EQ(CssParser::parseInlineStyle(css).isHidden(), hidden) << css;
+  }
+
+  CssParser writer(cachePath());
+  ASSERT_EQ(loadCss(writer,
+                    ".a { visibility: hidden } .a.shown { visibility: visible } .a.block { display: block }"
+                    ".gone { display: none } .gone.shown { visibility: visible }"),
+            CssParser::ParseResult::Complete);
+  ASSERT_TRUE(writer.saveToCache(true));
+  CssParser reader(cachePath());
+  ASSERT_EQ(reader.loadFromCache(), CssParser::CacheLoadResult::Complete);
+  EXPECT_TRUE(reader.resolveStyle("p", "a").isHidden());
+  EXPECT_FALSE(reader.resolveStyle("p", "a shown").isHidden());
+  EXPECT_TRUE(reader.resolveStyle("p", "a block").isHidden());
+  EXPECT_TRUE(reader.resolveStyle("p", "gone shown").isHidden());
 }
 
 TEST_F(CssParserTest, DefinedFlagsKeepCacheBitsAndCascade) {

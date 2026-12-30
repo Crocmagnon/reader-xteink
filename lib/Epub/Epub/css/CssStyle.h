@@ -77,6 +77,9 @@ enum class CssListStyleType : uint8_t { Disc = 0, None = 1 };
 // Unset: no declaration (CssPropertyFlags has no bit left for a defined flag).
 enum class CssTextTransform : uint8_t { None = 0, Uppercase = 1, Lowercase = 2, Capitalize = 3, Unset = 4 };
 
+// Unset: no declaration, as for CssTextTransform.
+enum class CssVisibility : uint8_t { Visible = 0, Hidden = 1, Unset = 2 };
+
 enum class CssBorderStyle : uint8_t { None = 0, Solid = 1, Double = 2, Dotted = 3, Dashed = 4 };
 
 // One box edge. Width is in CSS pixels; a side draws only when both width and style are set.
@@ -164,6 +167,7 @@ struct CssStyle {
   CssListStyleType listStyleType = CssListStyleType::Disc;      // list-style-type (Disc or None)
   bool smallCaps = false;                                       // font-variant(-caps): small-caps
   CssTextTransform textTransform = CssTextTransform::Unset;     // text-transform
+  CssVisibility visibility = CssVisibility::Unset;              // visibility
   bool pageBreakBefore = false;                                 // (page-)break-before forces a new page
   bool pageBreakAfter = false;                                  // (page-)break-after forces a new page
   CssBorderSide borderTop, borderRight, borderBottom, borderLeft;
@@ -213,6 +217,7 @@ struct CssStyle {
     if (set.whiteSpace) preserveWhitespace = base.preserveWhitespace;
     if (set.fontFamily) fontFamily = base.fontFamily;
     if (base.hasTextTransform()) textTransform = base.textTransform;
+    if (base.hasVisibility()) visibility = base.visibility;
 
     const auto applyBorder = [&](CssBorderSide& side, const CssBorderSide& incoming, const uint8_t bit) {
       if (base.borderWidthsDefined & bit) side.width = incoming.width;
@@ -244,6 +249,8 @@ struct CssStyle {
   [[nodiscard]] bool hasImageHeight() const { return defined.imageHeight && imageHeight.unit != CssUnit::Auto; }
   [[nodiscard]] bool hasImageWidth() const { return defined.imageWidth && imageWidth.unit != CssUnit::Auto; }
   [[nodiscard]] bool hasDisplay() const { return defined.display; }
+  [[nodiscard]] bool hasVisibility() const { return visibility != CssVisibility::Unset; }
+  [[nodiscard]] bool isHidden() const { return display == CssDisplay::None || visibility == CssVisibility::Hidden; }
   [[nodiscard]] bool hasDirection() const { return defined.direction; }
   [[nodiscard]] bool hasVerticalAlign() const { return defined.verticalAlign; }
   [[nodiscard]] bool hasListStyleType() const { return defined.listStyleType; }
@@ -266,6 +273,7 @@ struct CssStyle {
     kept.verticalAlign = verticalAlign;
     kept.smallCaps = smallCaps;
     kept.display = display;
+    kept.visibility = visibility;
     kept.defined.fontStyle = defined.fontStyle;
     kept.defined.fontWeight = defined.fontWeight;
     kept.defined.textDecoration = defined.textDecoration;

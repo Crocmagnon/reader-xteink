@@ -96,9 +96,10 @@ if (parsedSize != fileSize) {
 Binary layout unchanged from Version 86. Completed and partial sections rebuild: a chapter's own
 `<style>` blocks now apply, and with embedded styles off the book's emphasis and hidden text do too.
 
-CSS cache version 24 keeps the layout of version 23. `font-weight` is bold from 600, a non-zero
-length or percentage in `vertical-align` gives a superscript or a subscript, and
-`visibility: hidden` hides the element. Older CSS caches are rebuilt.
+CSS cache version 25 appends a `visibility` byte to each style, after `textTransform`: 0 visible,
+1 hidden, 2 not set. `font-weight` is bold from 600, and a non-zero length or percentage in
+`vertical-align` gives a superscript or a subscript. Version 24 was never merged. Older CSS
+caches are rebuilt.
 
 ### Version 86
 

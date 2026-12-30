@@ -443,7 +443,7 @@ constexpr std::array STYLE_LENGTH_FIELDS = {
     &CssStyle::paddingRight, &CssStyle::imageHeight, &CssStyle::imageWidth,    &CssStyle::fontSize,
 };
 constexpr size_t STYLE_LENGTH_FIELD_COUNT = STYLE_LENGTH_FIELDS.size();
-constexpr size_t STYLE_WIRE_BYTES = 5 + STYLE_LENGTH_FIELD_COUNT * (sizeof(decltype(CssLength::value)) + 1) + 6 + 14 +
+constexpr size_t STYLE_WIRE_BYTES = 5 + STYLE_LENGTH_FIELD_COUNT * (sizeof(decltype(CssLength::value)) + 1) + 6 + 15 +
                                     sizeof(uint32_t) + sizeof(uint32_t);
 constexpr uint8_t MAX_INITIAL_LETTER = 6;
 
@@ -479,6 +479,7 @@ void encodeStyleWire(const CssStyle& style, uint8_t (&out)[STYLE_WIRE_BYTES]) {
   out[offset++] = style.initialLetter;
   out[offset++] = style.preserveWhitespace ? 1 : 0;
   out[offset++] = static_cast<uint8_t>(style.textTransform);
+  out[offset++] = static_cast<uint8_t>(style.visibility);
 
   const uint32_t definedBits = style.defined.bits();
   memcpy(out + offset, &definedBits, sizeof(definedBits));
@@ -559,6 +560,9 @@ bool decodeStyleWire(const uint8_t (&in)[STYLE_WIRE_BYTES], CssStyle& style) {
   const uint8_t textTransform = in[offset++];
   if (textTransform > static_cast<uint8_t>(CssTextTransform::Unset)) return false;
   style.textTransform = static_cast<CssTextTransform>(textTransform);
+  const uint8_t visibility = in[offset++];
+  if (visibility > static_cast<uint8_t>(CssVisibility::Unset)) return false;
+  style.visibility = static_cast<CssVisibility>(visibility);
 
   uint32_t definedBits = 0;
   memcpy(&definedBits, in + offset, sizeof(definedBits));
@@ -1001,8 +1005,9 @@ void CssParser::parseDeclarationIntoStyle(std::string_view decl, CssStyle& style
     style.defined.display = 1;
   } else if (iequalsAscii(name, "visibility")) {
     if (iequalsAscii(value, "hidden")) {
-      style.display = CssDisplay::None;
-      style.defined.display = 1;
+      style.visibility = CssVisibility::Hidden;
+    } else if (iequalsAscii(value, "visible")) {
+      style.visibility = CssVisibility::Visible;
     }
   } else if (iequalsAscii(name, "direction")) {
     if (iequalsAscii(value, "rtl")) {
@@ -1157,7 +1162,7 @@ CssStyle CssParser::parseDeclarations(std::string_view declBlock) {
 
 void CssParser::processRuleBlockWithStyle(std::string_view selectorGroup, const CssStyle& style) {
   // Skip rules that don't define any supported properties to save RAM.
-  if (!style.defined.anySet() && !style.hasTextTransform()) {
+  if (!style.defined.anySet() && !style.hasTextTransform() && !style.hasVisibility()) {
     return;
   }
 
