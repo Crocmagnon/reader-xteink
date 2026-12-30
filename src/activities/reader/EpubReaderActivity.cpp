@@ -2540,8 +2540,10 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
                                      grayscale.base == HalDisplay::GrayscaleBase::Combined;
   const bool overlapRefresh = tiledGrayscale && grayscale.asyncBase && !pageHasImages;
   auto renderGrayscalePass = [&]() {
-    // A4 gray planes replace the full page, including its clipping highlights.
-    if (BoardConfig::isEegoA4()) drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
+    // A4 and absolute gray planes replace the full page, including its clipping highlights.
+    if (absoluteImageGrayscale || BoardConfig::isEegoA4()) {
+      drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
+    }
     if (absoluteImageGrayscale || needsTextGrayscale) {
       EpubReaderUtils::renderPage(renderer, *page, fontId, orientedMarginLeft, orientedMarginTop);
     } else {
@@ -2887,7 +2889,7 @@ void EpubReaderActivity::prerenderAdjacentPage(const int fontId, const int margi
     renderer.setRenderMode(mode);
     renderer.beginStripTarget(buf, 0, gh);
     renderer.clearScreen(background);
-    // Gray planes carry the highlights only on the A4 (see renderGrayscalePass).
+    // Overlay gray planes carry the highlights only on the A4 (see renderGrayscalePass).
     if (mode == GfxRenderer::BW || BoardConfig::isEegoA4()) {
       drawClippingHighlights(*p, fontId, marginTop, marginLeft, target);
     }

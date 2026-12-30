@@ -48,12 +48,13 @@ container = """<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
 <rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
 
-shutil.rmtree(SEED, ignore_errors=True)
-SEED.mkdir(parents=True)
-with zipfile.ZipFile(SEED / "small-images.epub", "w", zipfile.ZIP_DEFLATED) as z:
-    z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
-    for name, data in {"META-INF/container.xml": container, "content.opf": opf, "nav.xhtml": nav,
-                       "chapter.xhtml": chapter, "separator.png": gradient(140, 37),
-                       "large.png": gradient(300, 200)}.items():
-        z.writestr(name, data)
-print(SEED)
+if __name__ == "__main__":  # make_highlights_epub.py imports the helpers above
+    shutil.rmtree(SEED, ignore_errors=True)
+    SEED.mkdir(parents=True)
+    with zipfile.ZipFile(SEED / "small-images.epub", "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+        for name, data in {"META-INF/container.xml": container, "content.opf": opf, "nav.xhtml": nav,
+                           "chapter.xhtml": chapter, "separator.png": gradient(140, 37),
+                           "large.png": gradient(300, 200)}.items():
+            z.writestr(name, data)
+    print(SEED)
