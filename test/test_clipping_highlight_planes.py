@@ -22,6 +22,7 @@ struct GfxRenderer {
   RenderMode mode = BW;
   unsigned dots = 0, ditherRects = 0;
   RenderMode getRenderMode() const { return mode; }
+  void setSmoothAbsoluteText(bool) {}
   void drawPixel(int x, int y, bool state) {
     assert((x & 1) == 0 && (y & 1) == 0 && !state);
     ++dots;
