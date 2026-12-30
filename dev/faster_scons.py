@@ -1,8 +1,9 @@
 """
-PlatformIO pre-build script: caches for results that PlatformIO and SCons compute again thousands of times.
+PlatformIO pre-build script: skips or caches work that PlatformIO and SCons repeat thousands of times.
 
 With nothing to compile, they take most of the build time (docs/reader-xteink/decisions/2026-12-30-faster-noop-build.md).
-Nothing is kept on disk or from one build to the next: which files are scanned and rebuilt does not change.
+Nothing is kept on disk or from one build to the next. The caches assume that no directory or symbolic link changes
+during a build, and that the functions replaced here are those of the pinned PlatformIO version.
 """
 
 import functools
