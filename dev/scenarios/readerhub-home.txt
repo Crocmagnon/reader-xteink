@@ -8,17 +8,12 @@
 0:WAIT:Entering activity: ReaderHub
 500:ENTER
 0:WAIT:status line: Serveur injoignable
-# Livres, its first book (The Orchard), as readerhub-offline.
+# Livres, where part 1 left it: its first book (The Orchard), as readerhub-offline.
+0:WAIT:SCREEN: .*Livres \|.*The Orchard
 800:DOWN
 1100:DOWN
-1400:ENTER
-0:WAIT:SCREEN: .*Bibliothèque \|
-500:DOWN
-800:DOWN
-1100:ENTER
-0:WAIT:SCREEN: .*Livres \|.*The Orchard
-500:DOWN
-800:ENTER
+1400:DOWN
+1700:ENTER
 0:WAIT:Entering activity: EpubReader
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
 # The toolbar (centre tap), its text tab, Font: the text settings screen, over the reader.

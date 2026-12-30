@@ -1,0 +1,38 @@
+# The reader-hub screen reopens on the view shown last (dev/e2e_readerhub.py's view(), which makes the group
+# "Articles" over dev/stack's libraries readeck and flux): fresh SD, SIM_LANGUAGE=FR. Choose Articles then Flux,
+# leave for Home and come back, then come back from a document. readerhub-view-again.txt, -emptied.txt and -gone.txt
+# start from this run's SD.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:status line: Synchronisé à \d+
+# The Library dropdown, then its group.
+800:TAP:110,133
+0:WAIT:SCREEN: .*Bibliothèque \|.*Articles \(\d+\)
+500:DOWN
+800:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
+# The Collection dropdown, then Flux.
+500:DOWN
+800:ENTER
+0:WAIT:SCREEN: .*Collection \|.*Flux \(\d+\)
+500:DOWN
+800:ENTER
+0:WAIT:SCREEN: .*Articles \| Flux \|.*Non lu
+500:BACK
+0:WAIT:Entering activity: Home
+500:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Articles \| Flux \|
+# 1: opened from Home again.
+500:SHOT
+800:TAP:240,200
+0:WAIT:Entering activity: EpubReader
+2000:BACK
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:SCREEN: .*Articles \| Flux \|
+# 2: back from the document.
+500:SHOT
+800:BACK
+0:WAIT:Entering activity: Home
+500:QUIT

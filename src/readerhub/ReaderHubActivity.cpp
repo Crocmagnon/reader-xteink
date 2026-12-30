@@ -46,24 +46,42 @@ constexpr unsigned long HOLD_MS = 1000;
 constexpr unsigned long PROGRESS_REDRAW_MS = 5000;
 // As the Library's search field.
 constexpr size_t QUERY_MAX = 48;
-// returnTo.library for every document of returnTo.group (or of everything).
-constexpr const char* ALL_ID = "*";
+using readerhub::ALL_ID;
 
-// The view shown last and the document opened from it (ids: a sync may renumber the manifest).
-// Empty after a reboot; path is cleared once Back has used it, query is kept only for that Back.
+// The view shown last and the document opened from it (ids: a sync may renumber the manifest). The view is also kept
+// on the card; the rest is empty after a reboot. path is cleared once Back has used it, query is kept only for that
+// Back.
 struct {
-  std::string path, group, library, document, query;
+  std::string path, document, query;
+  readerhub::ViewIds view;
+  std::optional<std::string> onCard;  // the view file's content, none before it is read
 } returnTo;
+
+std::string viewPath() { return std::string(readerhub::DIR) + "/view"; }
+
+void loadView() {
+  if (returnTo.onCard) return;
+  std::string text;
+  const std::string path = viewPath();
+  // Ids are short.
+  if (Storage.exists(path.c_str()) && !Storage.readFileToString("RHUB", path, 512, text)) text.clear();
+  returnTo.view = readerhub::parseViewIds(text);
+  returnTo.onCard = std::move(text);
+}
+
+void saveView() {
+  if (returnTo.view == readerhub::ViewIds{}) return;  // no manifest yet
+  std::string text = readerhub::formatViewIds(returnTo.view);
+  if (returnTo.onCard == text) return;
+  const bool saved = Storage.writeFile(viewPath().c_str(), String(text.c_str()));
+  LOG_INF("RHUB", "view %s/%s %s", returnTo.view.group.c_str(), returnTo.view.library.c_str(),
+          saved ? "saved" : "NOT saved");
+  if (saved) returnTo.onCard = std::move(text);
+}
 
 int groupIndex(const readerhub::Manifest& m, const std::string& id) {
   for (size_t i = 0; i < m.groups.size(); i++)
     if (m.groups[i].id == id) return int(i);
-  return -1;
-}
-
-int libraryIndex(const readerhub::Manifest& m, const std::string& id) {
-  for (size_t i = 0; i < m.libraries.size(); i++)
-    if (m.libraries[i].id == id) return int(i);
   return -1;
 }
 
@@ -124,21 +142,19 @@ void ReaderHubActivity::onEnter() {
 
   const bool back = entry == Entry::BackFromDocument;
   if (!back) returnTo.query.clear();
-  show(returnTo.group, returnTo.library, returnTo.query, Slot::Sync, back ? returnTo.document : std::string());
-}
-
-// The view of those ids, else the first collection.
-ReaderHubActivity::View ReaderHubActivity::resolve(const readerhub::Manifest& m, const std::string& group,
-                                                   const std::string& library) {
-  View v;
-  v.group = groupIndex(m, group);
-  v.library = library == ALL_ID ? ALL : libraryIndex(m, library);
-  if (v.library >= 0) v.group = libraryGroup(m, v.library);
-  if (v.library == -1 && !m.libraries.empty()) {
-    v.library = 0;
-    v.group = libraryGroup(m, 0);
+  loadView();
+  {
+    readerhub::HubLock lock;
+    if (lock.usable()) {
+      const readerhub::ViewIds restored = readerhub::restoreView(lock.client(), returnTo.view);
+      if (restored != returnTo.view) {
+        LOG_INF("RHUB", "view %s/%s is gone or empty", returnTo.view.group.c_str(), returnTo.view.library.c_str());
+        returnTo.view = restored;
+      }
+    }
   }
-  return v;
+  show(returnTo.view.group, returnTo.view.library, returnTo.query, Slot::Sync,
+       back ? returnTo.document : std::string());
 }
 
 unsigned ReaderHubActivity::countHeld(const readerhub::ReaderHubClient& client, std::vector<uint16_t>& perLibrary,
@@ -181,8 +197,8 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   const auto& m = client.manifest;
   const std::vector<int> libGroup = libraryGroups(m);
   const auto inView = [&](const uint16_t lib) {
-    if (!search.empty() || (v.library == ALL && v.group < 0)) return true;
-    return v.library == ALL ? libGroup[lib] == v.group : lib == v.library;
+    if (!search.empty() || (v.library == View::ALL && v.group < 0)) return true;
+    return v.library == View::ALL ? libGroup[lib] == v.group : lib == v.library;
   };
   std::vector<std::tuple<uint16_t, int, uint16_t>> byPlace;  // collection, rank, document
   for (size_t i = 0; i < m.documents.size(); i++) {
@@ -233,7 +249,7 @@ int ReaderHubActivity::show(const std::string& group, const std::string& library
       resolvedAt = lock.generation();
       if (lock.usable()) {
         const auto& m = lock.client().manifest;
-        next = resolve(m, group, library);
+        next = readerhub::resolveView(m, group, library);
         const auto it = std::find_if(m.documents.begin(), m.documents.end(),
                                      [&](const auto& d) { return !document.empty() && d.id == document; });
         if (it != m.documents.end()) doc = int(it - m.documents.begin());
@@ -270,8 +286,8 @@ int ReaderHubActivity::show(const std::string& group, const std::string& library
           slots[slotCount++] = Slot::Collection;
           collectionLabel = view.library >= 0 ? m.libraries[view.library].name : tr(STR_RH_ALL_COLLECTIONS);
         }
-        returnTo.group = view.group >= 0 ? m.groups[view.group].id : "";
-        returnTo.library = view.library >= 0 ? m.libraries[view.library].id : ALL_ID;
+        returnTo.view.group = view.group >= 0 ? m.groups[view.group].id : "";
+        returnTo.view.library = view.library >= 0 ? m.libraries[view.library].id : ALL_ID;
       }
       if (drawnEpoch == rowsEpoch) {  // the rows on the panel: kept for a tap aimed at them
         drawnRows = std::move(rows);
@@ -282,6 +298,7 @@ int ReaderHubActivity::show(const std::string& group, const std::string& library
       rowsEpoch++;
       if (!keepPlace) activeNav().reset();
     }
+    saveView();
     const int ring = selected >= 0 ? selected + slotCount : -1;
     if (!keepPlace) select(ring >= 0 ? ring : ringOf(focus));
     return ring;
@@ -292,8 +309,9 @@ void ReaderHubActivity::refreshRows() {
   const int ring = activeNav().selected;
   const bool onDocument = ring >= slotCount && ring - slotCount < listCount();
   const Slot focus = ring >= 0 && ring < slotCount ? slots[ring] : Slot::Sync;
-  const int found = show(returnTo.group, returnTo.library, query, focus, onDocument ? selectedDocument : std::string(),
-                         /*keepPlace=*/true);
+  const int found =
+      show(returnTo.view.group, returnTo.view.library, query, focus, onDocument ? selectedDocument : std::string(),
+           /*keepPlace=*/true);
   // A document no longer listed: the selection stays at its place in the list.
   const int listed = slotCount + listCount();
   select(!onDocument       ? ringOf(focus)
@@ -680,7 +698,7 @@ void ReaderHubActivity::goBack() {
     onGoHome(HomeMenuItem::READER_HUB);
     return;
   }
-  show(returnTo.group, returnTo.library, {}, Slot::Search);
+  show(returnTo.view.group, returnTo.view.library, {}, Slot::Search);
 }
 
 void ReaderHubActivity::activateSlot(const Slot slot) {
@@ -723,7 +741,7 @@ void ReaderHubActivity::openSearch() {
   }
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
-    show(returnTo.group, returnTo.library, std::get<KeyboardResult>(result.data).text, Slot::Search);
+    show(returnTo.view.group, returnTo.view.library, std::get<KeyboardResult>(result.data).text, Slot::Search);
     LOG_INF("RHUB", "search \"%s\": %u documents", query.c_str(), unsigned(rows.size()));
   });
 }
@@ -739,7 +757,8 @@ void ReaderHubActivity::pickLibrary() {
     readerhub::HubLock lock;
     if (!lock.usable()) return;
     const auto& m = lock.client().manifest;
-    const View v = resolve(m, returnTo.group, returnTo.library);  // `view` may index a manifest replaced since
+    // `view` may index a manifest replaced since.
+    const View v = readerhub::resolveView(m, returnTo.view.group, returnTo.view.library);
     std::vector<uint16_t> perLibrary, perGroup;
     const unsigned total = countHeld(lock.client(), perLibrary, perGroup);
     const std::vector<int> libGroup = libraryGroups(m);
@@ -782,7 +801,8 @@ void ReaderHubActivity::pickCollection() {
     readerhub::HubLock lock;
     if (!lock.usable()) return;
     const auto& m = lock.client().manifest;
-    const View v = resolve(m, returnTo.group, returnTo.library);  // `view` may index a manifest replaced since
+    // `view` may index a manifest replaced since.
+    const View v = readerhub::resolveView(m, returnTo.view.group, returnTo.view.library);
     if (v.group < 0) return;
     std::vector<uint16_t> perLibrary, perGroup;
     countHeld(lock.client(), perLibrary, perGroup);
@@ -798,7 +818,7 @@ void ReaderHubActivity::pickCollection() {
   {
     RenderLock lock(*this);
     optionPopup.show(StrId::STR_RH_COLLECTION, std::move(options), current, [this, targets](const int choice) {
-      show(returnTo.group, targets[choice], {}, Slot::Collection);
+      show(returnTo.view.group, targets[choice], {}, Slot::Collection);
     });
   }
   requestUpdate();
@@ -994,7 +1014,7 @@ bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager&
 }
 
 namespace {
-// Present when the device slept on the reader-hub screen: returnTo.group, then returnTo.library, one per line.
+// Present when the device slept on the reader-hub screen.
 std::string wakeScreenPath() { return std::string(DIR) + "/wake-screen"; }
 }  // namespace
 
@@ -1004,23 +1024,13 @@ void noteSleepScreen(const std::string& screen) {
     if (Storage.exists(path.c_str())) Storage.remove(path.c_str());
     return;
   }
-  const bool saved = Storage.writeFile(path.c_str(), String((returnTo.group + "\n" + returnTo.library + "\n").c_str()));
+  const bool saved = Storage.writeFile(path.c_str(), String("\n"));
   LOG_INF("RHUB", "wake screen %s", saved ? "saved" : "NOT saved");
 }
 
 bool takeWakeScreen() {
   const std::string path = wakeScreenPath();
   if (!Storage.exists(path.c_str())) return false;
-  std::string view;
-  // Ids are short; an unreadable or cut file leaves the default view.
-  if (Storage.readFileToString("RHUB", path, 512, view)) {
-    const size_t first = view.find('\n');
-    const size_t second = first == std::string::npos ? std::string::npos : view.find('\n', first + 1);
-    if (second != std::string::npos) {
-      returnTo.group = view.substr(0, first);
-      returnTo.library = view.substr(first + 1, second - first - 1);
-    }
-  }
   Storage.remove(path.c_str());
   return true;
 }

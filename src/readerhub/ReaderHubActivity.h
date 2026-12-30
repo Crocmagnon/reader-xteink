@@ -8,6 +8,7 @@
 #include "Storage.h"
 #include "SyncRunner.h"
 #include "SyncWorker.h"
+#include "View.h"
 #include "activities/UiListActivity.h"
 #include "components/OptionPopup.h"
 
@@ -34,8 +35,6 @@ class ReaderHubActivity final : public UiListActivity {
  private:
   static constexpr freeink::ui::ActionId ACTION_BAR = ACTION_USER;  // value: the Slot
   static constexpr freeink::ui::ActionId ACTION_BACK = ACTION_USER + 1;
-  // view.library: every document of view.group, or of all groups and collections with group -1.
-  static constexpr int ALL = -2;
   enum class Slot : uint8_t { Sync, Search, Library, Collection, Wifi };
 
   struct Row {
@@ -44,11 +43,7 @@ class ReaderHubActivity final : public UiListActivity {
     Status status = Unread;
     int8_t percent = -1;  // being read: CrossPoint's own percentage, if opened here
   };
-  // What the list shows: a collection (library >= 0, group its own), a group's or all documents
-  // (library ALL), nothing (library -1, no manifest). A non-empty query shows search results instead.
-  struct View {
-    int group = -1, library = -1;
-  };
+  using View = readerhub::View;  // a non-empty query shows search results instead
 
   // Documents only; the ring puts the slots before them.
   int listCount() const override { return static_cast<int>(rows.size()); }
@@ -67,8 +62,6 @@ class ReaderHubActivity final : public UiListActivity {
   static void backActionTrampoline(const freeink::ui::ActionEvent& event, void* user);
 
   void buildHeader(UiScreen& screen, int ring);
-  // The view of these ids (a group's or empty; a collection's, ALL_ID or empty), else the first collection.
-  static View resolve(const readerhub::Manifest& m, const std::string& group, const std::string& library);
   // Shows the view of those ids, or that search's results, and selects that document, else a new search's
   // first result, else that slot. Ids: a sync may replace the manifest meanwhile. keepPlace: the same view with
   // new rows; the scroll and the selection are left alone, and the ring position of that document is returned
@@ -143,12 +136,12 @@ bool backToList(GfxRenderer& renderer, MappedInputManager& mappedInput, const st
 // document came from when it came from one. False when the key did not ask for it.
 bool homeKeyAction(Activity& current, GfxRenderer& renderer, MappedInputManager& mappedInput);
 // Sleep path: remembers whether the device sleeps on the reader-hub screen (screen: ActivityManager::currentName()),
-// with its view, on the card.
+// on the card.
 void noteSleepScreen(const std::string& screen);
-// Boot, whatever screen it then opens: whether the device slept on the reader-hub screen. Restores that view and
-// removes the record, so no later boot reopens it.
+// Boot, whatever screen it then opens: whether the device slept on the reader-hub screen. Removes the record, so no
+// later boot reopens it.
 bool takeWakeScreen();
-// The reader-hub screen in the view takeWakeScreen() restored. cleanRefresh: its first paint clears the sleep image
+// The reader-hub screen, without the sync of entering it. cleanRefresh: its first paint clears the sleep image
 // (main.cpp's cleanInitialHome, as Home's). False when it could not be opened.
 bool openOnWake(GfxRenderer& renderer, MappedInputManager& mappedInput, bool cleanRefresh);
 }  // namespace readerhub
