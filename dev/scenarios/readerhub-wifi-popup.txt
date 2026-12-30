@@ -2,7 +2,6 @@
 # readerhub-sync.txt. dev/e2e_readerhub.py checks settings.json and the logs afterwards.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:automatic sync: screen entered

@@ -2,10 +2,9 @@
 # unread from the list (the automatic sync sends mark_unread), reopen it, close it. dev/e2e_readerhub.py checks
 # that closing queued no position and that the server keeps it unread, at the start.
 0:WAIT:Entering activity: Home
-# Continue reading card, Browse Files, Library, reader-hub.
+# Continue reading card, Browse Files, reader-hub.
 500:DOWN
 800:DOWN
-1100:DOWN
 1400:ENTER
 0:WAIT:Entering activity: ReaderHub
 # The list reopens on Livres, where part 1 left it; the second book. From Sync: Search, Library, then the books.

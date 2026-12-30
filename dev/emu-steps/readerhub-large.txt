@@ -2,7 +2,7 @@
 # first (see docs/reader-xteink/AGENTS.md). Sync from a card that holds nothing, then Home stops the
 # downloads once the manifest is adopted. Heaps: before, after the adoption (downloads running), after.
 ready
-touch:240,490
+touch:240,418
 wait-log:Entering activity: ReaderHub
 heap:before-sync
 touch:388,62

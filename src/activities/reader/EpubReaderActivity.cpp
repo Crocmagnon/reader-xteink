@@ -67,6 +67,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "readerhub/LinkQrActivity.h"
 #include "readerhub/PositionQuestionActivity.h"  // reader-hub
 #include "readerhub/ReaderHooks.h"               // reader-hub
@@ -1634,6 +1635,8 @@ unsigned long EpubReaderActivity::confirmLongPressThreshold() const {
 }
 
 bool EpubReaderActivity::launchKOReaderSync() {
+  if (hidden::KOREADER_SYNC) return false;  // a saved button action may still ask
+
   flushReaderSession();
 
   // Without a KOReader server the sync activity only brings the device online
@@ -4083,7 +4086,7 @@ void EpubReaderActivity::restoreSavedPosition() {
 
 void EpubReaderActivity::prepareForSleep() {
   ReaderActivity::prepareForSleep();
-  if (!epub || !KOREADER_STORE.getSyncOnSleep() || !KOREADER_STORE.hasCredentials()) return;
+  if (hidden::KOREADER_SYNC || !epub || !KOREADER_STORE.getSyncOnSleep() || !KOREADER_STORE.hasCredentials()) return;
   // Sync On Sleep runs after this activity is gone, so hand over the position now.
   // ActivityManager already holds the render lock here; taking it again would deadlock.
   CrossPointPosition position = getCurrentPosition();

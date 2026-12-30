@@ -6,6 +6,7 @@
 #include "RecentBooksStore.h"
 #include "activities/Activity.h"
 #include "components/CoverGridHomeUi.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "util/ButtonNavigator.h"
 
 struct Rect;
@@ -50,8 +51,8 @@ class HomeActivity final : public Activity {
     int i = 0;
     if (item == HomeMenuItem::FILE_BROWSER) return i;
     ++i;
-    if (item == HomeMenuItem::LIBRARY) return i;
-    ++i;
+    if (item == HomeMenuItem::LIBRARY) return hidden::LIBRARY ? 0 : i;
+    if (!hidden::LIBRARY) ++i;
     if (item == HomeMenuItem::READER_HUB) return i;  // reader-hub: after Library
     ++i;                                             // reader-hub
     if (slot != HomeMenuItem::NONE && item == slot) return i;
@@ -68,7 +69,7 @@ class HomeActivity final : public Activity {
   static HomeMenuItem indexToMenuItem(int idx, HomeMenuItem slot) {
     int i = 0;
     if (idx == i++) return HomeMenuItem::FILE_BROWSER;
-    if (idx == i++) return HomeMenuItem::LIBRARY;
+    if (!hidden::LIBRARY && idx == i++) return HomeMenuItem::LIBRARY;
     if (idx == i++) return HomeMenuItem::READER_HUB;  // reader-hub
     if (slot != HomeMenuItem::NONE && idx == i++) return slot;
     if (idx == i++) return HomeMenuItem::FILE_TRANSFER;

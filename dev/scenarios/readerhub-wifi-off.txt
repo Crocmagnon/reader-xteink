@@ -3,7 +3,6 @@
 # joins nothing; Sync joins; once the radio is off again, the sleep sync does no hub work.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:automatic sync: screen entered

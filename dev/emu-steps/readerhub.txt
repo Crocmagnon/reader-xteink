@@ -9,11 +9,11 @@
 # last, as eink-qemu's Wi-Fi model breaks the heap once Wi-Fi is off (dev/emu.py), and within the 3 minutes after
 # which the radio goes off idle.
 # Touch points are pixels of the 480x800 shots (Home: continue reading 240,220, Browse Files 240,346,
-# reader-hub 240,490; reader-hub screen: Sync 388,62, Library dropdown 110,133, its menu's Livres
+# reader-hub 240,418; reader-hub screen: Sync 388,62, Library dropdown 110,133, its menu's Livres
 # 240,517; Livres: Three Stories 240,275, its options' Mark as read 240,425; files: the copy 240,198).
 ready
 heap:home
-touch:240,490
+touch:240,418
 wait-log:Entering activity: ReaderHub
 touch:110,133
 wait-screen
@@ -68,7 +68,7 @@ mark:close-resumed-plain
 press:home
 wait-log:Entering activity: Home
 wait-quiet
-touch:240,490
+touch:240,418
 wait-log:Entering activity: ReaderHub
 touch:110,133
 wait-screen

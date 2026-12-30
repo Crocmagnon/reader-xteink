@@ -17,6 +17,7 @@
 #include "icons/library.h"
 #include "icons/settings2.h"
 #include "icons/transfer.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 #include "util/BookProgress.h"
 
 namespace fui = freeink::ui;
@@ -293,6 +294,7 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
   int count = 0;
   for (int i = 0; i < 6; ++i) {                        // reader-hub: 6 (its tab), was 5
     if (i == 3 && slotTab == SlotTab::NONE) continue;  // reader-hub: 3, was 2
+    if (i == 1 && hidden::LIBRARY) continue;           // reader-hub
     auto& tab = tabItems[count];
     tab.value = books->size() + count;
     tab.selected = selected == tab.value;
@@ -310,6 +312,7 @@ void CoverGridHomeUi::drawTabs(UiScreen& screen, fui::Rect rect) {
     const auto& self = *static_cast<CoverGridHomeUi*>(user);
     int index = tab.value - static_cast<int>(self.books->size());
     // reader-hub: its tab after Library, then the upstream tabs
+    if (hidden::LIBRARY && index >= 1) ++index;
     if (index == 2) {
       self.renderer.drawIcon(BookmarkIcon, iconRect.x, iconRect.y, iconRect.width);
       return true;

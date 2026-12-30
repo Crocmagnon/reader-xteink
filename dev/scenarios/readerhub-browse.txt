@@ -8,9 +8,8 @@
 # Header: Sync at 388,62, Search at 444,62. Bar, y 110-155: the Library dropdown from x 20 (alone: to
 # 460), the Collection dropdown from x 244. Ring: Sync, Search, Library, Collection, documents.
 0:WAIT:Entering activity: Home
-# Browse Files, Library, reader-hub (list home, no recent book).
+# Browse Files, reader-hub (list home, no recent book).
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 # Entering the screen syncs.

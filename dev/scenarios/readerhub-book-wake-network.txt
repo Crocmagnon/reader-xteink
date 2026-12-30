@@ -1,14 +1,17 @@
-# Through dev/slow_proxy.py sync 8, list menu: KOReader's sync (the card's koreader.json, on a closed port) opened
-# during the wake sync. The radio is that screen's: it stays on.
+# Through dev/slow_proxy.py sync 8: the Wi-Fi networks screen (Home key, Settings, Network) opened during the wake
+# sync. The radio is that screen's: it stays on.
 0:WAIT:joining
-1000:ENTER
-0:WAIT:SCREEN: .*Synchroniser avec reader-hub
-500:UP
-1000:UP
-1500:UP
-2000:SHOT
-2500:ENTER
-0:WAIT:Entering activity: KOReaderSync
+500:HOME
+0:WAIT:SCREEN: .*Parcourir les fichiers
+# From the continue reading card, up wraps to Settings; its last section, then Wi-Fi networks.
+300:UP
+600:ENTER
+0:WAIT:Entering activity: SettingsList
+300:UP
+600:ENTER
+0:WAIT:Entering activity: Settings$
+300:ENTER
+0:WAIT:Entering activity: WifiSelection
 0:WAIT:sync worker stack
 5000:SHOT
 5500:QUIT

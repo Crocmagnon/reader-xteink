@@ -3,6 +3,8 @@
 #if FREEINK_CAP_TOUCH
 #include <utility>
 
+#include "readerhub/HiddenFeatures.h"  // reader-hub
+
 namespace fui = freeink::ui;
 
 bool HomeButtonSettingsActivity::handleCustomInput() {
@@ -15,11 +17,15 @@ void HomeButtonSettingsActivity::activateIndex(int index) {
   app.clearTapFlash();
   nav.selected = index;
   const auto field = gestures.fields[index];
-  const uint8_t value = SETTINGS.*field;
+  const uint8_t value = hidden::shownAction(SETTINGS.*field);
   const int current = value < static_cast<uint8_t>(HomeButtonAction::Count) ? value : 0;
-  optionPopup.show(gestures.gestureLabels[index], home_button::ACTION_LABELS, static_cast<int>(HomeButtonAction::Count),
-                   current, [field](int selected) {
-                     SETTINGS.*field = static_cast<uint8_t>(selected);
+  StrId labels[hidden::ACTION_ROWS];
+  for (int row = 0; row < hidden::ACTION_ROWS; ++row) {
+    labels[row] = home_button::ACTION_LABELS[hidden::entryAtRow(row, hidden::NO_ACTION)];
+  }
+  optionPopup.show(gestures.gestureLabels[index], labels, hidden::ACTION_ROWS,
+                   hidden::rowOfEntry(current, hidden::NO_ACTION), [field](int selected) {
+                     SETTINGS.*field = static_cast<uint8_t>(hidden::entryAtRow(selected, hidden::NO_ACTION));
                      SETTINGS.saveToFile();
                    });
   requestUpdate();
@@ -35,7 +41,7 @@ void HomeButtonSettingsActivity::buildScreen(UiScreen& screen) {
   for (int i = 0; i < listCount(); ++i) {
     rows[i].label = I18N.get(gestures.gestureLabels[i]);
     rows[i].actionValue = static_cast<int16_t>(i);
-    const uint8_t value = SETTINGS.*gestures.fields[i];
+    const uint8_t value = hidden::shownAction(SETTINGS.*gestures.fields[i]);
     rows[i].value = value < static_cast<uint8_t>(HomeButtonAction::Count) ? I18N.get(home_button::ACTION_LABELS[value])
                                                                           : I18N.get(home_button::ACTION_LABELS[0]);
   }

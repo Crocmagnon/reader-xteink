@@ -4,8 +4,7 @@
 0:WAIT:Entering activity: Home
 0:WAIT:wifi on: boot
 500:DOWN
-800:DOWN
-1100:ENTER
+800:ENTER
 0:WAIT:Entering activity: ReaderHub
 # Buttons: the indicator is the ring's slot before Sync.
 500:UP

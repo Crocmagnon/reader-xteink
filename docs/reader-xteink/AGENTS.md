@@ -59,6 +59,20 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   (`gh workflow disable`); a merge from upstream does not re-enable them.
 - Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml` and `reader-xteink-release.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.
 
+## Hidden features
+
+The fork hides what Gabriel does not use; the code stays. `src/readerhub/HiddenFeatures.h` lists it, one constant per
+feature, read by one-line hooks in upstream files: setting a constant to `false` brings the feature back.
+
+- KOReader Sync and CrossPoint Sync: no settings row, no "Sync progress" in the reader menu or toolbar, no Home key
+  action. OPDS and Plugins: no settings row, no Home entry. Library: no Home entry or cover grid tab, the cover grid
+  is not filled from it, no settings section (its two rows about recent and finished books are under System). The
+  vocabulary setting.
+- File transfer opens USB Drive directly: no web server, Calibre or hotspot, hence no web settings UI.
+- A value saved earlier stays on the card and does nothing: a Home key gesture set to KOReader Sync shows "Ignore";
+  a long press or power button set to it does nothing; KOReader's sync at sleep does not run; vocabulary lookups are
+  not recorded; with plugins enabled, no Home entry; a saved OPDS server is not offered. The Cover Grid theme stays.
+
 ## Commands
 
 All via `mise run <task>`. PlatformIO runs inside upstream's Nix shell (`nix develop ./nix`); the first
@@ -120,14 +134,17 @@ pixels; look at the PNG to see the screen.
 
 Scenarios (`dev/scenarios/`):
 
-- `boot.txt`: reach Home, then the Library, Settings and its System page, a screenshot of each (their headers).
+- `boot.txt`: reach Home, then the file browser, Settings and its System page, a screenshot of each (their headers).
 - `fail.txt`: waits for a line that never comes, to see the failure report.
 - `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
 - `footnotes.txt`: the footnote popup; run it with `mise run sim-footnotes` (a seed SD of `dev/sd/` plus `footnotes.epub`
   made by `dev/make_footnotes_epub.py`, needs Pillow; the book is not kept in `dev/sd/`): a note in
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
   that still jumps, and the hidden notes page.
-- `opds.txt`: OPDS browser on the local catalogue.
+- `menus.txt`: walk the menus that lost an entry (Home, settings, Home key actions) and match each one's screen text,
+  so that a hidden entry coming back fails it; then a screenshot of the reader's toolbar.
+- `usb-drive.txt`: File Transfer goes straight to USB Drive.
+- `opds.txt`: OPDS browser on the local catalogue; passes only with `hidden::OPDS` false.
 - `readerhub-book-*.txt`: the sync from an open book, at wake and its question, run by `mise run e2e-readerhub` (see
   "reader-hub client" below).
 - `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
@@ -196,7 +213,7 @@ Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD in
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
 
-`mise run smoke-sim` runs `smoke` and `opds` and checks the catalogue request reached the host.
+`mise run smoke-sim` runs `smoke`, `menus` and `usb-drive`.
 The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on failure) and the failure
 report points at the one of the failing `WAIT`. The simulator reads other settings from the environment
 (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
@@ -270,8 +287,8 @@ The X4 Pro client of reader-hub: `lib/ReaderHub/` (protocol core, host-tested in
 
 Configuration: `/.reader-hub/config.json` on the SD card, `{"url": "https://reader-hub.example", "token": "..."}`
 (`http://` is accepted as written, for local tests). The token is a device token: in reader-hub's web UI,
-Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. Copy the file over USB (File Transfer >
-USB Drive) or with a card reader: the web server, plugins and Dessen apps cannot read or write it
+Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. Copy the file over USB (File Transfer) or with a card reader: the web server, plugins and Dessen apps cannot
+read or write it
 (`src/network/ProtectedPaths.h`). The sync joins a Wi-Fi network
 already saved on the device (Settings, Wi-Fi). Files live next to it: `<document-id>-<version>.epub` and
 `state.bin`.
@@ -409,8 +426,8 @@ to use another clone or worktree):
   file browser, which stops the sync, and back: the radio goes off, no pause) and, through the proxy, `-wake-slow`
   (reply held 20.3 s, past the 20 s budget: pages turn, stopped, no pause). `book-wake-during`: `-wake-always`; through
   the proxy, held 8 s, `-wake-suspend` (sleep during it), `-wake-ask` ("Synchroniser" during it) and `-wake-network`
-  (KOReader's sync opened
-  during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered
+  (the Wi-Fi networks screen
+  opened during it: the radio stays on); then `-wake-go` and `-wake-stay`, after the other device moved the book. Not covered
   there: the pause across a sleep, the battery under 20 %, and a request cut at the budget, as the simulator cannot
   interrupt one. On the device the client gives up on headers after 15 s (`SecureHttpClient.h`): a reply held longer
   should end `unreachable` about 15 s after the join, with no pause. That holds only when the join takes under about
@@ -489,7 +506,7 @@ before calling pio or esptool; with none it exits non-zero with "no X4 Pro found
 
 First time with the device:
 
-1. Plug it in, wake it (Power). The default USB personality is Serial/JTAG; File Transfer > USB Drive
+1. Plug it in, wake it (Power). The default USB personality is Serial/JTAG; File Transfer
    exports the SD card as mass storage and reboots back to Serial/JTAG on exit. Flash and monitor need
    Serial/JTAG, not USB Drive.
 2. `mise run backup-flash` first, before any flash, and keep the file out of the repository (`dev/out/` is

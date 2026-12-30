@@ -1,0 +1,55 @@
+# Walk the menus that lost an entry (src/readerhub/HiddenFeatures.h), then the reader menu and File transfer, which
+# opens USB Drive. Each WAIT matches the screen's entries whole: a hidden one coming back fails it.
+# A WAIT after timed steps is polled while they run, hence its own time, later than theirs.
+0:WAIT:SCREEN: .*Browse Files \| reader-hub \| File Transfer \| Settings$
+300:SHOT
+# Up wraps to Settings.
+500:UP
+800:ENTER
+900:WAIT:SCREEN: .*Settings \| dev-simulator \| System \| Display \| Reader \| Controls \| Connectivity$
+500:SHOT
+# Settings root: up wraps to the last section, Connectivity.
+800:UP
+1100:ENTER
+1200:WAIT:SCREEN: 100% \| Connectivity \| Wi-Fi Networks$
+500:SHOT
+800:BACK
+# General: down wraps back to the first section.
+1300:DOWN
+1600:ENTER
+1700:WAIT:SCREEN: 100% \| System \| Language \| Keyboard Layouts \| Show Hidden Files \| Show File Extensions \| Clear Read Books \| from Recent List \| Move Finished Books \| to Read Folder \| Clock \| Check for Updates
+500:SHOT
+800:BACK
+# Reader section: down twice.
+1300:DOWN
+1600:DOWN
+1900:ENTER
+2000:WAIT:SCREEN: .*Reader Menu Style \| Toolbar \| Customise Status Bar
+500:SHOT
+800:BACK
+# Controls, then the Home key's gestures and the actions of a tap.
+1300:DOWN
+1600:ENTER
+1700:WAIT:SCREEN: 100% \| Controls \|
+500:ENTER
+600:WAIT:SCREEN: .*Tap \|.*Double Tap
+500:SHOT
+800:ENTER
+900:WAIT:SCREEN: .*Links and Footnotes \| Confirm \| Bookmark \| Dictionary
+500:SHOT
+800:BACK
+1300:BACK
+1800:BACK
+2300:BACK
+2400:WAIT:Entering activity: Home
+# The reader menu, on the test book. Home comes back on Settings: down wraps to Browse Files.
+500:DOWN
+800:ENTER
+900:WAIT:Entering activity: FileBrowser
+500:SHOT
+500:ENTER
+600:WAIT:SCREEN: Chapter \| A \| 1\. .*Chapter One \| 1/\d+
+# A tap in the middle of the page: the toolbar.
+500:TAP:240,400
+1500:SHOT
+2200:QUIT

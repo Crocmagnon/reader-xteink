@@ -722,14 +722,10 @@ def book_wake_during(env):
     assert result > log.index("sync worker: one more pass\n"), "the wake sync's result before the manual sync's"
     assert "wifi off" not in log, "the radio went off with a sync asked meanwhile"
 
-    koreader = {"username": "e2e", "password": "e2e"}
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))  # never listening: KOReader's sync must not leave this machine
-        koreader["serverUrl"] = f"http://127.0.0.1:{s.getsockname()[1]}"
-        log, added = run("wake-network", proxy="8", settings={"readerMenuStyle": 0},
-                         files={".crosspoint/koreader.json": koreader})
+    log, added = run("wake-network", proxy="8")
+    assert "Entering activity: WifiSelection" in log
     assert "sync worker: stop (another screen in front)" in log
-    assert "wifi off" not in log, "the radio went off under KOReader's sync"
+    assert "wifi off" not in log, "the radio went off under the Wi-Fi screen"
     print("a network screen opened during the wake sync: the radio stays on")
 
     log, added = run("wake-always", files={".reader-hub/settings.json": {"wifi": "always"}})

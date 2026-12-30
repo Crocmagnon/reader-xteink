@@ -1,0 +1,9 @@
+# File Transfer opens USB Drive, its one mode left (src/readerhub/HiddenFeatures.h).
+# On Home with no recent book: Browse Files, reader-hub, File Transfer.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1100:ENTER
+1200:WAIT:Entering activity: UsbDrive
+1000:SHOT
+1800:QUIT

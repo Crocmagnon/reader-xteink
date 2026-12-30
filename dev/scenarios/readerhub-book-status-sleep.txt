@@ -2,7 +2,6 @@
 # Stories" from Livres, turn a page, sleep: the sleep sync sends the position of the open book.
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:status line: Synced at \d+

@@ -4,9 +4,8 @@
 # held 15 s, so the taps land during a sync). Marking changes the server, which dev/e2e_readerhub.py's
 # group throws away.
 0:WAIT:Entering activity: Home
-# Browse Files, Library, reader-hub.
+# Browse Files, reader-hub.
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:automatic sync: screen entered

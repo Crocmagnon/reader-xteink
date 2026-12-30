@@ -3,15 +3,15 @@
 # updates; the saved network joins by itself; Update; the download, the restart into the new slot, Home, and the
 # new image marks itself valid. Release builds log at info: the waits match [INF] lines only, and any version;
 # e2e_ota.py checks the boot versions.
-# Touch points are pixels of the 480x800 shots (Home: Settings 240,706; Settings: System 240,145; System:
-# Check for updates 240,448; the offer's popup: Update 240,456).
+# Touch points are pixels of the 480x800 shots (Home: Settings 240,562; Settings: System 240,145; System:
+# Check for updates 240,612; the offer's popup: Update 240,456).
 timeout:300
 ready
-touch:240,706
+touch:240,562
 wait-screen
 touch:240,145
 wait-screen
-touch:240,448
+touch:240,612
 wait-log:firmware offer: \S+
 wait-quiet
 shot:offer

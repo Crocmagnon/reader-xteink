@@ -3,11 +3,11 @@
 # dev/emu-steps/ota.txt.
 timeout:300
 ready
-touch:240,706
+touch:240,562
 wait-screen
 touch:240,145
 wait-screen
-touch:240,448
+touch:240,612
 wait-log:firmware offer: \S+
 wait-quiet
 touch:240,456

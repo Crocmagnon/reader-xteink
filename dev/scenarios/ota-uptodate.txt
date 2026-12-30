@@ -1,23 +1,23 @@
 # Settings, System, Check for updates against reader-hub's stack started without FIRMWARE_RELEASE_DIR (the firmware
 # endpoint answers 404), its run/env sourced, SIM_LANGUAGE=FR: "Aucune mise à jour".
 0:WAIT:Entering activity: Home
-# Browse Files, Library, reader-hub, OPDS, File Transfer, Settings.
+# Browse Files, reader-hub, File Transfer, Settings.
 500:DOWN
 800:DOWN
 1100:DOWN
-1400:DOWN
-1700:DOWN
 2000:ENTER
 0:WAIT:Entering activity: SettingsList
 500:ENTER
-# System: Language, Keyboard layouts, Hidden files, File extensions, Clock, Check for updates.
+# System: Language, Keyboard layouts, Hidden files, File extensions, Recents, Finished books, Clock, Check for updates.
 0:WAIT:Entering activity: Settings$
 500:DOWN
 800:DOWN
 1100:DOWN
 1400:DOWN
 1700:DOWN
-2000:ENTER
+2000:DOWN
+2300:DOWN
+2600:ENTER
 # READER_HUB_URL set: dev/sim.py saved the simulator's network, which the Wi-Fi screen joins by itself.
 0:WAIT:SCREEN: .*Réseaux Wi-Fi .*Simulator WiFi
 0:WAIT:SCREEN: .*Mise à jour \| Aucune mise à jour

@@ -10,6 +10,7 @@
 #include "DictionaryDefinitionActivity.h"
 #include "EpubReaderUtils.h"
 #include "components/UITheme.h"
+#include "readerhub/HiddenFeatures.h"  // reader-hub
 
 namespace {
 
@@ -66,7 +67,7 @@ void DictionaryWordSelectActivity::performLookup() {
       popup = Popup::None;
       page.reset();
     }
-    if (SETTINGS.vocabularyHistoryEnabled &&
+    if (!hidden::VOCABULARY && SETTINGS.vocabularyHistoryEnabled &&
         !VocabularyStore::append(vocabulary, lookupText, headword, definition, dict.definitionsAreHtml())) {
       LOG_ERR("VOCAB", "Could not save successful dictionary lookup");
     }

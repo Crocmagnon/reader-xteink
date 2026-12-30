@@ -4,7 +4,6 @@
 # the gap from the log's timestamps: the manager checks every 3 s).
 0:WAIT:Entering activity: Home
 500:DOWN
-800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:automatic sync: screen entered

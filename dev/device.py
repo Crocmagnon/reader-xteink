@@ -46,7 +46,7 @@ def find_port() -> str:
         "no X4 Pro found on USB (no Espressif 303a serial port in /dev/ttyACM*). Check:\n"
         "  - the USB-C cable carries data (not charge-only), plugged straight in\n"
         "  - the device is awake (press Power) and in normal mode, not in USB Drive mode\n"
-        "    (File Transfer > USB Drive); USB Serial/JTAG is the default, leaving USB Drive reboots into it\n"
+        "    (File Transfer); USB Serial/JTAG is the default, leaving USB Drive reboots into it\n"
         "  - 'ls /dev/ttyACM*' and 'dmesg | tail' show a port; you may need the dialout/uucp group\n"
         "  - a USB-locked unit needs the Xteink Unlocker first (see docs/reader-xteink/AGENTS.md)\n"
         "  - another port? PORT=/dev/ttyACM1 mise run <task>"
