@@ -491,7 +491,7 @@ static void renderCharScaled(const GfxRenderer& renderer, GfxRenderer::RenderMod
                              const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX, int cursorY,
                              const bool pixelState, const EpdFontFamily::Style style, const int scaleNum,
                              const int scaleDen) {
-  if (renderer.grayPlanesAreAbsolute()) renderMode = GfxRenderer::BW;
+  renderMode = renderer.glyphMode(renderMode, pixelState);
   EpdGlyph scratch;
   GlyphBitmapSource source;
   const EpdGlyph* glyph = fontFamily.getGlyphMetrics(cp, scratch, style, &source);
@@ -546,7 +546,7 @@ template <TextRotation rotation = TextRotation::None>
 static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode renderMode,
                            const EpdFontFamily& fontFamily, const uint32_t cp, int cursorX, int cursorY,
                            const bool pixelState, const EpdFontFamily::Style style) {
-  if (renderer.grayPlanesAreAbsolute()) renderMode = GfxRenderer::BW;
+  renderMode = renderer.glyphMode(renderMode, pixelState);
   EpdGlyph scratch;
   GlyphBitmapSource source;
   const EpdGlyph* glyph = fontFamily.getGlyphMetrics(cp, scratch, style, &source);
@@ -629,9 +629,11 @@ void GfxRenderer::drawGlyphBitmap(const uint8_t* bitmap, const int width, const 
   physical.dyX = nextX - physical.x;
   physical.dyY = nextY - physical.y;
 
-  const glyphBitmap::Plane plane = mode == BW              ? glyphBitmap::Plane::BW
-                                   : mode == GRAYSCALE_MSB ? glyphBitmap::Plane::GrayMSB
-                                                           : glyphBitmap::Plane::GrayLSB;
+  const bool msbPlane = mode == GRAYSCALE_MSB;
+  const glyphBitmap::Plane plane = mode == BW ? glyphBitmap::Plane::BW
+                                   : absoluteGrayPlanes
+                                       ? (msbPlane ? glyphBitmap::Plane::AbsoluteMSB : glyphBitmap::Plane::AbsoluteLSB)
+                                       : (msbPlane ? glyphBitmap::Plane::GrayMSB : glyphBitmap::Plane::GrayLSB);
 #ifdef BOARD_HAS_PSRAM
   if (_grayPairMsb) {
     glyphBitmap::drawGrayPair(bitmap, width, height, twoBit, absoluteGrayPlanes, state, target, _grayPairMsb, clip);
@@ -3046,7 +3048,7 @@ int GfxRenderer::drawScaledCodepoint(const int fontId, const uint32_t cp, const 
   const int top = baselineY - glyph->top * scale256 / 256;
   // Source position of each destination pixel centre, 16.16 fixed point.
   if (!glyphIntersectsStrip(left, top, left + dstW - 1, top + dstH - 1)) return advance;
-  const RenderMode mode = absoluteGrayPlanes ? BW : renderMode;
+  const RenderMode mode = glyphMode(renderMode, true);
   const int32_t step = (256 << 16) / scale256;
   const int32_t origin = step / 2 - (1 << 15);
   // Rows are drawn as 2bpp runs of up to 256 pixels (drop caps can scale up).

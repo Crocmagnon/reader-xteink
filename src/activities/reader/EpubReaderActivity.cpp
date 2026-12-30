@@ -2545,7 +2545,10 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
     }
     if (absoluteImageGrayscale || needsTextGrayscale) {
+      // Not the status bar: it is black and white on text pages too.
+      renderer.setSmoothAbsoluteText(needsTextGrayscale);
       EpubReaderUtils::renderPage(renderer, *page, fontId, orientedMarginLeft, orientedMarginTop);
+      renderer.setSmoothAbsoluteText(false);
     } else {
       page->renderImages(renderer, fontId, orientedMarginLeft, orientedMarginTop);
     }

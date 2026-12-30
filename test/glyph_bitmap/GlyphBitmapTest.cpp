@@ -142,3 +142,17 @@ TEST(GlyphBitmap, EmptyAndFullyClippedGlyphsDoNotWrite) {
     }
   }
 }
+
+// Glyph values 0..3 drawn into both absolute planes read back as their gray levels.
+TEST(GlyphBitmap, AbsolutePlanesGiveEachGlyphValueItsGrayLevel) {
+  const uint8_t bitmap = 0x1b;  // 0, 1, 2, 3
+  uint8_t planes[2] = {0xff, 0xff};
+  for (const Plane plane : {Plane::AbsoluteLSB, Plane::AbsoluteMSB}) {
+    const glyphBitmap::Target target{&planes[plane == Plane::AbsoluteMSB], 8, 1, 0, 1, {0, 0, 1, 0, 0, 1}};
+    glyphBitmap::draw(&bitmap, 4, 1, true, plane, true, target, {0, 0, 4, 1});
+  }
+  for (int value = 0; value < 4; ++value) {
+    const int level = ((planes[0] >> (7 - value)) & 1) | (((planes[1] >> (7 - value)) & 1) << 1);
+    EXPECT_EQ(level, glyphBitmap::kAbsoluteEdgeLevels[value]) << "glyph value " << value;
+  }
+}
