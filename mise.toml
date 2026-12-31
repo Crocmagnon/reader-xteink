@@ -36,7 +36,7 @@ depends = ["sim-build"]
 run = "mise run shell -- python3 dev/sim.py window"
 
 [tasks.sim-run]
-description = "Headless scenario: mise run sim-run dev/scenarios/boot.txt -> dev/out/sim/<name>/"
+description = "Headless scenario: mise run sim-run dev/scenarios/smoke.txt -> dev/out/sim/<name>/"
 depends = ["sim-build"]
 run = "mise run shell -- python3 dev/sim.py run"
 
@@ -143,3 +143,7 @@ run = "python3 dev/e2e_ota.py"
 [tasks.release-check]
 description = "Unit tests of dev/release_check.py (the release workflow's version and image checks)"
 run = "python3 -m unittest dev/test_release_check.py"
+
+[tasks.check-scenarios]
+description = "Fail on a simulator scenario that no task runs (dev/test_scenarios.py)"
+run = "python3 -m unittest dev/test_scenarios.py"

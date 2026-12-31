@@ -1,6 +1,7 @@
-# End to end, part 1 (dev/e2e_readerhub.py runs it, environment as readerhub-sync.txt): sync, open
-# "Three Stories" from Livres, read a few pages, Back queues set_position, Sync sends it. The script
-# then checks the server has the position this run's log shows.
+# End to end, part 1 (dev/e2e_readerhub.py runs it): sync, open "Three Stories" from Livres, read a few pages, Back
+# queues set_position, Sync sends it. The script then checks the server has the position this run's log shows.
+# Needs READER_HUB_URL and READER_HUB_TOKEN in the environment (reader-hub's dev/stack/run/env): dev/sim.py writes
+# them to the run's SD, never to dev/sd/.
 0:WAIT:Entering activity: Home
 500:DOWN
 1100:ENTER

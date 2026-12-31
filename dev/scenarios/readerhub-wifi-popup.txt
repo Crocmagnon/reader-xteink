@@ -1,5 +1,5 @@
 # The Wi-Fi indicator and its three positions, on the reader-hub screen: SIM_LANGUAGE=FR, a fresh SD, environment as
-# readerhub-sync.txt. dev/e2e_readerhub.py checks settings.json and the logs afterwards.
+# readerhub-e2e.txt. dev/e2e_readerhub.py checks settings.json and the logs afterwards.
 0:WAIT:Entering activity: Home
 500:DOWN
 1100:ENTER
