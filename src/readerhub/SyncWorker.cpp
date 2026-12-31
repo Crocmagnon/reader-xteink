@@ -134,9 +134,18 @@ bool runPass(const SyncTrigger trigger, const uint32_t book) {
                                     .downloads = book == 0,
                                     .detail = book == 0 ? "" : "book open, no downloads"});
   // After the list's sync only: nothing more behind an open book.
-  if (outcome == SyncOutcome::Ok && book == 0) checkFirmwareDaily([book] { return mustStop(book); });
-  HubLock lock;
-  shown.outcome = outcome;
+  const bool check = outcome == SyncOutcome::Ok && book == 0;
+  {
+    // The result first: the check can take seconds.
+    HubLock lock;
+    shown.outcome = outcome;
+    shown.checking = check;
+  }
+  if (check) {
+    checkFirmwareDaily([book] { return mustStop(book); });
+    HubLock lock;
+    shown.checking = false;
+  }
   return true;
 }
 
@@ -217,6 +226,9 @@ void enqueue(const SyncTrigger trigger, const uint32_t book) {
   portEXIT_CRITICAL(&passLock);
   if (!start) {
     LOG_INF(TAG, "sync worker: running, one more pass after it");
+    HubLock lock;
+    // Asked during the firmware check, the last result already shown: the new pass shows from now.
+    if (shown.checking) shown = Snapshot{SyncPhase::Requesting, millis(), 0, 0, std::nullopt};
     return;
   }
   if (!startTask()) {
