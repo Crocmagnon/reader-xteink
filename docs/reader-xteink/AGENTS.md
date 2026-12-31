@@ -397,6 +397,10 @@ the image viewer, some settings screens): they stop a sync and leave the radio t
 boot is a wake only with `CROSSPOINT_SIM_WAKE_REASON=power` and a card that slept in the book; the pause kept across a
 sleep is in RTC memory, which the simulator loses.
 
+Without CrossPoint's own reading position (`progress.bin`: cache cleared, new file version), a reader-hub book opens
+on the last position read here, kept in `state.bin`; log `position read here: ...`. If it cannot be mapped to the
+file, the book opens at its start, which is not sent while the reader stays there.
+
 A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
 old base, so the old page cannot replace the newer one.
@@ -454,6 +458,8 @@ to use another clone or worktree):
   what `mise run e2e-linkmenu` runs. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
   on its SD `readerhub-view-again` (a restart), `-missing` (Flux's files removed, no server: still Flux, empty),
   `-missing-sync` (the same with the server: Flux downloaded) and `-gone` (the group removed on the server).
+  `cache` group: `readerhub-cache-clear` (on a new `readerhub-e2e`
+  card, clear the reading cache from the settings, open the book and close it: the server's position is unchanged).
   `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
   `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
   two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per

@@ -221,21 +221,21 @@ bool ReaderHubClient::stayHere(const std::string& doc, const int64_t rev, const 
 
 // The offset a position points to in this file, or nullopt with an error line ending with `fate`.
 static std::optional<Jump> mapPosition(const std::string& doc, const Position& position, const int spineCount,
-                                       const CountVisible countVisible, void* const countCtx, const char* fate) {
+                                       const CountVisible countVisible, void* const countCtx, const char* fate,
+                                       const char* from = "from another device") {
   if (position.spine < 0 || position.spine >= spineCount) {
-    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d of %d, %s", doc.c_str(), position.spine,
-            spineCount, fate);
+    LOG_ERR("RHUB", "%s: position %s not mappable, spine %d of %d, %s", doc.c_str(), from, position.spine, spineCount,
+            fate);
     return std::nullopt;
   }
   const auto total = countVisible(countCtx, position.spine);
   if (!total) {
-    LOG_ERR("RHUB", "%s: position from another device not mappable, spine %d not counted, %s", doc.c_str(),
-            position.spine, fate);
+    LOG_ERR("RHUB", "%s: position %s not mappable, spine %d not counted, %s", doc.c_str(), from, position.spine, fate);
     return std::nullopt;
   }
   const Jump jump{position.spine, offsetFromFraction(position.fraction, *total)};
-  LOG_INF("RHUB", "%s: position from another device: spine %d, fraction %.4f -> offset %u of %u", doc.c_str(),
-          jump.spine, position.fraction, unsigned(jump.offset), unsigned(*total));
+  LOG_INF("RHUB", "%s: position %s: spine %d, fraction %.4f -> offset %u of %u", doc.c_str(), from, jump.spine,
+          position.fraction, unsigned(jump.offset), unsigned(*total));
   return jump;
 }
 
@@ -248,6 +248,17 @@ std::optional<PendingJump> ReaderHubClient::jumpToApply(const std::string& doc, 
   const auto jump = mapPosition(doc, it->second.position, spineCount, countVisible, countCtx, "left pending");
   if (!jump) return std::nullopt;
   return PendingJump{*jump, it->second.rev};
+}
+
+std::optional<PendingJump> ReaderHubClient::jumpToLastRead(const std::string& doc, const int spineCount,
+                                                           const CountVisible countVisible,
+                                                           void* const countCtx) const {
+  const auto it = docs.find(doc);
+  if (it == docs.end() || !it->second.localPosition) return std::nullopt;
+  const auto jump = mapPosition(doc, *it->second.localPosition, spineCount, countVisible, countCtx,
+                                "opened at the start", "read here");
+  if (!jump) return std::nullopt;
+  return PendingJump{*jump, 0};
 }
 
 std::optional<PendingJump> ReaderHubClient::candidateJump(const std::string& doc, const std::string& version,

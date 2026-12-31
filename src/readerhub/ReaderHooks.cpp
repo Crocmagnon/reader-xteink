@@ -32,6 +32,8 @@ namespace {
 
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
 std::string wakeBook;  // noteWake()
+// The open document, when the position read here could not be shown at its opening.
+std::string unplacedDoc;
 
 struct SleepPlan {
   HubConfig config;
@@ -114,7 +116,7 @@ void queuePage(const std::shared_ptr<Epub>& epub, const Section* section, const 
                         section->getPageForVisibleTextOffset(offsetFromFraction(before->fraction, total)) ==
                             std::optional<uint16_t>(uint16_t(position.pageNumber));
   // (where a first opening lands: the text reference's spine item, or one before it).
-  const bool unread = !atEnd && here && !before && here->fraction == 0.0 &&
+  const bool unread = !atEnd && here && (!before || doc == unplacedDoc) && here->fraction == 0.0 &&
                       here->spine <= std::max(0, epub->getSpineIndexForTextReference());
   if (here && !samePage && !unread) client.queueSetPosition(doc, *here);
   if (atEnd) client.queueMarkRead(doc);
@@ -140,18 +142,26 @@ bool isHubBook(const std::string& path) {
   return parseBookPath(path, doc, version);
 }
 
-std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub) {
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub, const bool hasProgress) {
   std::string doc, version;
   if (!epub || !parseBookPath(epub->getPath(), doc, version)) return std::nullopt;
   HubLock lock;
   if (!lock.usable()) return std::nullopt;
   auto book = epub;
-  return lock.client().jumpToApply(doc, version, epub->getSpineItemsCount(), countVisible, &book);
+  unplacedDoc.clear();
+  const ReaderHubClient& client = lock.client();
+  auto jump = client.jumpToApply(doc, version, epub->getSpineItemsCount(), countVisible, &book);
+  if (jump || hasProgress) return jump;
+  jump = client.jumpToLastRead(doc, epub->getSpineItemsCount(), countVisible, &book);
+  const auto d = client.docs.find(doc);
+  if (!jump && d != client.docs.end() && d->second.localPosition) unplacedDoc = doc;
+  return jump;
 }
 
 void positionLanded(const std::shared_ptr<Epub>& epub, const int64_t rev) {
   std::string doc, version;
-  if (!epub || !parseBookPath(epub->getPath(), doc, version)) return;
+  // Revision 0: the position read here, shown again, nothing to adopt.
+  if (rev == 0 || !epub || !parseBookPath(epub->getPath(), doc, version)) return;
   HubLock lock;
   if (!lock.usable()) return;
   if (!lock.client().positionLanded(doc, rev)) {

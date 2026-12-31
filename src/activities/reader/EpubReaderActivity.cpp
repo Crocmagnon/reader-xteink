@@ -361,7 +361,7 @@ bool EpubReaderActivity::loadBook() {
   if (!progressLoaded) fallbackSpineIndex = currentSpineIndex;
 
   // reader-hub: a position written on another device, applied at this opening.
-  if (const auto jump = readerhub::jumpToApply(epub)) jumpToPosition(*jump);
+  if (const auto jump = readerhub::jumpToApply(epub, progressLoaded)) jumpToPosition(*jump);
 
   // A finished book reopens on its last page.
   if (isAtEndOfBook()) onReturnFromEndOfBook();

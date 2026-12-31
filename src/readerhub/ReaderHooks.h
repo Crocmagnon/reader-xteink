@@ -26,9 +26,10 @@ bool parseBookPath(const std::string& path, std::string& doc, std::string& versi
 bool isHubBook(const std::string& path);
 
 // At opening: the position written on another device, in this very file version, that this
-// device has not applied yet (ReaderHubClient::jumpToApply). Changes nothing: the reader calls
-// positionLanded() once the page is shown and saved, so a crash before that keeps the old base.
-std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub);
+// device has not applied yet (ReaderHubClient::jumpToApply). Else, without CrossPoint's own reading position
+// (hasProgress false: cache cleared, new file version), the last one read here (jumpToLastRead). Changes nothing:
+// the reader calls positionLanded() once the page is shown and saved, so a crash before that keeps the old base.
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub, bool hasProgress);
 // Adopts that position (ReaderHubClient::positionLanded) and saves the state.
 void positionLanded(const std::shared_ptr<Epub>& epub, int64_t rev);
 
