@@ -64,6 +64,14 @@ void showSleepResult(const SyncOutcome outcome) {
   sleepResultPending = true;
 }
 
+// Why an automatic sync did not run, on the card too. Not under a HubLock: it reads the Wi-Fi manager.
+const char* notAllowedCause() { return wifi::paused() ? "automatic syncs paused" : "Wi-Fi off"; }
+
+// Only for something left to send: a line at every sleep would fill the card's log.
+void logSleepSkip(const char* cause, const size_t unsent) {
+  if (unsent > 0) logToCard(std::string("sync sleep skipped: ") + cause + ", " + std::to_string(unsent) + " to send");
+}
+
 // As the sleep path's own Wi-Fi join (main.cpp joinWifiForSleep): only a known low battery skips an automatic sync.
 bool batteryLow(const char* sync) {
   uint16_t battery = 0;
@@ -284,9 +292,13 @@ bool takeWake(const std::string& path) { return std::exchange(wakeBook, {}) == p
 bool syncOnWake() {
   if (!wifi::allowAutomaticJoin()) {
     LOG_INF(TAG, "wake sync skipped: network not allowed");
+    logToCard(std::string("sync wake skipped: ") + notAllowedCause());
     return false;
   }
-  if (batteryLow("wake sync")) return false;
+  if (batteryLow("wake sync")) {
+    logToCard("sync wake skipped: low battery");
+    return false;
+  }
   worker::requestForBook(SyncTrigger::Wake);
   return true;
 }
@@ -349,6 +361,7 @@ void planSleepSync(const bool band) {
   }
   // No sync to run: the screen says what stays unsent, and is not drawn again.
   if (!allowed || lowBattery) {
+    logSleepSkip(lowBattery ? "low battery" : notAllowedCause(), unsent);
     if (band && unsent > 0) {
       sleepBand = lowBattery ? batteryLowText(unsigned(unsent))
                              : outcomeText(SyncOutcome::NotAllowed, wifi::paused(), unsigned(unsent));
@@ -365,6 +378,12 @@ bool syncOnSleep() {
   // Asked again: a join that failed since the plan, in the sleep path's other syncs, pauses the automatic ones.
   if (!wifi::allowAutomaticJoin()) {
     LOG_INF(TAG, "sleep sync skipped: network not allowed");
+    size_t unsent = 0;
+    {
+      HubLock lock;
+      if (lock.usable()) unsent = lock.client().pendingSends();
+    }
+    logSleepSkip(notAllowedCause(), unsent);
     showSleepResult(SyncOutcome::NotAllowed);
     return false;
   }

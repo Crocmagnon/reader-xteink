@@ -113,6 +113,8 @@ bool download(freeink::SecureHttpClient& http, const HubConfig& config, const st
     } else {
       LOG_ERR(TAG, "download of %s failed (HTTP %d, %lld of %lld bytes, complete %d)", doc.c_str(), code,
               (long long)received, (long long)size, int(complete));
+      logToCard("download of " + doc + " failed: HTTP " + std::to_string(code) + ", " + std::to_string(received) +
+                " of " + std::to_string(size) + " bytes");
     }
     Storage.remove(part.c_str());
     return false;
@@ -173,10 +175,16 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
       stop);
   LOG_INF(TAG, "sync request: HTTP %d, %u updates sent, %u links to save", code, unsigned(sentIds.size()),
           unsigned(savesSent));
+  const bool replied = code == 200 && http->responseComplete();
+  // A stop cuts the request: that is its cause, and the outcome says it.
+  if (!replied && !stop()) {
+    logToCard("sync request failed: HTTP " + std::to_string(code) + (code == 200 ? ", reply cut" : ""));
+  }
   if (code == 401 || code == 403) return SyncOutcome::TokenRefused;
-  if (code != 200 || !http->responseComplete()) return stop() ? SyncOutcome::Stopped : SyncOutcome::Unreachable;
+  if (!replied) return stop() ? SyncOutcome::Stopped : SyncOutcome::Unreachable;
   if (!reader->accepted()) {
     LOG_ERR(TAG, "reply rejected (incomplete manifest or count mismatch)");
+    logToCard("sync reply rejected: incomplete manifest or count mismatch");
     return SyncOutcome::Error;
   }
   if (stop()) return SyncOutcome::Stopped;  // not adopted: the updates stay queued

@@ -373,7 +373,9 @@ def sleep_short(env, seed):
     log = sim("dev/scenarios/readerhub-sleep-paused.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail",
               **seed)
     assert "sleep screen drawn again" not in log, "a second drawing without a sync"
-    check_log(sync_log("readerhub-sleep-paused"), r"sync sleep", 0, "paused: a queued position starts no sleep sync")
+    text = sync_log("readerhub-sleep-paused")
+    check_log(text, r"sync sleep(:| \()", 0, "paused: a queued position starts no sleep sync")
+    check_log(text, r"sync sleep skipped: automatic syncs paused, 1 to send$", 1, "the skipped sleep sync's cause")
 
 
 def mark_new(env, seed):
@@ -674,7 +676,8 @@ def book_wake(env):
 
     log, added = run("readerhub-book-wake-quiet", files={".reader-hub/settings.json": {"wifi": "off"}})
     assert "wake sync skipped: network not allowed" in log
-    check_log(added, r"sync wake|wifi on", 0, '"off": no wake sync')
+    check_log(added, r"sync wake(:| \()|wifi on", 0, '"off": no wake sync')
+    check_log(added, r"sync wake skipped: Wi-Fi off$", 1, "the skipped wake sync's cause")
     no_notice(log)
 
     log, added = run("readerhub-book-wake-fail", CROSSPOINT_SIM_WIFI_CONNECT="fail")
@@ -868,6 +871,8 @@ def refused_token(env):
     sim("dev/scenarios/readerhub-token.txt", env, SIM_LANGUAGE="FR", READER_HUB_TOKEN="wrong")
     held = list((OUT / "sim/readerhub-token/sd").glob(".reader-hub/*.epub"))
     assert not held, f"downloaded with a refused token: {held}"
+    check_log(sync_log("readerhub-token"), r"sync request failed: HTTP 401$", 2,
+              "a refused token leaves its HTTP code, at entering and at Sync")
     print("refused token: said so, nothing downloaded")
 
 
