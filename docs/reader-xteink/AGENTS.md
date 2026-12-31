@@ -31,7 +31,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   rules in full, process included. Never push to the `upstream` remote.
 - Upstream's technical guidance (`.agents/rules/`, memory, HAL, UI) still applies.
 - Keep the diff with upstream small. Our files: `dev/`, `mise.toml`, `docs/reader-xteink/`,
-  `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), a few lines of
+  `docs/superpowers/`, `renovate.json`, `.github/workflows/reader-xteink-release.yml` and `reader-xteink-e2e.yml`; in upstream files only the top block of `AGENTS.md` (`CLAUDE.md` is a symlink to it), a few lines of
   `platformio.ini` (below), and `.gitignore` lines. In `platformio.ini`: the `[env:simulator_x4pro]` and
   `[reader_xteink_slim]` sections appended at the end, and `extends = base, reader_xteink_slim` in `[env:x4pro]` and
   `[env:x4pro-gh_release]`: these two envs leave out the Bluetooth page turner, the Dessen apps and every interface
@@ -58,7 +58,11 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   are Conventional Commits (`ci: ...`, `feat: ...`). Upstream's `PR Formatting`, `Compile Release`, `Compile
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
-- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml` and `reader-xteink-release.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.
+- `reader-hub scenarios (simulator)` (`reader-xteink-e2e.yml`) runs `dev/e2e_readerhub.py` on every PR that changes
+  more than documentation, and on push to `main`, against reader-hub's `main`, whose commit its log shows. Six groups
+  at once on GitHub's runner; the job's summary gives the memory used. On failure the logs, `sync.log` and screenshots
+  are the `e2e-<attempt>` artifact. Not required yet: it is not one of `test-status`'s jobs.
+- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.
 
 ## Hidden features
 
@@ -390,7 +394,11 @@ Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-
 to use another clone or worktree):
 
 - `mise run e2e-readerhub [group...]`: runs the groups of scenarios below side by side on the simulator, all of them or
-  the named ones (`GROUPS` at the end of `dev/e2e_readerhub.py`). Each has its own stack, which it starts and stops
+  the named ones (`GROUPS` at the end of `dev/e2e_readerhub.py`). Against another reader-hub tree:
+  `READER_HUB_REPO=<clone or worktree> mise run e2e-readerhub`. Without mise and Nix, on a Linux host with PlatformIO
+  Core, gcc 14 or older, the SDL2, OpenSSL and curl headers, Go and Docker, and this repository's submodules:
+  `E2E_HOST=1 READER_HUB_REPO=<clone> python3 dev/e2e_readerhub.py sim` (builds the simulator itself; what CI runs).
+  `E2E_JOBS=<n>` runs at most n groups at once. Each has its own stack, which it starts and stops
   (`STACK_RUN`,
   Crocmagnon/reader-hub#132; a stack already running is neither used nor touched), and its own output,
   `dev/out/e2e/<group>/`: `run.log`, `sim/<scenario>/`. One run at a time per worktree. All the groups:
@@ -424,7 +432,8 @@ to use another clone or worktree):
   `readerhub-nowifi`; the group starts with `readerhub-token`. `position` group: `readerhub-position`,
   `readerhub-position-in` on its card after another device moved the book, `readerhub-finish`. `downloads` group:
   `readerhub-cancel`, `readerhub-sleep-during-sync`, `readerhub-slow-request`, `readerhub-sleep-budget`. `ota` group:
-  `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
+  `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release. `links` group:
+  what `mise run e2e-linkmenu` runs. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
   on its SD `readerhub-view-again` (a restart), `-missing` (Flux's files removed, no server: still Flux, empty),
   `-missing-sync` (the same with the server: Flux downloaded) and `-gone` (the group removed on the server).
   `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:

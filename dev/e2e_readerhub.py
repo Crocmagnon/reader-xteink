@@ -4,6 +4,10 @@
   mise run e2e-readerhub [group...]  simulator, all groups (GROUPS, at the end) or the named ones, side by side, each
                                      on its own stack; checks the server and the card's sync.log. Output of a group:
                                      dev/out/e2e/<group>/ (run.log, sim/<scenario>/)
+  E2E_HOST=1 python3 dev/e2e_readerhub.py sim [group...]
+                                     the same with the host's toolchain instead of mise and Nix (CI): pio, gcc, SDL2,
+                                     OpenSSL and curl headers
+E2E_JOBS=<n> runs at most n groups at once.
   mise run emu-readerhub             eink-qemu: the journey on the real binary through its Wi-Fi NAT (heap). Reuses a
                                      running stack, leaving the server as it found it, else starts and stops one
 """
@@ -18,6 +22,8 @@ sys.stdout.reconfigure(line_buffering=True)  # in order with the children's outp
 import stack  # noqa: E402  reader-hub's helpers: its device API and the sources' APIs
 
 BOOK = "Three Stories"
+HOST = os.environ.get("E2E_HOST") == "1"
+SHELL = [] if HOST else ["mise", "run", "shell", "--"]
 
 
 def stack_up() -> bool:
@@ -54,7 +60,7 @@ def sim(scenario, env, **extra):
     """One simulator scenario through mise's toolchain shell; returns its log."""
     name = Path(scenario).stem
     print(f"--- {name}")
-    subprocess.run(["mise", "run", "shell", "--", "python3", "dev/sim.py", "run", scenario], cwd=ROOT, check=True,
+    subprocess.run([*SHELL, "python3", "dev/sim.py", "run", scenario], cwd=ROOT, check=True,
                    env={**os.environ, **env, "SIM_OUT": str(OUT / "sim"), **extra})
     return (OUT / f"sim/{name}/log.txt").read_text()
 
@@ -914,6 +920,12 @@ def ota(env):
     sim("dev/scenarios/ota-check.txt", env, SIM_LANGUAGE="FR")
 
 
+def links(env):
+    """The link screen (dev/e2e_linkmenu.py)."""
+    import e2e_linkmenu
+    e2e_linkmenu.run(env)
+
+
 def emu_run(steps, env, seed):
     # eink-qemu's NAT (slirp) reaches the host's 127.0.0.1 at 10.0.2.2.
     # EMU_READER_HUB_URL: the emulator only, e.g. dev/tlstest.go's proxy (the simulator stays on plain http).
@@ -947,7 +959,7 @@ def emu(env):
 GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
           "view": view, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
           "book-wake": book_wake,
-          "book-wake-during": book_wake_during, "position": position, "downloads": downloads, "ota": ota}
+          "book-wake-during": book_wake_during, "position": position, "downloads": downloads, "ota": ota, "links": links}
 
 
 def group(name):
@@ -987,19 +999,23 @@ def suite(names):
     def group_env(name):
         return {**os.environ, "STACK_RUN": str(out / name / "stack"), "E2E_OUT": str(out / name)}
 
-    start, running, failed = time.monotonic(), {}, []
+    jobs = int(os.environ.get("E2E_JOBS") or len(names))
+    if jobs < 1:  # no group would ever start
+        sys.exit("E2E_JOBS must be at least 1")
+    start, waiting, running, failed = time.monotonic(), list(names), {}, []
     try:
         for name in GROUPS:  # all of them: a run killed with SIGKILL may have had others
             clean(out / name, group_env(name))
-        for name in names:
-            shutil.rmtree(out / name, ignore_errors=True)
-            (out / name).mkdir()
-            with (out / name / "run.log").open("w") as log:
-                running[name] = subprocess.Popen([sys.executable, __file__, "group", name], env=group_env(name),
-                                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-                                                 pass_fds=[lock.fileno()])
-        print(f"{len(names)} groups started, output in {out}/<group>/run.log")
-        while running:
+        print(f"{len(names)} groups, {min(jobs, len(names))} at once, output in {out}/<group>/run.log")
+        while waiting or running:
+            while waiting and len(running) < jobs:
+                name = waiting.pop(0)
+                shutil.rmtree(out / name, ignore_errors=True)
+                (out / name).mkdir()
+                with (out / name / "run.log").open("w") as log:
+                    running[name] = subprocess.Popen([sys.executable, __file__, "group", name], env=group_env(name),
+                                                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                                     pass_fds=[lock.fileno()])
             time.sleep(0.5)
             for name in [n for n, p in running.items() if p.poll() is not None]:
                 process = running.pop(name)
@@ -1031,6 +1047,8 @@ def main(mode, names):
         group(*names)
         return
     if mode == "sim":
+        if HOST:  # else mise's sim-build, which the task depends on
+            subprocess.run(["pio", "run", "-e", "simulator_x4pro"], cwd=ROOT, check=True)
         if failed := suite(names or GROUPS):
             sys.exit(f"FAIL e2e-readerhub sim: {', '.join(failed)}")
     else:
