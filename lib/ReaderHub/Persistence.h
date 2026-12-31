@@ -36,13 +36,13 @@ constexpr int64_t SLEEP_RETRY_S = 600;
 constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
 constexpr char ATTEMPT_STOPPED[] = "stopped";
 // Why a sleep sync is due. Age (last sync old, unknown, or clock not trusted) and Files are full syncs; Queue is short.
-// The last sync succeeded, or a reply was adopted, a minute ago or less: opening a book asks nothing again.
-constexpr int64_t OPEN_SYNC_SKIP_S = 60;
-bool syncedRecently(const SyncStatus& status, int64_t now);
-
 enum class SleepSync { None, Queue, Files, Age };
 SleepSync sleepSyncKind(const SyncStatus& status, int64_t now, size_t pendingDownloads, size_t queued);
 const char* sleepSyncReason(SleepSync kind);  // "queue, no downloads", "files", "age"; "" for None
+
+// The last sync succeeded, or a reply was adopted, a minute ago or less: opening a book asks nothing again.
+constexpr int64_t OPEN_SYNC_SKIP_S = 60;
+bool syncedRecently(const SyncStatus& status, int64_t now);
 
 // What an adopted reply records. missing: the files the reply asks to download. With files missing and no
 // downloads, the last complete sync stays as it was, and an ATTEMPT_STOPPED attempt is kept: those files
