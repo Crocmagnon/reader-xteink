@@ -72,6 +72,7 @@
 #include "readerhub/LinkQrActivity.h"
 #include "readerhub/PositionQuestionActivity.h"  // reader-hub
 #include "readerhub/ReaderHooks.h"               // reader-hub
+#include "readerhub/ReaderHubActivity.h"         // reader-hub
 #include "sync/SyncEngine.h"
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
@@ -888,7 +889,7 @@ void EpubReaderActivity::loop() {
     return;
   }
   if (!epub) {
-    finish();
+    if (!readerhub::backToList(renderer, mappedInput, bookPath)) finish();  // reader-hub
     return;
   }
 
@@ -1841,11 +1842,17 @@ bool EpubReaderActivity::skipPages(int amount) {
   return false;
 }
 
-// Failed protected open: show the standard option dialog (wrapped message)
+// Failed open: show the standard option dialog (wrapped message)
 // instead of silently falling back to the previous screen. Exact error
 // strings are set by openProtectedBook (ContentProtection.cpp).
 bool EpubReaderActivity::handleLoadFailure() {
-  if (loadProtectionError.empty()) return false;
+  if (loadProtectionError.empty()) {
+    const char* options[1] = {I18N.get(StrId::STR_OK_BUTTON)};
+    // The popup closes on OK as on Back, and loop() leaves.
+    loadFailurePopup.showMessage("", I18N.get(StrId::STR_BOOK_OPEN_FAILED), options, 1, 0, [](int) {});
+    requestUpdate();
+    return true;
+  }
   const std::string& perr = loadProtectionError;
   StrId msg = StrId::STR_DRM_PROTECTED_FILE;
   bool offerSync = false;

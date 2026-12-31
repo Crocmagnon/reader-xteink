@@ -483,7 +483,8 @@ to use another clone or worktree):
   update check), `readerhub-book-status*` (below),
   `readerhub-offline` (on a new `readerhub-e2e` card, `READER_HUB_URL` on a closed port: "Serveur
   injoignable", a held book still opens and turns pages), `readerhub-end-of-book` (the same SD and port: a page turn on the
-  end screen of a document opened from the list goes back to it), `readerhub-home` (the same SD and port, the Home key's tap set
+  end screen of a document opened from the list goes back to it), `readerhub-broken-book` (the same with the books cut
+  short: "Impossible d'ouvrir ce livre.", OK goes back to the list), `readerhub-home` (the same SD and port, the Home key's tap set
   to reader-hub: Home to the screen, from a document opened from the list, under its text
   settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-wake-sleep` then
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
