@@ -99,7 +99,7 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
     return true;
   });
   LOG_INF(TAG, "firmware check: HTTP %d (current %s, board %s)", code, CROSSPOINT_VERSION, board.c_str());
-  logToCard("update check: HTTP " + std::to_string(code) + " (current " CROSSPOINT_VERSION ")");
+  logToCard("update check: HTTP " + std::to_string(code) + " (current " + CROSSPOINT_VERSION + ")");
   if (code == 404) return NO_UPDATE;
   if (code != 200) return statusError(code);
   if (!http->responseComplete()) return HTTP_ERROR;
