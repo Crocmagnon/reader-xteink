@@ -35,6 +35,10 @@ constexpr int64_t SLEEP_RETRY_S = 600;
 constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
 constexpr char ATTEMPT_STOPPED[] = "stopped";
 // Why a sleep sync is due. Age (last sync old, unknown, or clock not trusted) and Files are full syncs; Queue is short.
+// The last sync succeeded a minute ago or less: opening a book asks nothing again.
+constexpr int64_t OPEN_SYNC_SKIP_S = 60;
+bool syncedRecently(const SyncStatus& status, int64_t now);
+
 enum class SleepSync { None, Queue, Files, Age };
 SleepSync sleepSyncKind(const SyncStatus& status, int64_t now, size_t pendingDownloads, size_t queued);
 const char* sleepSyncReason(SleepSync kind);  // "queue, no downloads", "files", "age"; "" for None

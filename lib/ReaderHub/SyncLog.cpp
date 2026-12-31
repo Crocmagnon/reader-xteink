@@ -13,6 +13,8 @@ const char* triggerName(const SyncTrigger trigger) {
       return "auto";
     case SyncTrigger::Wake:
       return "wake";
+    case SyncTrigger::Open:
+      return "open";
     case SyncTrigger::Sleep:
       break;
   }

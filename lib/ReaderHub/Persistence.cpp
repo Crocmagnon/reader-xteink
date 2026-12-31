@@ -7,6 +7,11 @@
 
 namespace readerhub {
 
+bool syncedRecently(const SyncStatus& status, const int64_t now) {
+  const int64_t age = now - status.lastAttemptTime;
+  return status.lastAttemptOutcome == "ok" && status.lastAttemptTime > 0 && age >= 0 && age <= OPEN_SYNC_SKIP_S;
+}
+
 SleepSync sleepSyncKind(const SyncStatus& status, const int64_t now, const size_t pendingDownloads,
                         const size_t queued) {
   if (status.lastSyncTime <= 0 || now <= 0 || now < status.lastSyncTime) return SleepSync::Age;

@@ -1,5 +1,5 @@
 # Through dev/slow_proxy.py sync: the book closed during its sync, the reader-hub screen's sync asked, the book
-# reopened during that one: the position the first sync received is never asked about.
+# reopened during that one: it stops, the book's own sync runs and asks. Dismissed.
 0:WAIT:Entering activity: Home
 800:ENTER
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
@@ -20,5 +20,8 @@
 800:ENTER
 0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
 0:WAIT:sync outcome: stopped
-3000:SHOT
-3500:QUIT
+0:WAIT:Entering activity: PositionQuestion
+1000:SHOT
+1500:BACK
+0:WAIT:received position, rev \d+: dismissed
+1000:QUIT

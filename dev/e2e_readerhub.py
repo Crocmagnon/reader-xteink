@@ -449,9 +449,12 @@ class Card:
     def __init__(self, env, sd):
         self.env, self.sd = env, sd
 
-    def run(self, scenario, proxy=None, settings=None, keep=True, files=None, **env):
-        """files: written on the card first, {path: content}; env: added to the simulator's."""
+    def run(self, scenario, proxy=None, settings=None, keep=True, files=None, synced=0, **env):
+        """files: written on the card first, {path: content}; env: added to the simulator's. synced: seconds since
+        the card's last sync attempt; 0, opening the book starts none (the scenarios ask for theirs)."""
         seed = card_copy("book", self.sd)
+        subprocess.run([sys.executable, "dev/readerhub_age.py", str(seed), str(synced), "attempt"], cwd=ROOT,
+                       check=True)
         for path, content in (files or {}).items():
             (seed / path).parent.mkdir(exist_ok=True)
             (seed / path).write_text(json.dumps(content))
@@ -584,12 +587,23 @@ def book_question(env):
 
     other = (1, 0.5)
     move_elsewhere(env, *other)
-    log = card.run("readerhub-book-unanswered", proxy="8")
+    log = card.run("readerhub-book-reopen", proxy="8")
     received = re.findall(r"^\[\d+\] .*newer position from another device", log, re.M)
-    assert len(received) == 1, "the first sync received no position"
-    assert "PositionQuestion" not in log and "position from another device: spine" not in log
+    assert len(received) == 2, "not one position received by the first sync, one by the reopening's"
+    assert answers_logged(log) == ["dismissed"]
+    assert log.index("sync outcome: stopped") < log.index("Entering activity: PositionQuestion")
     assert same_position(server_position(), other), server_position()
-    print("unanswered: no question nor jump at the reopening")
+    print("reopened during the list's sync: its own sync asks")
+
+    other = (1, 0.8)
+    move_elsewhere(env, *other)
+    history = (card.sd / ".reader-hub/sync.log").read_text()
+    log = card.run("readerhub-book-open", synced=120, keep=False)
+    added = sync_log("readerhub-book-open")[len(history):]
+    check_log(added, r"sync open \(book open, no downloads\)$", 1, "a sync at the opening, from Home")
+    assert answers_logged(log) == ["dismissed"]
+    assert same_position(server_position(), other), server_position()
+    print("opened from Home: the question")
 
     other = (2, 1.0)  # the last page, for book_end
     move_elsewhere(env, *other)
@@ -670,7 +684,7 @@ def book_wake(env):
 
     log, added = run("readerhub-book-wake-quiet", woken=False)
     assert "Entering activity: EpubReader" in log
-    check_log(added, r"sync wake|wifi on", 0, "not a wake: no sync")
+    check_log(added, r"sync wake|sync open|wifi on", 0, "not a wake: no sync")
     assert "wake sync" not in log
     no_notice(log)
 

@@ -84,6 +84,9 @@ void runJoin(const char* reason) {
   joinPass.store(false);
 }
 
+// The syncs a book starts by itself: capped, and the radio their join switched on goes off after them.
+bool isShort(const SyncTrigger trigger) { return trigger == SyncTrigger::Wake || trigger == SyncTrigger::Open; }
+
 // False when it returned before sync().
 bool runPass(const SyncTrigger trigger, const uint32_t book) {
   HubConfig config;
@@ -126,7 +129,7 @@ bool runPass(const SyncTrigger trigger, const uint32_t book) {
                                           shown.phase = phase;
                                           shown.startedMs = millis();
                                         },
-                                    .deadline = trigger == SyncTrigger::Wake ? millis() + SHORT_SYNC_BUDGET_MS : 0,
+                                    .deadline = isShort(trigger) ? millis() + SHORT_SYNC_BUDGET_MS : 0,
                                     .downloads = book == 0,
                                     .detail = book == 0 ? "" : "book open, no downloads"});
   HubLock lock;
@@ -145,7 +148,7 @@ void taskMain(void*) {
     if (!join) again = false;
     portEXIT_CRITICAL(&passLock);
 
-    bool wakeSynced = false;  // this pass was a wake's and reached sync()
+    bool shortSynced = false;  // this pass was a wake's or an opening's and reached sync()
     if (join) {
       runJoin(join);
     } else if (mustStop(book)) {
@@ -158,7 +161,7 @@ void taskMain(void*) {
       }
     } else {
       syncPass.store(true);
-      wakeSynced = runPass(trigger, book) && trigger == SyncTrigger::Wake;
+      shortSynced = runPass(trigger, book) && isShort(trigger);
       syncPass.store(false);
     }
     // Only a stop for sleep or the USB drive drops a pass asked meanwhile here; one asked before a screen stop is
@@ -174,7 +177,7 @@ void taskMain(void*) {
     portEXIT_CRITICAL(&passLock);
     if (!more) {
       if (asked) LOG_INF(TAG, "sync worker: stop asked, the pass asked meanwhile is dropped");
-      if (wakeSynced && !asked) wifi::wakeSyncEnded();
+      if (shortSynced && !asked) wifi::wakeSyncEnded();
       break;
     }
     LOG_INF(TAG, "sync worker: one more pass");

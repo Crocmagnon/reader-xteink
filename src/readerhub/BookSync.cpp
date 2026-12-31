@@ -20,9 +20,12 @@ bool onPage(const Section& section, const int spine, const Jump& jump) {
 
 }  // namespace
 
-void BookSync::opened(const std::string& path) { wake = takeWake(path); }
+void BookSync::opened(const std::string& path) {
+  pending = takeOpening(path);
+  interrupted = worker::running();
+}
 
-bool BookSync::due() const { return wanted || ((wake || asked) && !worker::running()); }
+bool BookSync::due() const { return wanted || ((pending != Opening::None || asked) && !worker::running()); }
 
 bool BookSync::expire() {
   if (notice.empty() || millis() - noticeAt < ReaderUtils::BOOKMARK_MESSAGE_DURATION_MS) return false;
@@ -54,7 +57,7 @@ BookSync::Step BookSync::step(const std::shared_ptr<Epub>& epub, const Section& 
   if (spine != shownSpine || section.currentPage != shownPage) return {};
   if (wanted) {
     wanted = false;
-    wake = false;
+    pending = Opening::None;
     asked = true;
     found.reset();
     syncFromBook(epub, &section, here);
@@ -62,10 +65,9 @@ BookSync::Step BookSync::step(const std::shared_ptr<Epub>& epub, const Section& 
     return {true, std::nullopt};
   }
   if (worker::running()) return {};
-  if (wake) {
-    wake = false;
-    // The page is not queued: it was at sleep.
-    if (!syncOnWake()) return {};
+  if (pending != Opening::None) {
+    // The page is not queued: it was at sleep, or at the last closing.
+    if (!syncOnOpening(std::exchange(pending, Opening::None), interrupted)) return {};
     asked = true;
     found.reset();
     say(tr(STR_RH_SYNCING));

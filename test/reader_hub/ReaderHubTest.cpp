@@ -95,6 +95,19 @@ TEST(Wire, NonFiniteFractionStaysValidJson) {
   EXPECT_NE(encodeSyncRequest({u}, {}, {}).find(R"("fraction":1,)"), std::string::npos);
 }
 
+TEST(OpenSync, NotAgainForAMinuteAfterASuccess) {
+  SyncStatus status;
+  status.lastAttemptTime = 1800000000;
+  status.lastAttemptOutcome = "ok";
+  EXPECT_TRUE(syncedRecently(status, 1800000000));
+  EXPECT_TRUE(syncedRecently(status, 1800000000 + 60));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 + 61));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 - 1));  // the clock went back
+  status.lastAttemptOutcome = "stopped";
+  EXPECT_FALSE(syncedRecently(status, 1800000000));
+  EXPECT_FALSE(syncedRecently(SyncStatus{}, 0));
+}
+
 TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
   const int64_t last = 1'800'000'000;
   const SyncStatus synced{last, "ok"};

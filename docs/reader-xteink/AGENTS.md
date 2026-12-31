@@ -372,11 +372,11 @@ spent still joining count as no network. An update is marked sent, and the mark 
 after the server took it does not let a later position replace it. The log line and `sync.log` say why it was due (`sync
 sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or off and each pause change is a line of
 `/.reader-hub/sync.log` (local time), as are the causes of a failure (the HTTP code of the request or of a download), a
-skipped sleep sync that leaves something to send (`sync sleep skipped: …`), a skipped wake sync and the firmware
+skipped sleep sync that leaves something to send (`sync sleep skipped: …`), a skipped wake or opening sync and the firmware
 update's check and install; past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
 Sync band (design: `docs/superpowers/specs/2026-12-29-sync-banner-design.md`): the notices of a sync from a book, at
-wake and at sleep are a white band at the bottom of the screen, over the status bar, drawn by `src/readerhub/Band.cpp`.
+its opening or wake, and at sleep are a white band at the bottom of the screen, over the status bar, drawn by `src/readerhub/Band.cpp`.
 In the reader, the band and the question are drawn without a complete refresh, except on a page with a gray image and
 for the reader's periodic cleaning. At sleep, whether a sync is due is decided before the sleep screen is drawn: the
 screen shows "Synchronisation…", then is drawn again once with the result, the radio off, before deep sleep (log: `sleep
@@ -410,6 +410,12 @@ Without CrossPoint's own reading position (`progress.bin`: cache cleared, new fi
 on the last position read here, kept in `state.bin`; log `position read here: ...`. If it cannot be mapped to the
 file, the book opens at its start, which is neither saved in `progress.bin` nor sent while the reader stays there,
 however often it is reopened.
+
+Sync at opening: opening a reader-hub book (list, Home, file browser) starts the same short sync once the page is shown,
+`sync open (book open, no downloads)`, under the same conditions, and none when the last sync succeeded a minute ago or
+less (`syncedRecently`). A sync running as the book opens is not counted on: it stops for the book (a list pass, for
+memory) and the book's own sync follows. Not at the device's own reopenings (`noteReopen()`: after a restart, a flash or
+a crash, the click sleep's repaint).
 
 A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
@@ -493,11 +499,12 @@ to use another clone or worktree):
   the book closed) and `-other` (another book stops it; its SD is not passed on). `book-question`: `-go` (the question,
   "Y aller",
   closing queues nothing, a page back is then taken by the server), `-stay` ("Rester ici": the server ends on the page
-  here), `-dismiss` (tap outside, then Back: nothing moves, each sync asks again); through the proxy, `-unanswered`
-  (closed during its sync and reopened during the reader-hub screen's: no question; it does not guard the worker's
-  `candidate.reset()` calls, as the reader's `BookSync` dies with the book) and `-held` (with
+  here), `-dismiss` (tap outside, then Back: nothing moves, each sync asks again); `-open` (from Home, the last sync two
+  minutes old: the opening's sync asks); through the proxy, `-reopen` (closed during its sync and reopened during the
+  reader-hub screen's: that one stops, the book's own sync asks) and `-held` (with
   `touchReaderControls` 0, a finger held while the question opens: its release answers nothing); `-end` (no sync entry
-  in the end screen's menu). A tap during the question's refresh is not covered: the simulator refreshes at once. Then
+  in the end screen's menu). The card scenarios date the card's last sync to now, so that opening the book starts no
+  sync of its own, except `-open` and `-reopen`. A tap during the question's refresh is not covered: the simulator refreshes at once. Then
   the sync at wake, `readerhub-book-wake*`, in two groups: `-wake-sleep` makes a card asleep in the book, from which
   every other one of its group starts, woken. `book-wake`: `-wake` (nothing new: no question, the radio off within 4 s),
   `-wake-quiet` (no wake, or position
