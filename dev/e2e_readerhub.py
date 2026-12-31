@@ -1080,8 +1080,10 @@ def book_annotations(env):
     sd = OUT / "sim/readerhub-annotations/sd"
     current = f"{d['id']}-{d['file']}"
     assert not (sd / ".reader-hub" / older).exists(), "the older version is still on the card"
-    stores = [p for p in sd.glob(".crosspoint/clippings/*.bin") if current.encode() in p.read_bytes()]
-    assert stores, "no highlight on the new version"
+    # The reader draws it again once the new version is open (the store's name is a hash of the path).
+    log = (sd.parent / "log.txt").read_text()
+    reopened = log.partition("bookmarks carried to")[2]
+    assert "highlighted_words=1" in reopened, "no highlight on the new version"
     marks = sd / f".crosspoint/bookmarks/.reader-hub_{current}.json"
     assert marks.exists() and json.loads(marks.read_text())["bookmarks"], "no bookmark on the new version"
     print("annotations: the highlight and the bookmark are on the new version")
