@@ -177,7 +177,7 @@ void taskMain(void*) {
     portEXIT_CRITICAL(&passLock);
     if (!more) {
       if (asked) LOG_INF(TAG, "sync worker: stop asked, the pass asked meanwhile is dropped");
-      if (shortSynced && !asked) wifi::wakeSyncEnded();
+      if (shortSynced && !asked) wifi::wakeSyncEnded(trigger == SyncTrigger::Open ? "open" : "wake");
       break;
     }
     LOG_INF(TAG, "sync worker: one more pass");

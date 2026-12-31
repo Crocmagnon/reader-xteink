@@ -601,6 +601,7 @@ def book_question(env):
     log = card.run("readerhub-book-open", synced=120, keep=False)
     added = sync_log("readerhub-book-open")[len(history):]
     check_log(added, r"sync open \(book open, no downloads\)$", 1, "a sync at the opening, from Home")
+    check_log(added, r"wifi off: open", 1, "the radio goes off once the opening sync ended")
     assert answers_logged(log) == ["dismissed"]
     assert same_position(server_position(), other), server_position()
     print("opened from Home: the question")
