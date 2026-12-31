@@ -1000,6 +1000,8 @@ def suite(names):
         return {**os.environ, "STACK_RUN": str(out / name / "stack"), "E2E_OUT": str(out / name)}
 
     jobs = int(os.environ.get("E2E_JOBS") or len(names))
+    if jobs < 1:  # no group would ever start
+        sys.exit("E2E_JOBS must be at least 1")
     start, waiting, running, failed = time.monotonic(), list(names), {}, []
     try:
         for name in GROUPS:  # all of them: a run killed with SIGKILL may have had others
