@@ -30,6 +30,8 @@ bool isHubBook(const std::string& path);
 // (hasProgress false: cache cleared, new file version), the last one read here (jumpToLastRead). Changes nothing:
 // the reader calls positionLanded() once the page is shown and saved, so a crash before that keeps the old base.
 std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub, bool hasProgress);
+// The position read here could not be shown at the last opening: the book was opened at its start.
+bool isUnplaced(const std::string& path);
 // Adopts that position (ReaderHubClient::positionLanded) and saves the state.
 void positionLanded(const std::shared_ptr<Epub>& epub, int64_t rev);
 

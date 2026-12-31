@@ -158,6 +158,11 @@ std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>& epub, const 
   return jump;
 }
 
+bool isUnplaced(const std::string& path) {
+  std::string doc, version;
+  return parseBookPath(path, doc, version) && doc == unplacedDoc;
+}
+
 void positionLanded(const std::shared_ptr<Epub>& epub, const int64_t rev) {
   std::string doc, version;
   // Revision 0: the position read here, shown again, nothing to adopt.

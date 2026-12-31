@@ -59,6 +59,7 @@ struct FakeStorage {
 struct Epub {
   int textSpine = 0;
   std::string getCachePath() const { return "/cache"; }
+  std::string getPath() const { return "/book.epub"; }
   int getSpineItemsCount() const { return 5; }
   int getSpineIndexForTextReference() const { return textSpine; }
 };
@@ -100,6 +101,8 @@ struct PendingJump {
 };
 std::optional<PendingJump> pendingJump;
 std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>&, bool) { return std::exchange(pendingJump, std::nullopt); }
+bool unplaced = false;
+bool isUnplaced(const std::string&) { return unplaced; }
 int64_t landedRev = 0;
 int landings = 0;
 void positionLanded(const std::shared_ptr<Epub>&, int64_t rev) {
@@ -194,6 +197,17 @@ void check(const int textSpine) {
   Storage.file.reset();
   assert(at(open(textSpine), textSpine, 0));
   assert(Storage.file == saved(textSpine, 0, 10));
+
+  // reader-hub: the start is not saved while the position read here cannot be shown, until the reader moves.
+  Storage.file.reset();
+  readerhub::unplaced = true;
+  EpubReaderActivity lost = open(textSpine);
+  assert(at(lost, textSpine, 0) && !Storage.file);
+  lost.show(textSpine, 1);
+  assert(Storage.file == saved(textSpine, 1, 10));
+  lost.show(textSpine, 0);
+  assert(Storage.file == saved(textSpine, 0, 10));
+  readerhub::unplaced = false;
 
   // Every accepted size is restored; paging back to the opening page is saved.
   for (const size_t size : {4, 6, 10}) {

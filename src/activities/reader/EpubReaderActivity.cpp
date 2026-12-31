@@ -2431,6 +2431,8 @@ bool EpubReaderActivity::saveProgress(int spineIndex, int currentPage, int pageC
     LOG_ERR("ERS", "Saved position could not be read; keeping it");
     return true;
   }
+  // reader-hub: no start saved over a position read here that cannot be shown, for later openings to know it.
+  if (spineIndex == fallbackSpineIndex && currentPage == 0 && readerhub::isUnplaced(epub->getPath())) return true;
   // The book's confirmed last page saves the end-of-book position, which Home shows as 100%.
   const bool atEnd =
       spineIndex >= epub->getSpineItemsCount() ||

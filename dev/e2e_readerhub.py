@@ -781,6 +781,39 @@ def cache_clear(env):
     assert after == before, f"server position (rev, place) {before} became {after}"
     assert not re.search(r"closed: spine \d+", log), "closing the reopened book queued a position"
     print(f"cache cleared: the server keeps spine {before[1][0]} fraction {before[1][1]:.4f}")
+    cache_unplaced(env, card)
+
+
+def cache_unplaced(env, card):
+    """The position read here cannot be shown: the start is not sent until a page is turned, however often reopened."""
+    seed = card_copy("unplaced", card)
+    for progress in seed.glob(".crosspoint/epub_*/progress.bin"):
+        progress.unlink()
+    misplace(seed, manifest_doc(BOOK)["file"])
+    rev = position_rev()
+    log = sim("dev/scenarios/readerhub-cache-unplaced.txt", env, SIM_SD_SEED=str(seed))
+    closed = re.findall(r"closed: spine (\d+) fraction ([0-9.]+), \d+ queued", log)
+    assert len(closed) == 1, f"only the close after the page turn queues a position: {closed}"
+    assert position_rev() == rev + 1 and same_position(server_position(), queued_page(log, "closed")), \
+        (server_position(), closed)
+    print(f"unplaced position: nothing sent until the page turn, then spine {closed[0][0]} fraction {closed[0][1]}")
+
+
+def misplace(sd, file):
+    """Moves state.bin's positions in that file version past the book's end, checksum (FNV-1a) redone."""
+    path = sd / ".reader-hub/state.bin"
+    data = bytearray(path.read_bytes())
+    # A position: format 1, the file version, then the spine.
+    head = struct.pack("<iI", 1, len(file)) + file.encode()
+    found = [m.end() for m in re.finditer(re.escape(head), bytes(data))]
+    assert found, "no position of this file in state.bin"
+    for at in found:
+        struct.pack_into("<i", data, at, 99)
+    checksum = 2166136261
+    for byte in data[:-4]:
+        checksum = ((checksum ^ byte) * 16777619) & 0xFFFFFFFF
+    struct.pack_into("<I", data, len(data) - 4, checksum)
+    path.write_bytes(data)
 
 
 def journey(env):

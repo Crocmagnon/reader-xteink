@@ -399,7 +399,8 @@ sleep is in RTC memory, which the simulator loses.
 
 Without CrossPoint's own reading position (`progress.bin`: cache cleared, new file version), a reader-hub book opens
 on the last position read here, kept in `state.bin`; log `position read here: ...`. If it cannot be mapped to the
-file, the book opens at its start, which is not sent while the reader stays there.
+file, the book opens at its start, which is neither saved in `progress.bin` nor sent while the reader stays there,
+however often it is reopened.
 
 A received position is adopted only once it is on screen and saved, at an opening as after "Y aller": the reader
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
@@ -459,7 +460,9 @@ to use another clone or worktree):
   on its SD `readerhub-view-again` (a restart), `-missing` (Flux's files removed, no server: still Flux, empty),
   `-missing-sync` (the same with the server: Flux downloaded) and `-gone` (the group removed on the server).
   `cache` group: `readerhub-cache-clear` (on a new `readerhub-e2e`
-  card, clear the reading cache from the settings, open the book and close it: the server's position is unchanged).
+  card, clear the reading cache from the settings, open the book and close it: the server's position is unchanged;
+  `readerhub-cache-unplaced`: on a copy of that card without `progress.bin` and with the position in `state.bin` moved
+  past the book's end, open and close it twice: nothing is sent until a page is turned).
   `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
   `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
   two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per

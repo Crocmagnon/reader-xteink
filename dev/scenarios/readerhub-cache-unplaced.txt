@@ -1,0 +1,29 @@
+# A reader-hub book without progress.bin whose position read here the file cannot hold (dev/e2e_readerhub.py's
+# cache_clear()): it opens at its start. Opened and closed twice, then opened again and a page turned.
+0:WAIT:Entering activity: Home
+# The continue reading card.
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:position read here not mappable
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:BACK
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:BACK
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:RIGHT
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1500:BACK
+0:WAIT:Entering activity: Home
+# Into reader-hub, whose sync sends what was queued.
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:sync outcome: ok
+500:QUIT
