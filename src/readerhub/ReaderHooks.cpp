@@ -358,7 +358,7 @@ void planSleepSync(const bool band) {
     if (!allowed) {
       LOG_INF(TAG, "sleep sync skipped: network not allowed");
     } else {
-      client.held = reconcileHeldFiles(client.manifest);
+      client.held = reconcileHeldFiles(client.manifest, {open});
       const int64_t now = trustedtime::trustedNow();
       const size_t pending = client.pendingDownloads(open);
       const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;

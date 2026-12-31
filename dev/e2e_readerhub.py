@@ -1069,11 +1069,29 @@ def emu(env):
     reset()
 
 
+def book_annotations(env):
+    """Highlights and bookmarks made on a version of a document follow it to the next one."""
+    card = card_copy("annotations", read_book(env))
+    d = manifest_doc(BOOK)
+    older = f"{d['id']}-{'0' * 64}.epub"
+    (card / f".reader-hub/{d['id']}-{d['file']}.epub").rename(card / ".reader-hub" / older)
+    (card / ".reader-hub/settings.json").write_text(json.dumps({"wifi": "off"}))
+    sim("dev/scenarios/readerhub-annotations.txt", env, SIM_SD_SEED=str(card), SIM_LANGUAGE="FR")
+    sd = OUT / "sim/readerhub-annotations/sd"
+    current = f"{d['id']}-{d['file']}"
+    assert not (sd / ".reader-hub" / older).exists(), "the older version is still on the card"
+    stores = [p for p in sd.glob(".crosspoint/clippings/*.bin") if current.encode() in p.read_bytes()]
+    assert stores, "no highlight on the new version"
+    marks = sd / f".crosspoint/bookmarks/.reader-hub_{current}.json"
+    assert marks.exists() and json.loads(marks.read_text())["bookmarks"], "no bookmark on the new version"
+    print("annotations: the highlight and the bookmark are on the new version")
+
+
 # Each runs on its own stack: scenarios that need what another left, card or server, go in the same group. The suite
 # lasts as long as the longest group plus a stack's start (about 35 s).
 GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
-          "view": view, "cache": cache_clear, "series": series, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
-          "book-wake": book_wake,
+          "view": view, "cache": cache_clear, "series": series, "sleep-band": sleep_band,
+          "book-sync": book_sync, "book-question": book_question, "book-wake": book_wake, "book-annotations": book_annotations,
           "book-wake-during": book_wake_during, "position": position, "downloads": downloads, "ota": ota, "links": links}
 
 

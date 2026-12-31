@@ -16,12 +16,12 @@
 #include <memory>
 #include <vector>
 
+#include "Annotations.h"
 #include "HubSession.h"
 #include "Storage.h"
 #include "WifiManager.h"
 #include "certs.h"
 #include "network/WifiPowerSaveGuard.h"
-#include "util/BookCacheUtils.h"
 
 #define TAG "RHUB"
 
@@ -137,7 +137,7 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
   size_t knownDocuments;
   {
     HubLock lock(session);
-    lock.client().held = reconcileHeldFiles(lock.client().manifest);
+    lock.client().held = reconcileHeldFiles(lock.client().manifest, protectedDocs);
     knownDocuments = lock.client().manifest.documents.size();
   }
   auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
@@ -245,7 +245,11 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
     HubLock lock(session);
     auto& held = lock.client().held;
     const auto previous = held.find(doc);
-    if (previous != held.end() && previous->second != version) removeBookFile(filePath(doc, previous->second));
+    if (previous != held.end() && previous->second != version) {
+      // A book may be opening on the previous version: the next reconcile hands over.
+      if (stop()) return SyncOutcome::Stopped;
+      removeSupersededFile(filePath(doc, previous->second), filePath(doc, version));
+    }
     [[maybe_unused]] PsramFirst psram;
     held[doc] = version;
   }

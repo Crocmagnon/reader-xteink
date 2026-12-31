@@ -1,0 +1,51 @@
+# Highlights and bookmarks across a new version of a document. dev/e2e_readerhub.py (mise run e2e-readerhub
+# book-annotations) renames the card's copy of "Three Stories" to an older version and runs this with SIM_LANGUAGE=FR and
+# the Wi-Fi "off": highlight and bookmark that version, Sync (which downloads the current one), open it again.
+0:WAIT:Entering activity: Home
+# No continue reading card (the recent book is gone): Browse Files, reader-hub.
+500:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:SCREEN: .*Livres \|.*Three Stories
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:\[ERS\] Page render
+# Long press on a word, then Confirm: highlighted.
+1000:TAP:100,300,1200
+0:WAIT:Entering activity: ClipSelection
+1000:ENTER
+0:WAIT:SCREEN: .*Extrait enregistré
+1500:SHOT
+# Long press on another word, then the Bookmark action.
+2000:TAP:100,500,1200
+0:WAIT:Entering activity: ClipSelection
+800:SHOT
+# The action bar over the word: Highlight, Bookmark.
+1100:TAP:233,443
+0:WAIT:SCREEN: .*Marque-page ajouté
+1500:BACK
+0:WAIT:closed: spine
+0:WAIT:Entering activity: ReaderHub
+# Back on the book's row; up to Sync.
+500:UP
+800:UP
+1100:UP
+1400:UP
+1700:ENTER
+0:WAIT:sync outcome: ok
+0:WAIT:status line: Synchronisé à \d+
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:\[ERS\] Page render
+1500:SHOT
+2000:BACK
+0:WAIT:Entering activity: ReaderHub
+500:QUIT

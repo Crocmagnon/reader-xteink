@@ -4,6 +4,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 
 #include "Persistence.h"
@@ -67,8 +68,10 @@ bool commitDownload(const std::string& doc, const std::string& version);
 
 // document id -> file version, from the file names. `.part` files are ignored. If a crash left
 // two versions of a document, the most recently written one is held (on a tie the one the
-// manifest names) and the other is removed.
-std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest);
+// manifest names) and the other hands it its highlights and bookmarks, then is removed; both stay
+// for a protected (open) document.
+std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest,
+                                                      const std::set<std::string>& protectedDocs = {});
 void removeDocumentFiles(const std::string& doc);
 // Deletes every leftover *.part (and state.bin.tmp); run at the start of a sync.
 void removeLeftovers();

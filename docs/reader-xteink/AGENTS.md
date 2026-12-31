@@ -199,6 +199,8 @@ Scenarios (`dev/scenarios/`):
   first page comes within 1 s of the tap), `readerhub-sleep-during-sync.txt` (`SLEEP` during a download: the
   worker is stopped and joined, then the sleep sync and deep sleep). `readerhub-slow-request.txt` wants the
   proxy's `sync` mode (the sync request held 15 s): the counter shows from 10 s, redrawn every 2 s.
+- `readerhub-annotations.txt`: highlights and bookmarks across a new version of a document, run by
+  `mise run e2e-readerhub book-annotations`.
 - `readerhub-browse.txt`: the reader-hub screen's header (Sync, Search) and bar (Library and Collection dropdowns, their
   "All" entries), an ungrouped collection and a group's, hold Confirm and touch long-press, open a document
   and back to the list, a search typed on the touch keyboard (open a result, Back to the results, Back out; a title of
@@ -338,6 +340,11 @@ Configuration, Ajouter une liseuse, client CrossPoint; the page shows it once. C
 or with a card reader: the web server, plugins and Dessen apps cannot read or write it
 (`src/network/ProtectedPaths.h`). The sync joins a Wi-Fi network already saved on the device (Settings, Wi-Fi). Files
 live next to it: `<document-id>-<version>.epub` and `state.bin`.
+
+New version of a document: its highlights and bookmarks, kept per file path, are carried to the new file before the
+old one is removed (`src/readerhub/Annotations.cpp`; log `N highlights and M bookmarks carried to …`). If they cannot
+be (`annotations NOT carried to …`), the old file stays and the next sync tries again. Highlights may sit a little off
+in a text that changed much. A document that leaves the manifest still loses its highlights.
 
 Home key: Settings, Controls, Home button gestures offers reader-hub for Tap, Double Tap and Long Press
 (`readerhub::homeKeyAction`, called from `ActivityManager::loop`). It opens the reader-hub screen from any screen,

@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "Annotations.h"
 #include "util/BookCacheUtils.h"
 
 #define TAG "RHUB"
@@ -143,7 +144,8 @@ bool commitDownload(const std::string& doc, const std::string& version) {
   return !path.empty() && Storage.replaceFile((path + ".part").c_str(), path.c_str());
 }
 
-std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest) {
+std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest,
+                                                      const std::set<std::string>& protectedDocs) {
   [[maybe_unused]] PsramFirst psram;          // the result stays in client.held
   std::map<std::string, std::string> wanted;  // the manifest's version per document
   for (const auto& d : manifest.documents) wanted[d.id] = d.file;
@@ -153,14 +155,19 @@ std::map<std::string, std::string> reconcileHeldFiles(const Manifest& manifest) 
     uint32_t modified;
   };
   std::map<std::string, Best> best;
+  std::vector<std::pair<std::string, std::string>> superseded;  // document, version
   for (const auto& e : listDir()) {
     std::string doc, version;
     if (!parseDocumentFileName(e.name, doc, version)) continue;
     const auto it = best.find(doc);
     const bool wins = it == best.end() || e.modified > it->second.modified ||
                       (e.modified == it->second.modified && wanted[doc] == version);
-    if (it != best.end()) removeBookFile(filePath(doc, wins ? it->second.version : version));
+    if (it != best.end()) superseded.emplace_back(doc, wins ? it->second.version : version);
     if (wins) best[doc] = {version, e.modified};
+  }
+  // Once the winners are known: each older version hands over to the held one directly.
+  for (const auto& [doc, version] : superseded) {
+    if (!protectedDocs.count(doc)) removeSupersededFile(filePath(doc, version), filePath(doc, best[doc].version));
   }
   std::map<std::string, std::string> held;
   for (const auto& [doc, b] : best) held[doc] = b.version;
