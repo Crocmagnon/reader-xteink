@@ -395,7 +395,7 @@ to use another clone or worktree):
 - `mise run e2e-readerhub [group...]`: runs the groups of scenarios below side by side on the simulator, all of them or
   the named ones (`GROUPS` at the end of `dev/e2e_readerhub.py`). Against another reader-hub tree:
   `READER_HUB_REPO=<clone or worktree> mise run e2e-readerhub`. Without mise and Nix, on a Linux host with PlatformIO
-  Core, gcc, the SDL2, OpenSSL and curl headers, Go and Docker, and this repository's submodules:
+  Core, gcc 14 or older, the SDL2, OpenSSL and curl headers, Go and Docker, and this repository's submodules:
   `E2E_HOST=1 READER_HUB_REPO=<clone> python3 dev/e2e_readerhub.py sim` (builds the simulator itself; what CI runs).
   `E2E_JOBS=<n>` runs at most n groups at once. Each has its own stack, which it starts and stops
   (`STACK_RUN`,

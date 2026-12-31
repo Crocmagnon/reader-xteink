@@ -41,7 +41,8 @@ jobs:
     needs: changes
     # Not `== 'true'`: should `changes` fail, the scenarios run instead of passing as skipped.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: ubuntu-latest
+    # gcc 14 or older: from gcc 15 (ubuntu-26.04), C23 breaks QRCode's `typedef bool`.
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       E2E_HOST: '1'
