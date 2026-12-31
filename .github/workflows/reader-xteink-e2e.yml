@@ -1,7 +1,7 @@
 name: reader-hub scenarios (simulator)
 
 # dev/e2e_readerhub.py: the simulator against real sources and reader-hub's main branch, whose commit is in the log.
-# On main too, to fill the caches that pull requests read. Informative: not one of `test-status`'s jobs.
+# On main too, to fill the caches that pull requests read. Not one of `test-status`'s jobs: a ruleset names `e2e` on its own.
 # No `paths` filter: once required, a check that never runs would block the merge; a skipped job counts as passed.
 
 on:
