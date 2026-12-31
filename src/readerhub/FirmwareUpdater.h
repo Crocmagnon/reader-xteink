@@ -26,6 +26,9 @@ class FirmwareUpdater {
     UNAUTHORIZED,    // the device token was refused
     DIGEST_MISMATCH,
     LOW_MEMORY,
+    PREPARING,     // 503: reader-hub is downloading the package from GitHub
+    UPSTREAM,      // 502: reader-hub could not reach GitHub
+    SERVER_ERROR,  // 500
   };
 
   // GET /api/v1/firmware/latest?board=<this board>: OK with an offer, NO_UPDATE when the server has

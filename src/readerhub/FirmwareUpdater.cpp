@@ -44,6 +44,12 @@ const char* FirmwareUpdater::failureText(OtaUpdaterError error) {
       return tr(STR_RH_FIRMWARE_CORRUPT);
     case LOW_MEMORY:
       return tr(STR_DICT_LOW_MEMORY);
+    case PREPARING:
+      return tr(STR_RH_FIRMWARE_PREPARING);
+    case UPSTREAM:
+      return tr(STR_RH_FIRMWARE_UPSTREAM);
+    case SERVER_ERROR:
+      return tr(STR_RH_SERVER_ERROR);
     default:
       return nullptr;
   }
@@ -51,6 +57,23 @@ const char* FirmwareUpdater::failureText(OtaUpdaterError error) {
 namespace {
 constexpr uint32_t HTTP_TIMEOUT_MS = 15000;
 constexpr size_t MAX_OFFER_BYTES = 1024;  // the offer is about 150 bytes
+
+// The error of a status that is not the one expected. reader-kobo maps them the same way.
+FirmwareUpdater::OtaUpdaterError statusError(const int status) {
+  switch (status) {
+    case 401:
+    case 403:
+      return FirmwareUpdater::UNAUTHORIZED;
+    case 500:
+      return FirmwareUpdater::SERVER_ERROR;
+    case 502:
+      return FirmwareUpdater::UPSTREAM;
+    case 503:
+      return FirmwareUpdater::PREPARING;
+    default:
+      return FirmwareUpdater::HTTP_ERROR;
+  }
+}
 }  // namespace
 
 FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
@@ -77,8 +100,8 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
   });
   LOG_INF(TAG, "firmware check: HTTP %d (current %s, board %s)", code, CROSSPOINT_VERSION, board.c_str());
   if (code == 404) return NO_UPDATE;
-  if (code == 401 || code == 403) return UNAUTHORIZED;
-  if (code != 200 || !http->responseComplete()) return HTTP_ERROR;
+  if (code != 200) return statusError(code);
+  if (!http->responseComplete()) return HTTP_ERROR;
   FirmwareOffer parsed;
   if (!parseFirmwareOffer(body.data(), body.size(), parsed)) {
     LOG_ERR(TAG, "firmware offer rejected: %s", body.c_str());
@@ -219,9 +242,9 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
     error = INTERNAL_UPDATE_ERROR;
   } else if (oversize) {
     error = DIGEST_MISMATCH;
-  } else if (result.status == 401 || result.status == 403) {
-    error = UNAUTHORIZED;
-  } else if (result.stopped || result.aborted || !result.complete || result.status < 200 || result.status >= 300) {
+  } else if (result.status < 200 || result.status >= 300) {
+    error = statusError(result.status);
+  } else if (result.stopped || result.aborted || !result.complete) {
     error = HTTP_ERROR;
   } else if (processedSize != offer.size || !digestMatches(digest, offer.sha256)) {
     error = DIGEST_MISMATCH;

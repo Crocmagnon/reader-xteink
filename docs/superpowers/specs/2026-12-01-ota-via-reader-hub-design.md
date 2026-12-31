@@ -287,7 +287,9 @@ keeps to documents)*. What the user sees:
 2. No reader-hub config: upstream's failure screen with the reader-hub screen's hint
    (`STR_RH_NOT_CONFIGURED`). Up to date: upstream's "Pas de mise à jour". Unreachable or token
    refused: the failure screen with the reader-hub screen's texts (`STR_RH_UNREACHABLE`,
-   `STR_RH_TOKEN_REFUSED`). Existing strings only, plus one new: "Fichier corrompu" (install).
+   `STR_RH_TOKEN_REFUSED`). New: "Fichier corrompu" (install) and, at the check as at the download
+   (#136, reader-kobo's texts), one for a 503 (reader-hub is preparing the update), a 502 (it could not
+   reach GitHub) and a 500.
 3. An update: current version, new version and size in MB (`STR_SIZE`), then Cancel / Update. **No battery
    threshold** *(my call)*: an interrupted download is harmless (below), the old firmware stays.
 4. Progress: upstream's bar and bytes. Back is ignored during the download (upstream's behaviour);

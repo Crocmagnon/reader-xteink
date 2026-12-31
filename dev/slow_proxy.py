@@ -4,12 +4,14 @@ press Back during one. Prints the proxy's URL, then serves until killed.
   dev/slow_proxy.py <upstream-url> [delay-seconds, default 3]
   dev/slow_proxy.py <upstream-url> cut|norange
   dev/slow_proxy.py <upstream-url> sync [seconds, default 15]
+  dev/slow_proxy.py <upstream-url> firmware <status>
 With `sync`, the reply to POST /api/v1/sync is held instead, the server having taken the request (files are not
 held), for the elapsed counter or a sync cut short.
 With `cut`, nothing is held: a firmware download (/api/v1/firmware/<sha256>) without a Range header gets its
 headers and half its body, then the connection closes; requests with a Range pass whole. `norange` cuts the
 same way, then ignores the Range: 200 and the whole file, as a server without Range support. Both are logged on
 stderr ("cut ...", "range ...").
+With `firmware`, nothing is held and GET /api/v1/firmware/latest is answered with that status.
 """
 import re, sys, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,13 +20,17 @@ UPSTREAM = sys.argv[1].rstrip("/")
 NORANGE = sys.argv[2:3] == ["norange"]
 CUT = NORANGE or sys.argv[2:3] == ["cut"]
 SYNC = sys.argv[2:3] == ["sync"]
-DELAY = 0.0 if CUT or SYNC else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
+FIRMWARE_STATUS = int(sys.argv[3]) if sys.argv[2:3] == ["firmware"] else None
+DELAY = 0.0 if CUT or SYNC or FIRMWARE_STATUS else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 SYNC_DELAY = float(sys.argv[3]) if SYNC and len(sys.argv) > 3 else 15.0
 FIRMWARE = re.compile(r"/api/v1/firmware/[0-9a-f]{64}$")
 
 
 class Proxy(BaseHTTPRequestHandler):
     def forward(self):
+        if FIRMWARE_STATUS and self.path.startswith("/api/v1/firmware/latest"):
+            self.send_error(FIRMWARE_STATUS)
+            return
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0)) or None
         forwarded = ("authorization", "content-type") if NORANGE else ("authorization", "content-type", "range")
         headers = {k: v for k, v in self.headers.items() if k.lower() in forwarded}
