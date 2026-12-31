@@ -34,6 +34,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       base: ${{ steps.build.outputs.base }}
       sha: ${{ steps.version.outputs.sha }}
+      previous: ${{ steps.version.outputs.previous }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,6 +66,7 @@ jobs:
           echo "version $version, latest release '${latest}'"
           python3 dev/release_check.py version "$version" "$latest"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "previous=$latest" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -141,6 +143,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BASE: ${{ needs.build.outputs.base }}
           SHA: ${{ needs.build.outputs.sha }}
+          PREVIOUS: ${{ needs.build.outputs.previous }}
         run: |
           set -euo pipefail
           cd dist
@@ -150,8 +153,10 @@ jobs:
           else
             where=(--target "$SHA")
           fi
+          # GitHub's own choice of a start skips a release made from the same commit, so name it.
           gh release create "xteink-$VERSION" --draft --title "$VERSION" \
-            --notes "Based on CrossPoint $BASE" "${where[@]}" \
+            --notes "Based on CrossPoint $BASE" \
+            --generate-notes ${PREVIOUS:+--notes-start-tag "$PREVIOUS"} "${where[@]}" \
             "reader-xteink-${VERSION}-x4pro.bin" SHA256SUMS
 
       - name: Publish the release
