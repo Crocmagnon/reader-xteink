@@ -972,7 +972,8 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
       }
     }
 
-    if (group.empty() && !group.lowMemory()) {
+    // reader-hub: an elided word is not stemmed, "n’es" would give "n’" and never reach "es".
+    if (group.empty() && !group.lowMemory() && readerhub::elisionLength(cleaned) == 0) {
       std::vector<std::string> variants;
       stemVariants(cleaned, variants);
       for (const auto& variant : variants) {

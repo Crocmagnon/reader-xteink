@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -8,18 +9,18 @@
 // What to look up when the dictionary has no entry for a word with an apostrophe. Same rule as reader-kobo.
 namespace readerhub {
 
-// Length of the French elision that starts the word ("l'", "qu'"), 0 for none. Straight apostrophe, any case.
+// Bytes of the French elision that starts the word ("l'", "qu’"), 0 for none. Either apostrophe, any case.
 inline size_t elisionLength(std::string_view word) {
   constexpr std::string_view ELIDED[] = {"l", "d",  "j",     "m",      "t",      "s",     "n",
                                          "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu"};
-  const size_t apostrophe = word.find('\'');
+  const size_t apostrophe = std::min(word.find('\''), word.find("\xE2\x80\x99"));
   if (apostrophe == std::string_view::npos) return 0;
   for (const std::string_view elided : ELIDED) {
     if (elided.size() != apostrophe) continue;
     size_t i = 0;
     // Setting bit 5 lowercases an ASCII letter and maps no other byte to one.
     while (i < apostrophe && (word[i] | 0x20) == elided[i]) i++;
-    if (i == apostrophe) return apostrophe + 1;
+    if (i == apostrophe) return apostrophe + (word[apostrophe] == '\'' ? 1 : 3);
   }
   return 0;
 }

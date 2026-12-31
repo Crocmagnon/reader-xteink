@@ -12,6 +12,9 @@ Date: 2026-12-31 · Status: accepted
 The whole word first, with either apostrophe; then, for a word starting with `l d j m t s n c qu jusqu lorsqu
 puisqu quoiqu` and an apostrophe, what follows it. The book's language does not matter.
 
+A word that starts with one of these gets no English stemming while it is whole: dropping `s` or `es` leaves "n’" or
+"d’attaque", which have entries, so "es" and "attaque" would never be looked up.
+
 ## Rejected options
 
 - Falling back to the glued word ("lhomme"): it finds a proper noun.

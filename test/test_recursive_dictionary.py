@@ -777,6 +777,19 @@ int main() {
       if (!look(word) || title != found) std::fprintf(stderr, "%s -> '%s', wanted %s\n", word, title.c_str(), found);
       assert(look(word) && title == found && shown == found);
     }
+    // No English stem of the elided word: it would be found before the word behind the elision.
+    for (const char* word : {"n'", "es", "d'attaque", "attaque"}) {
+      french.cards[++offset] = word;
+      french.idx[word] = {{word, {offset, static_cast<uint32_t>(std::strlen(word)), true, false}}};
+    }
+    bool behindElision = true;
+    for (const auto& [word, found] : {std::pair{"n'es", "es"}, {"n’es", "es"}, {"N’es", "es"},
+                                      {"d'attaques", "attaque"}, {"d’attaques", "attaque"}}) {
+      if (look(word) && title == found && shown == found) continue;
+      std::fprintf(stderr, "%s -> '%s', wanted %s\n", word, title.c_str(), found);
+      behindElision = false;
+    }
+    assert(behindElision);
     // The word behind the elision keeps the words it is a form of.
     const std::string marked(1, DICTIONARY_PLAIN_HEADWORD_MARKER);
     assert(look("n'est") && title == "est" && shown == marked + "est\nest\n\n" + marked + "être\nêtre");
