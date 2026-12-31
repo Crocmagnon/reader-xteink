@@ -4,6 +4,7 @@
   "enabledManagers": ["github-actions"],
   "includePaths": [
     ".github/workflows/ci.yml",
-    ".github/workflows/reader-xteink-release.yml"
+    ".github/workflows/reader-xteink-release.yml",
+    ".github/workflows/reader-xteink-e2e.yml"
   ]
 }

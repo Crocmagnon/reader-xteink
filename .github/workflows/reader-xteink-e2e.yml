@@ -1,0 +1,159 @@
+name: reader-hub scenarios (simulator)
+
+# dev/e2e_readerhub.py: the simulator against real sources and reader-hub's main branch, whose commit is in the log.
+# On main too, to fill the caches that pull requests read. Informative: not one of `test-status`'s jobs.
+# No `paths` filter: once required, a check that never runs would block the merge; a skipped job counts as passed.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: reader-xteink-e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Look for changes other than documentation
+        id: diff
+        run: |
+          set -euo pipefail
+          # --no-renames: code moved to docs/ is listed at its old path too.
+          files="$(git diff --no-renames --name-only HEAD^1 HEAD)"
+          echo "$files"
+          if grep -qvE '\.md$|^docs/' <<<"$files"; then code=true; else code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  e2e:
+    needs: changes
+    # Not `== 'true'`: should `changes` fail, the scenarios run instead of passing as skipped.
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      E2E_HOST: '1'
+      E2E_JOBS: '4'
+      READER_HUB_REPO: ${{ github.workspace }}/reader-hub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Crocmagnon/reader-hub
+          ref: main
+          path: reader-hub
+          persist-credentials: false
+
+      - name: Show reader-hub's commit
+        run: git -C reader-hub log -1 --format='reader-hub %H %cI %s'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: reader-hub/go.mod
+          cache-dependency-path: reader-hub/go.sum
+
+      - name: Install the simulator's libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libsdl2-dev libssl-dev libcurl4-openssl-dev
+
+      - name: Install PlatformIO Core
+        run: |
+          uv pip install --system -U https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip \
+            -r requirements.txt
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio
+          key: pio-sim-v1-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-sim-v1-${{ runner.os }}-
+
+      - name: Cache the simulator build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # project.checksum and the SCons signatures, as for the firmware build (ci.yml).
+          path: |
+            .pio/build
+            .pio/libdeps
+            .cache/.sconsign*.dblite
+          key: sim-build-v1-${{ runner.os }}-${{ github.sha }}
+          restore-keys: sim-build-v1-${{ runner.os }}-
+
+      - name: Cache Readeck and Miniflux
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: reader-hub/dev/stack/.cache
+          key: stack-${{ runner.os }}-${{ hashFiles('reader-hub/dev/stack/up.sh') }}
+
+      # Before the stacks start: they wait a limited time for their containers.
+      - name: Pull the images and build
+        run: |
+          set -euo pipefail
+          # shellcheck source=/dev/null
+          source <(grep -E '^(BOOKORBIT_VERSION|POSTGRES_IMAGE)=' "$READER_HUB_REPO/dev/stack/up.sh")
+          docker pull -q "$POSTGRES_IMAGE" & postgres=$!
+          docker pull -q "ghcr.io/bookorbit/bookorbit:$BOOKORBIT_VERSION" & bookorbit=$!
+          (cd "$READER_HUB_REPO" && go build -o /dev/null ./cmd/reader-hub && go build -o /dev/null ./dev/stack/devauth)
+          pio run -e simulator_x4pro
+          wait "$postgres"
+          wait "$bookorbit"
+          # The first containers wait for the images to reach the disk.
+          sync
+
+      - name: Run the scenarios
+        # Shorter than the job's limit, which would end the job without keeping the logs.
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          # The least memory left during the run, for the job's summary.
+          (while :; do awk '/^MemAvailable/ {print $2}' /proc/meminfo; sleep 2; done) > "$RUNNER_TEMP/mem" &
+          sampler=$!
+          report() {
+            kill "$sampler"
+            awk -v total="$(awk '/^MemTotal/ {print $2}' /proc/meminfo)" \
+              'NR == 1 || $1 < min {min = $1}
+               END {printf "memory: at most %.1f of %.1f GiB used\n", (total - min) / 1048576, total / 1048576}' \
+              "$RUNNER_TEMP/mem" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          trap report EXIT
+          python3 dev/e2e_readerhub.py sim
+
+      - name: Keep the logs and screenshots
+        if: ${{ failure() || cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ github.run_attempt }}
+          include-hidden-files: true
+          path: |
+            dev/out/e2e/*/run.log
+            dev/out/e2e/*/sim/*/log.txt
+            dev/out/e2e/*/sim/*/*.png
+            dev/out/e2e/*/sim/*/sd/.reader-hub/sync.log
+          retention-days: 14
