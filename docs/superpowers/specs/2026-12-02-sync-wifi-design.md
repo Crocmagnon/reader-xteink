@@ -216,6 +216,9 @@ As reader-kobo, for `"on-demand"` and `"always"`:
   - any change of position (lifted; towards `"on-demand"` or `"always"` a sync is started if the
     reader-hub screen is shown; towards `"off"` nothing starts and the status line says
     `Wi-Fi éteint · N en attente`);
+  - four hours, by the wall clock, sleep included: the next automatic action tries again, and a new "no network" starts
+    another four hours. The pause keeps its date next to it; a clock set back since restarts the count from there, and a
+    clock never set still counts, as it runs through deep sleep;
   - a power loss.
 - **The pause survives a wake** *(designer's call)*: kept in an `RTC_NOINIT` variable with a magic
   value checked at boot, as upstream's silent-restart flags (`src/main.cpp`), so it lasts across deep sleep and upstream's reboots and ends with a power
@@ -224,7 +227,7 @@ As reader-kobo, for `"on-demand"` and `"always"`:
   (the radio stays on; the first automatic sync's join decides).
 - reader-kobo's sleep never pauses (it only interrupts the wait); on the X4 the sleep sync is an
   automatic sync like the others, so it pauses *(designer's call: this is the X4's battery defect)*.
-- No resume timer.
+- No timer wakes the device or starts a sync when the four hours end: the pause is only looked at.
 
 ### Status line
 

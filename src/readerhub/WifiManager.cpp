@@ -9,6 +9,7 @@
 #include <freertos/semphr.h>
 
 #include <atomic>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,7 @@ namespace {
 // Survives deep sleep and restarts, not a power loss: the pause ends with it.
 RTC_NOINIT_ATTR uint32_t wifiPauseMagic;
 RTC_NOINIT_ATTR uint32_t wifiPaused;
+RTC_NOINIT_ATTR int64_t wifiPausedSince;
 
 constexpr unsigned long CHECK_MS = 3000;
 constexpr unsigned long JOIN_TIMEOUT_MS = 10000;  // per network, as the sleep path
@@ -88,7 +90,11 @@ bool beginJoin(const Radio current) {
   return switchingOn;
 }
 
+// Not trustedNow(): it never goes back, and it is 0 on a clock never set.
+int64_t wallClock() { return int64_t(time(nullptr)); }
+
 void keepPause() {
+  wifiPausedSince = policy.pausedSince();
   wifiPaused = policy.paused() ? 1 : 0;
   wifiPauseMagic = PAUSE_FLAG_MAGIC;
 }
@@ -106,6 +112,17 @@ void logEvent(const std::string& text, const bool toCard = true) {
 }
 
 void logResumed(const char* why) { logEvent(std::string("automatic syncs resumed: ") + why); }
+
+// Under the mutex; the caller logs once out of it.
+bool expirePause() {
+  const bool expired = policy.expirePause(wallClock());
+  keepPause();  // the date too may have moved
+  return expired;
+}
+
+void logExpired(const bool expired) {
+  if (expired) logResumed("4 h passed");
+}
 
 // An upstream network screen or the USB drive: the radio is theirs.
 bool screenOwnsRadio() {
@@ -198,7 +215,7 @@ void begin() {
   {
     Guard guard;
     saved = settings;
-    policy = WifiPolicy(settings, pausedAtBoot);
+    policy = WifiPolicy(settings, pausedAtBoot, pausedAtBoot ? wifiPausedSince : 0);
     keepPause();
   }
   LOG_INF(TAG, "wifi position %s, idle off after %lu s%s", wifiModeName(settings.mode),
@@ -219,15 +236,18 @@ void tick() {
   bool switchOn = false;
   bool connectedElsewhere = false;
   bool changed;
+  bool expired;
   {
     static Radio shownRadio = Radio::Off;
     static int shownLevel = 0;
     Guard guard;
+    expired = expirePause();
     if (!joinInProgress) applyPolicy(now, screen, offReason, switchOn, connectedElsewhere);
-    changed = seenRadio != shownRadio || seenLevel != shownLevel;  // what the indicator shows
+    changed = expired || seenRadio != shownRadio || seenLevel != shownLevel;  // what the header and the line show
     shownRadio = seenRadio;
     shownLevel = seenLevel;
   }
+  logExpired(expired);
   if (connectedElsewhere) liftPause("connected by another screen");
   if (offReason) logEvent(std::string("wifi off: ") + offReason, screen != Screen::UsbDrive);
   if (switchOn) requestJoin(switchOnReason);
@@ -286,23 +306,29 @@ bool setMode(const WifiMode mode) {
 }
 
 Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<void()>& joining) {
-  bool switchingOn;
+  bool switchingOn = false;
+  bool expired;
+  bool allowed;
+  Radio current;
   {
     Guard guard;
     acquireSwitchedOn = false;
-    const Radio current = readRadio();
-    if (!policy.mayUseNetwork(actor, current)) {
+    expired = expirePause();
+    current = readRadio();
+    allowed = policy.mayUseNetwork(actor, current);
+    if (!allowed) {
       LOG_INF(TAG, "network not allowed: position %s%s", wifiModeName(policy.mode()),
               policy.paused() ? ", automatic syncs paused" : "");
-      return Acquire::NotAllowed;
-    }
-    if (current == Radio::Connected) {
+    } else if (current == Radio::Connected) {
       policy.useStarted(millis());
-      return Acquire::Connected;
+    } else {
+      switchingOn = beginJoin(current);
+      acquireSwitchedOn = switchingOn;
     }
-    switchingOn = beginJoin(current);
-    acquireSwitchedOn = switchingOn;
   }
+  logExpired(expired);
+  if (!allowed) return Acquire::NotAllowed;
+  if (current == Radio::Connected) return Acquire::Connected;
   if (joining) joining();
   if (joinOwned(switchingOn, actor == Actor::Gesture ? "gesture" : "auto", stop)) return Acquire::Connected;
   return stop() ? Acquire::Stopped : Acquire::NoNetwork;
@@ -336,7 +362,7 @@ void automaticNoNetwork() {
   {
     Guard guard;
     const bool before = policy.paused();
-    policy.automaticNoNetwork();
+    policy.automaticNoNetwork(wallClock());
     keepPause();
     pausedNow = !before && policy.paused();
   }
@@ -365,11 +391,19 @@ void joinPass(const char* reason, const StopCheck& stopAsked) {
 }
 
 bool allowAutomaticJoin() {
-  Guard guard;
-  if (policy.mayUseNetwork(Actor::Automatic, readRadio())) return true;
-  LOG_INF(TAG, "automatic join not allowed: position %s%s", wifiModeName(policy.mode()),
-          policy.paused() ? ", automatic syncs paused" : "");
-  return false;
+  bool expired;
+  bool allowed;
+  {
+    Guard guard;
+    expired = expirePause();
+    allowed = policy.mayUseNetwork(Actor::Automatic, readRadio());
+    if (!allowed) {
+      LOG_INF(TAG, "automatic join not allowed: position %s%s", wifiModeName(policy.mode()),
+              policy.paused() ? ", automatic syncs paused" : "");
+    }
+  }
+  logExpired(expired);
+  return allowed;
 }
 
 void automaticJoinResult(const bool joined) {

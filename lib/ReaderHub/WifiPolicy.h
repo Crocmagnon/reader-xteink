@@ -24,10 +24,13 @@ WifiSettings parseWifiSettings(std::string_view json);
 // {"wifi": "on-demand", "wifi-idle-off": 3.0}, the idle delay in minutes.
 std::string formatWifiSettings(const WifiSettings& settings);
 
-// The pause survives a wake in RTC memory, which holds garbage after a power loss: the flag counts only
+// The pause survives a wake in RTC memory, which holds garbage after a power loss: the flag and its date count only
 // next to this value.
-constexpr uint32_t PAUSE_FLAG_MAGIC = 0x52485750;  // "RHWP"
+constexpr uint32_t PAUSE_FLAG_MAGIC = 0x52485032;  // "RHP2"
 bool pauseFlagValid(uint32_t magic);
+
+// Then automatic actions are tried again; deep sleep counts.
+constexpr int64_t PAUSE_RETRY_SECONDS = 4 * 3600;
 
 // Signal bars, 1 to 3, from the RSSI in dBm; 0 (no reading) gives 0. A level changes only once the RSSI
 // is past its threshold by a few dB, so a signal near a threshold does not redraw the screen at each check.
@@ -39,7 +42,9 @@ enum class RadioAction { None, SwitchOn, SwitchOff };
 
 class WifiPolicy {
  public:
-  WifiPolicy(WifiSettings settings, bool paused) : settings(settings), pausedNow(paused) {}
+  // pausedSince and every `now` below: the wall clock in epoch seconds, set or not.
+  WifiPolicy(WifiSettings settings, bool paused, int64_t pausedSince = 0)
+      : settings(settings), pausedNow(paused), since(pausedSince) {}
 
   bool mayUseNetwork(Actor actor, Radio radio) const;
 
@@ -57,7 +62,9 @@ class WifiPolicy {
   bool offAfterUsePending() const { return offAfterUseNow; }
 
   // An automatic sync ended as "no network": no automatic action until the pause is lifted.
-  void automaticNoNetwork();
+  void automaticNoNetwork(int64_t now);
+  // True when the pause ends here, being PAUSE_RETRY_SECONDS old. A clock set back restarts the count.
+  bool expirePause(int64_t now);
   // A manual sync, a join, a connection made by another screen. True when automatic actions were paused.
   bool liftPause() {
     const bool was = pausedNow;
@@ -71,6 +78,7 @@ class WifiPolicy {
   RadioAction tick(uint32_t nowMs, Radio radio, Screen screen, bool switchedOnByManager);
 
   bool paused() const { return pausedNow; }
+  int64_t pausedSince() const { return since; }
   // "Off" was chosen while a sync used the radio: tick()'s next switch-off is the setting's.
   bool offPending() const { return offWhenUnused; }
   WifiMode mode() const { return settings.mode; }
@@ -78,6 +86,7 @@ class WifiPolicy {
  private:
   WifiSettings settings;
   bool pausedNow;
+  int64_t since;
   bool inUse = false;
   bool offWhenUnused = false;
   bool offAfterUseNow = false;

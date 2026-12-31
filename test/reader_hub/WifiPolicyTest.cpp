@@ -217,7 +217,7 @@ TEST(WifiPolicyTest, OffFollowsIdleRuleForManualSync) {
 TEST(WifiPolicyTest, NoNetworkPausesAutomatic) {
   for (WifiMode mode : {WifiMode::OnDemand, WifiMode::Always}) {
     WifiPolicy p = policy(mode);
-    p.automaticNoNetwork();
+    p.automaticNoNetwork(0);
     EXPECT_TRUE(p.paused());
     EXPECT_FALSE(p.mayUseNetwork(Actor::Automatic, Radio::On));
     EXPECT_FALSE(p.mayUseNetwork(Actor::Automatic, Radio::Off));
@@ -227,8 +227,35 @@ TEST(WifiPolicyTest, NoNetworkPausesAutomatic) {
 
 TEST(WifiPolicyTest, NoPauseInOff) {
   WifiPolicy p = policy(WifiMode::Off);
-  p.automaticNoNetwork();
+  p.automaticNoNetwork(0);
   EXPECT_FALSE(p.paused());
+}
+
+TEST(WifiPolicyTest, PauseEndsAfterFourHoursAndAFailureRestartsIt) {
+  constexpr int64_t T = 1800000000;
+  WifiPolicy p = policy(WifiMode::OnDemand);
+  p.automaticNoNetwork(T);
+  EXPECT_FALSE(p.expirePause(T + PAUSE_RETRY_SECONDS - 1));
+  EXPECT_FALSE(p.mayUseNetwork(Actor::Automatic, Radio::Off));
+  EXPECT_TRUE(p.expirePause(T + PAUSE_RETRY_SECONDS));
+  EXPECT_TRUE(p.mayUseNetwork(Actor::Automatic, Radio::Off));
+  EXPECT_FALSE(p.expirePause(T + 2 * PAUSE_RETRY_SECONDS));
+  p.automaticNoNetwork(T + 20000);
+  EXPECT_FALSE(p.expirePause(T + 20000 + PAUSE_RETRY_SECONDS - 1));
+  EXPECT_TRUE(p.expirePause(T + 20000 + PAUSE_RETRY_SECONDS));
+}
+
+// Kept across a wake with its date; a clock set back waits 4 h from there, not until it catches up.
+TEST(WifiPolicyTest, PauseWithAClockUnsetOrSetBack) {
+  WifiPolicy unset = WifiPolicy(WifiSettings{}, true, 40);
+  EXPECT_FALSE(unset.expirePause(3600));
+  EXPECT_TRUE(unset.expirePause(40 + PAUSE_RETRY_SECONDS));
+
+  WifiPolicy back = WifiPolicy(WifiSettings{}, true, 1800000000);
+  EXPECT_FALSE(back.expirePause(100));
+  EXPECT_EQ(back.pausedSince(), 100);
+  EXPECT_FALSE(back.expirePause(100 + PAUSE_RETRY_SECONDS - 1));
+  EXPECT_TRUE(back.expirePause(100 + PAUSE_RETRY_SECONDS));
 }
 
 TEST(WifiPolicyTest, LiftPauseSaysWhetherItWasPaused) {
@@ -243,7 +270,7 @@ TEST(WifiPolicyTest, ModeChangeLiftsPause) {
   WifiPolicy p = policy(WifiMode::OnDemand, true);
   p.setMode(WifiMode::Always, Radio::On);
   EXPECT_FALSE(p.paused());
-  p.automaticNoNetwork();
+  p.automaticNoNetwork(0);
   p.setMode(WifiMode::Off, Radio::Off);
   EXPECT_FALSE(p.paused());
 }
