@@ -73,7 +73,7 @@ BookSync::Step BookSync::step(const std::shared_ptr<Epub>& epub, const Section& 
   }
   if (!asked) return {};
   if (!found) found = receivedPosition(epub);
-  if (found && !onPage(section, spine, found->to.jump)) {
+  if (found && onPage(section, spine, found->to.jump)) {
     // The question is drawn over the page: the notice leaves the screen first.
     if (!notice.empty()) {
       notice.clear();
