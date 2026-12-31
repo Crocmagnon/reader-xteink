@@ -560,6 +560,7 @@ struct RestoreCase {
   int sentCycle;
   std::optional<double> toApply;
   int64_t newBase;
+  bool inFlight = false;  // the queued position is in the request this answer replies to
 };
 
 const std::optional<double> NONE;
@@ -586,6 +587,10 @@ const RestoreCase RESTORE_CASES[] = {
      state(1, "reading", 0.5, 2, "other"), NONE, 0, 0, 0.5, 0},
     {"only the start page seen here: theirs", 2, "unread", 3, "u", "u", 0.0, NONE, false,
      state(1, "reading", 0.5, 2, "other"), NONE, 0, 0, 0.5, 0},
+    {"page read here since the unread, earlier cycle there: ours is current", 2, "unread", 4, "w1", "w1", 0.81, NONE,
+     false, state(1, "reading", 0.25, 2, "other"), 0.81, 2, 1, NONE, 2},
+    {"page sent since the unread, earlier cycle there: ours is current", 2, "unread", 4, "w0", "w0", NONE, 0.81, false,
+     state(1, "reading", 0.25, 2, "other"), 0.81, 2, 1, NONE, 2, true},
     {"earlier cycle there: ours is current", 2, "reading", 4, "w1", "w1", 0.2, NONE, false,
      state(1, "reading", 0.9, 2, "other"), 0.2, 2, 1, NONE, 2},
     {"earlier cycle there, position already queued", 2, "reading", 4, "w0", "w0", NONE, 0.4, false,
@@ -612,7 +617,10 @@ TEST(RestoredServer, Cases) {
     c.docs["d"] = start;
     if (t.queued) c.queueSetPosition("d", pos(*t.queued));
 
-    applyJson(c, reply({{"d", t.server}}), {}, t.open ? std::set<std::string>{"d"} : std::set<std::string>{});
+    std::vector<std::string> inFlight;
+    if (t.inFlight) c.buildRequest(inFlight);
+
+    applyJson(c, reply({{"d", t.server}}), inFlight, t.open ? std::set<std::string>{"d"} : std::set<std::string>{});
 
     if (t.sent) {
       ASSERT_EQ(c.queue.size(), 1u);

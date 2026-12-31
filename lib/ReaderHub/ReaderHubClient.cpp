@@ -21,7 +21,9 @@ bool isRestored(const DocState& d, const AdoptedState& s) {
 
 // No page read here goes with the server's state: turned "reading" or "read" from unread, or a newer cycle.
 bool startedElsewhere(const DocState& d, const AdoptedState& s) {
-  return s.cycle > d.cycle || (d.status == "unread" && s.status != "unread");
+  // The status here stays "unread" until a reply, after pages have been read.
+  const bool pageRead = d.localPosition && (d.localPosition->spine > 0 || d.localPosition->fraction > 0);
+  return s.cycle > d.cycle || (!pageRead && d.status == "unread" && s.status != "unread");
 }
 
 }  // namespace
