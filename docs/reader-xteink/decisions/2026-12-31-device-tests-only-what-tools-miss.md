@@ -18,7 +18,7 @@ knows nothing of the ink.
 A device test is asked for only when the PR changes what runs on the device, or the device tooling, and touches what
 the tools cannot see, the look or felt speed, or nothing fails without the change. The rule is in
 `docs/reader-xteink/AGENTS.md`, "Merging". A case not covered that the simulator or the emulator can play becomes a
-scenario.
+scenario. It takes effect once the scenarios' `e2e` job is a required check of `main`.
 
 | Checked by the tools | Left for the device |
 |---|---|
@@ -32,7 +32,8 @@ scenario.
 
 - Keep the test for every firmware PR: redoes by hand what CI proves on every run.
 - Drop device tests: a defect of the panel, a driver or the radio would reach Gabriel's device unseen.
-- Wait until the scenarios are a required check: the rule already asks for them to be green before a merge.
+- Apply it before the scenarios are a required check: nothing but the session's attention would stop a merge before
+  their job ends.
 
 ## Consequences
 
