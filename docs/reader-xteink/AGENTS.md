@@ -21,10 +21,17 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
   "Merging upstream", which needs Gabriel's explicit order. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
 - Merging: the main session merges the PRs it opened without asking, never a subagent it spawned, after a passing
-  independent review on the PR's head and green CI, plus Gabriel's test on the X4 Pro when the PR touches the
-  firmware or the device tooling (docs or plans only: no test):
+  independent review on the PR's head and green CI (the reader-hub scenarios included, when they ran) and, when the PR
+  needs one (next point), Gabriel's test on the X4 Pro:
   `gh pr merge <n> --repo Crocmagnon/reader-xteink --squash --match-head-commit <head sha>`, where `<head sha>` is the reviewed SHA. Gabriel does not
   read this fork's code: the report says exactly what was verified and what was not.
+- What the tools can check is not tried on the X4 Pro: the host tests, the simulator's scenarios, and eink-qemu run by
+  the session. Add the missing test or scenario rather than ask for a device test. A PR needs one when it changes what
+  runs on the device, or the device tooling, and any of these holds: it touches what the tools do not run or see (how
+  something looks on the e-ink screen, real Wi-Fi, HTTPS to production, real sleep and wake, power, battery, USB,
+  drivers, HAL and `freeink-sdk/`, flashing); it changes the allocations or the flash use of a path (memory); it changes
+  how fast something feels; or no test or scenario fails without it and passes with it. The device test covers only
+  those points; docs and plans need none. Why: `decisions/2026-12-31-device-tests-only-what-tools-miss.md`.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
