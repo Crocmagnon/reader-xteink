@@ -5,14 +5,14 @@
 > this fork, agents create commits, push their own branches to `origin` (`Crocmagnon/reader-xteink`) and open draft
 > PRs against `main` without asking. This also overrides "the human must write PR descriptions" (the agent writes
 > a short, factual description) and "hardware testing is required before a PR is opened" (a draft PR needs no
-> device test; for a change that touches the firmware or the device tooling, Gabriel's test on the X4 Pro comes
-> before the merge; a docs-only PR is merged after its independent review). Never push to `upstream`, never `--force` (only
+> device test; Gabriel's test on the X4 Pro comes before the merge only for what the tools cannot check, as
+> `docs/reader-xteink/AGENTS.md`, "Merging", says; a docs-only PR is merged after its independent review). Never push to `upstream`, never `--force` (only
 > `--force-with-lease`), never push to `main` directly, except the merge-commit fast-forward of "Merging upstream" in
 > `docs/reader-xteink/AGENTS.md`, which needs Gabriel's explicit order. Merging, flashing a device and version tags stay under
 > Gabriel's rules (see `docs/reader-xteink/AGENTS.md`).
 >
-> Gabriel's test device is an Xteink X4 Pro (`env:x4pro`), now in hand: tests run on the device, and each flash needs
-> Gabriel's agreement (the simulator and emulator stay available, see `docs/reader-xteink/AGENTS.md`). It has a GT911
+> Gabriel's test device is an Xteink X4 Pro (`env:x4pro`), now in hand: what the tools cannot check is tried on it
+> (`docs/reader-xteink/AGENTS.md`, "Merging"), and each flash needs Gabriel's agreement (the simulator and emulator stay available, see `docs/reader-xteink/AGENTS.md`). It has a GT911
 > touch screen, plus only Left, Right and Power buttons (Home is a capacitive key). Design and test for
 > touch; do not assume a button-only device (that is the X4 Classic, `x4c`).
 >

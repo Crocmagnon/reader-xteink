@@ -10,7 +10,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
 - Gabriel's way of working replaces upstream's process rules ("Human ownership", "Mandatory firmware
   handoff", integration on `develop`): subagents, one branch and one draft PR per task against `main`
   of `Crocmagnon/reader-xteink`, review fixes as separate commits, review then merge by the agent,
-  hardware testing on the X4 Pro, with Gabriel's agreement for each flash.
+  a test on the X4 Pro for what the tools cannot check ("Merging", below), with Gabriel's agreement for each flash.
 - Explicit exception to upstream's "Human ownership" ("Creating/amending local commits requires explicit human
   approval", "Push only on an explicit human instruction to push", "Never open or close a PR", "The human must
   write PR descriptions", "Hardware testing ... is required before a PR is opened") and to
@@ -21,10 +21,19 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   `--force-with-lease`), never push to `main` directly: the one exception is the merge-commit fast-forward of
   "Merging upstream", which needs Gabriel's explicit order. Flashing a device needs Gabriel's agreement. Version tags need Gabriel's explicit order.
 - Merging: the main session merges the PRs it opened without asking, never a subagent it spawned, after a passing
-  independent review on the PR's head and green CI, plus Gabriel's test on the X4 Pro when the PR touches the
-  firmware or the device tooling (docs or plans only: no test):
+  independent review on the PR's head and green CI and, when the PR needs one (next point), Gabriel's test on the X4
+  Pro. Green CI includes the reader-hub scenarios: their `e2e` job has finished green on the reviewed head, and is
+  skipped only on a documentation-only PR.
   `gh pr merge <n> --repo Crocmagnon/reader-xteink --squash --match-head-commit <head sha>`, where `<head sha>` is the reviewed SHA. Gabriel does not
   read this fork's code: the report says exactly what was verified and what was not.
+- What the tools can check is not tried on the X4 Pro: the host tests, the simulator's scenarios, and eink-qemu run by
+  the session. Add the missing test or scenario rather than ask for a device test. A PR needs one when it changes what
+  runs on the device, or the device tooling, and any of these holds: it touches what the tools do not run or see (how
+  something looks on the e-ink screen, real Wi-Fi, HTTPS to production, real sleep and wake, power, battery, USB,
+  drivers, HAL and `freeink-sdk/`, flashing); it changes the allocations or the flash use of a path (memory); it changes
+  how fast something feels; or no test or scenario fails without it and passes with it. The device test covers only
+  those points; docs and plans need none. This holds once `e2e` is a required check of `main`; until then every PR
+  that changes what runs on the device, or the device tooling, needs the device test. Why: `decisions/2026-12-31-device-tests-only-what-tools-miss.md`.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
@@ -61,7 +70,8 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
 - `reader-hub scenarios (simulator)` (`reader-xteink-e2e.yml`) runs `dev/e2e_readerhub.py` on every PR that changes
   more than documentation, and on push to `main`, against reader-hub's `main`, whose commit its log shows. Six groups
   at once on GitHub's runner; the job's summary gives the memory used. On failure the logs, `sync.log` and screenshots
-  are the `e2e-<attempt>` artifact. Not required yet: it is not one of `test-status`'s jobs.
+  are the `e2e-<attempt>` artifact. It is not one of `test-status`'s jobs: the ruleset requires
+  it by its own name, `e2e`.
 - Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.
 
 ## Hidden features
