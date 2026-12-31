@@ -86,7 +86,7 @@ bool syncOnWake();
 // protected: not deleted, re-versioned or repositioned.
 void noteSleepBook(const std::string* book, bool networkAllowed);
 // At the start of the sleep screen, the reader closed and its position queued: decides whether syncOnSleep() will
-// run. band: this screen can show it.
+// run. band: this screen can show it, and, when the pause, "off" or the battery skips the sync, what stays unsent.
 void planSleepSync(bool band);
 // Runs what was planned. Any key stops it at once; returns true then: the device wakes if the power button stays held.
 bool syncOnSleep();

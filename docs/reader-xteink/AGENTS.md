@@ -234,7 +234,7 @@ Scenarios (`dev/scenarios/`):
   `readerhub-sleep.txt` (open Home's continue-reading book, turn a page, `SLEEP`: position queued, then the sleep sync
   runs, short if nothing else makes it due), `readerhub-sleep-paused.txt` (`SIM_SD_SEED` = the SD of `readerhub-e2e`,
   `SIM_LANGUAGE=FR`, `CROSSPOINT_SIM_WIFI_CONNECT=fail`: after the reader-hub screen's sync paused the automatic ones,
-  the queued position starts no sleep sync) and `readerhub-sleep-resume.txt` (`readerhub-sleep.txt` again, on an
+  the queued position starts no sleep sync and the sleep screen says "En pause · 1 en attente") and `readerhub-sleep-resume.txt` (`readerhub-sleep.txt` again, on an
   SD that slept in the book, which wakes into it; `readerhub-sleep-cut.txt` turns three pages for a sleep sync cut after the
   server took them).
   `dev/readerhub_age.py <sd> 7200` moves an SD's last sync two hours back, to make it due.
@@ -377,7 +377,9 @@ wake and at sleep are a white band at the bottom of the screen, over the status 
 In the reader, the band and the question are drawn without a complete refresh, except on a page with a gray image and
 for the reader's periodic cleaning. At sleep, whether a sync is due is decided before the sleep screen is drawn: the
 screen shows "Synchronisation…", then is drawn again once with the result, the radio off, before deep sleep (log: `sleep
-screen drawn again in … ms`). No band and no second drawing when no sync is due, nor a second drawing when the held
+screen drawn again in … ms`). When the pause, "off" or a battery under 20 % skips the sync and something waits to be
+sent, the band says so ("En pause · n en attente", "Wi-Fi éteint · …", "Batterie faible · …"), with no second drawing.
+No band and no second drawing when no sync is due, nor a second drawing when the held
 power button stops the sync and wakes the device; any other key leaves it asleep, with "Interrompue"; a press too
 short for the sync's reads of the keys (every 100 ms at best while it joins) does nothing. Only the cover,
 dark, light and blank screens have the band.

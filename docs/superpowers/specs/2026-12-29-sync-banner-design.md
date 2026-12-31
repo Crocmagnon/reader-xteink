@@ -27,10 +27,13 @@ too long. It covers the status bar.
   The band follows the reader's orientation.
 - **Sync at wake:** the same band, result included. This replaces the "No notice" rule of
   [the sync design](2026-12-28-sync-open-book-design.md). *(Designer's call: the result too, so that a failure shows.)*
-  Nothing shows when no sync starts (Wi-Fi off, pause, low battery).
+  Nothing shows when no wake sync starts (Wi-Fi off, pause, low battery).
 - **Sync at sleep:** the sleep screen appears at once with "Synchronisation…" at its bottom. When the sync ends, the
   screen is drawn again once with the result, which stays while the device sleeps: "Synchronisé à 11 h 43", "Hors
   ligne · 1 en attente", "Interrompue · 1 en attente"… No sync due: no band and no second drawing.
+- **Sync at sleep skipped:** the pause, "Éteint" or a battery under 20 % keeps something from being sent (positions,
+  read marks, links to save): the band says "En pause · 1 en attente", "Wi-Fi éteint · 1 en attente" or "Batterie
+  faible · 1 en attente", drawn with the sleep screen, once. Nothing to send: no band.
 - **A key pressed during the sync at sleep:** the sync stops, as today. If the power button is still held, the device
   wakes, without the second drawing. With any other key, or a short press, it stays asleep, as today: the second
   drawing shows "Interrompue · 1 en attente", so that "Synchronisation…" does not stay on the screen. A short press may
