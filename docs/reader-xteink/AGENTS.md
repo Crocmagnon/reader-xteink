@@ -365,8 +365,8 @@ the status line) until a manual sync, a join, a connection made by another scree
 the pause survives deep sleep. Syncs run on a worker task (`src/readerhub/SyncWorker.cpp`), started by Sync and by the
 reader-hub screen's triggers (entering it, back from a document, mark read or unread); the sleep sync runs in the sleep
 path. It is due (`sleepSyncKind`, design: `docs/superpowers/specs/2026-12-28-sync-open-book-design.md`) when the last
-complete sync is an hour old, when files are left to download, or when an update waits in the queue. Due for that last
-reason only, it is short: no download, 20 s at most, Wi-Fi join included; else it downloads and stops at 60 s. 20 s
+complete sync is an hour old, when files are left to download, or when an update or a link to save waits. Due for that
+last reason only, it is short: no download, 20 s at most, Wi-Fi join included; else it downloads and stops at 60 s. 20 s
 spent still joining count as no network. An update is marked sent, and the mark saved, before its request: a sync cut
 after the server took it does not let a later position replace it. The log line and `sync.log` say why it was due (`sync
 sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or off and each pause change is a line of

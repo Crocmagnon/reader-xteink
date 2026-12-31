@@ -393,7 +393,7 @@ void ReaderHubActivity::updateStatusLine() {
         shown.outcome ? shown.outcome : readerhub::outcomeFromCode(status.lastAttemptOutcome);
     if (!outcome || *outcome == SyncOutcome::Ok) return nullptr;
     snprintf(line, sizeof(line), "%s",
-             readerhub::outcomeText(*outcome, paused, unsigned(lock.client().queue.size())).c_str());
+             readerhub::outcomeText(*outcome, paused, unsigned(lock.client().pendingSends())).c_str());
     return line;
   }();
   // Taken only once a pass has ended, so a running pass does not consume it; kept until the next pass starts.

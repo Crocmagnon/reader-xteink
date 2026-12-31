@@ -124,6 +124,16 @@ TEST(SleepSync, DueAtOnceAfterAStoppedPassLeftFiles) {
   EXPECT_EQ(sleepSyncKind(sleepLeft, last + SLEEP_RETRY_S, 2, 0), SleepSync::None);
 }
 
+TEST(SleepSync, ALinkAloneLeavesAtSleep) {
+  const int64_t last = 1'800'000'000;
+  const SyncStatus synced{last, "ok"};
+  ReaderHubClient client{[](void*) { return std::string("s1"); }, nullptr};
+  EXPECT_EQ(sleepSyncKind(synced, last + 60, 0, client.pendingSends()), SleepSync::None);
+  client.queueSave("https://example.org/a");
+  EXPECT_EQ(client.pendingSends(), 1u);
+  EXPECT_EQ(sleepSyncKind(synced, last + 60, 0, client.pendingSends()), SleepSync::Queue);
+}
+
 TEST(SleepSync, AQueuedUpdateMakesAShortOneDue) {
   const int64_t last = 1'800'000'000;
   const SyncStatus synced{last, "ok"};
