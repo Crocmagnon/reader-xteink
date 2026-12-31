@@ -260,7 +260,7 @@ Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD in
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
 
-`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive` and `sim-plugins`.
+`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive`, `highlight-delete` and `sim-plugins`.
 
 `mise run check-scenarios` (CI runs it too, job `unit-tests`) fails on a scenario that nothing runs, `fail` apart: name
 it as `scenarios/<name>.txt` in the `run` of a `mise.toml` task or in a function of `dev/e2e_*.py` that `GROUPS` or a

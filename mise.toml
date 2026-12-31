@@ -70,6 +70,7 @@ run = [
   "mise run sim-run dev/scenarios/smoke.txt",
   "mise run sim-run dev/scenarios/menus.txt",
   "mise run sim-run dev/scenarios/usb-drive.txt",
+  "mise run sim-run dev/scenarios/highlight-delete.txt",
   "mise run sim-plugins",
 ]
 
