@@ -10,8 +10,8 @@ namespace readerhub {
 
 // Length of the French elision that starts the word ("l'", "qu'"), 0 for none. Straight apostrophe, any case.
 inline size_t elisionLength(std::string_view word) {
-  constexpr std::string_view ELIDED[] = {"l", "d", "j", "m", "t", "s", "n", "c",
-                                         "qu", "jusqu", "lorsqu", "puisqu", "quoiqu"};
+  constexpr std::string_view ELIDED[] = {"l", "d",  "j",     "m",      "t",      "s",     "n",
+                                         "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu"};
   const size_t apostrophe = word.find('\'');
   if (apostrophe == std::string_view::npos) return 0;
   for (const std::string_view elided : ELIDED) {
