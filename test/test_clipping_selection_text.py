@@ -248,7 +248,7 @@ namespace EpubReaderUtils {
 void renderPage(Renderer& renderer, const Page& page, int font, int x, int y) { page.render(renderer, font, x, y); }
 }
 struct HalDisplay { static constexpr int FAST_REFRESH = 0; };
-enum { STR_BACK, STR_SELECT, STR_LOOKUP, STR_DONE, STR_DIR_LEFT, STR_DIR_RIGHT };
+enum { STR_BACK, STR_SELECT, STR_LOOKUP, STR_DONE, STR_DIR_LEFT, STR_DIR_RIGHT, STR_DELETE };
 #define tr(x) x
 struct Theme {
   static Theme& getInstance() { static Theme theme; return theme; }
@@ -304,6 +304,7 @@ struct ClipSelectionActivity {
   enum class Mode { Clip, Lookup, DefinitionLookup };
   Mode mode = Mode::Clip;
   bool lookupAvailable = true;
+  bool removable = false;
   Renderer renderer;
   Input mappedInput;
   std::vector<std::unique_ptr<Page>> pages;

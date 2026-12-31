@@ -199,6 +199,8 @@ Scenarios (`dev/scenarios/`):
   first page comes within 1 s of the tap), `readerhub-sleep-during-sync.txt` (`SLEEP` during a download: the
   worker is stopped and joined, then the sleep sync and deep sleep). `readerhub-slow-request.txt` wants the
   proxy's `sync` mode (the sync request held 15 s): the counter shows from 10 s, redrawn every 2 s.
+- `highlight-delete.txt`: a long press on a highlighted word opens the selection with Delete, and deletes nothing by
+  itself.
 - `readerhub-annotations.txt`: highlights and bookmarks across a new version of a document, run by
   `mise run e2e-readerhub book-annotations`.
 - `readerhub-browse.txt`: the reader-hub screen's header (Sync, Search) and bar (Library and Collection dropdowns, their
