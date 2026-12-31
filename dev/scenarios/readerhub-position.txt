@@ -21,13 +21,14 @@
 800:DOWN
 1100:ENTER
 0:WAIT:Entering activity: EpubReader
-# The first chapter has 3 pages: 3 turns land on the second chapter's first page, fraction 0, which
+# The first chapter has 4 pages: 4 turns land on the second chapter's first page, fraction 0, which
 # is still sent (only a never-read book closed where it opened is not).
 1500:RIGHT
 2000:RIGHT
 2500:RIGHT
-3000:SHOT
-3500:BACK
+3000:RIGHT
+3500:SHOT
+4000:BACK
 0:WAIT:closed: spine 1 fraction 0\.0000, 1 queued, state saved
 0:WAIT:Entering activity: ReaderHub
 # From the second book up to Sync.
