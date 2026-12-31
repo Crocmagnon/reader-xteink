@@ -302,9 +302,7 @@ def sleep_band(env):
         band_drawn(run(aged, mode), "Synchronisé à")
     covered = card_copy("band-covered", aged)
     give_cover(covered)
-    position = server_position()
     log = run(covered, cover)
-    move_elsewhere(env, *position)  # the new file reopened at its start, and the sync sent that
     assert log.count("Rendering sleep cover") == 2, "the cover, both times"
     band_drawn(log, "Synchronisé à")
     # The screen's text does not tell the gray planes, drawn last. This cover is white at the bottom.
