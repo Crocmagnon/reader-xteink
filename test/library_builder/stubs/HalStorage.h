@@ -267,7 +267,10 @@ class HalStorage {
   // As HalStorage::replaceFile: the target is backed up, so a cut leaves it or its .bak.
   bool replaceFile(const char* from, const char* to) {
     const std::string backup = std::string(to) + ".bak";
-    remove(backup.c_str());
+    if (exists(backup.c_str())) {  // an earlier cut: the backup wins
+      if (exists(to) && !remove(to)) return false;
+      if (!rename(backup.c_str(), to)) return false;
+    }
     const bool had = exists(to);
     if (had && !rename(to, backup.c_str())) return false;
     if (!rename(from, to)) return false;

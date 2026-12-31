@@ -18,8 +18,9 @@
 namespace readerhub {
 namespace {
 
-// Copies the highlights `to` does not have yet; `from` keeps them all.
-bool copyClippings(const std::string& from, const std::string& to, unsigned& copied) {
+// Hands the highlights over to `to`. A version that has none takes the store as it is; one already annotated gets
+// copies of those it lacks, `from` keeping them all.
+bool carryClippings(const std::string& from, const std::string& to, unsigned& carried) {
   // Own instances: the global store belongs to the open book. Heap: an index of blocks, too large for the task stack.
   auto source = makeUniqueNoThrow<ClippingStore>();
   auto target = makeUniqueNoThrow<ClippingStore>();
@@ -29,8 +30,15 @@ bool copyClippings(const std::string& from, const std::string& to, unsigned& cop
   }
   if (!source->loadForBook(from, "", "", "epub")) return false;
   if (!source->hasClippings()) return true;
+  if (!target->loadForBook(to, "", "", "epub")) return false;
+  if (!target->hasClippings()) {
+    // A rename: copying rewrites the whole store once per highlight.
+    if (!ClippingStore::moveStores(from, to)) return false;
+    carried += source->clippingCount();
+    return true;
+  }
   // Ids first, saved in `from`: they tell an interrupted copy what `to` already holds.
-  if (!source->prepareSync() || !target->loadForBook(to, "", "", "epub")) return false;
+  if (!source->prepareSync()) return false;
   std::string text;
   for (size_t i = 0; i < source->clippingCount(); i++) {
     const Clipping& clipping = *source->clippingAt(i);
@@ -40,19 +48,23 @@ bool copyClippings(const std::string& from, const std::string& to, unsigned& cop
     }
     if (there) continue;
     if (!source->readClippingText(clipping, text) || !target->applyRemote(clipping, text, false)) return false;
-    copied++;
+    carried++;
   }
   return true;
+}
+
+// A power cut while BookmarkFile replaces a list leaves its backup: the list itself, or a stale copy beside it.
+bool settleBookmarks(const std::string& path) {
+  const std::string backup = path + ".bak";
+  if (!Storage.exists(backup.c_str())) return true;
+  if (Storage.exists(path.c_str())) return Storage.remove(backup.c_str());
+  return Storage.rename(backup.c_str(), path.c_str());
 }
 
 bool moveBookmarks(const std::string& from, const std::string& to, unsigned& moved) {
   const std::string source = BookmarkUtil::getBookmarkPath(from);
   const std::string target = BookmarkUtil::getBookmarkPath(to);
-  const std::string backup = target + ".bak";  // HalStorage::replaceFile's
-  if (!Storage.exists(target.c_str()) && Storage.exists(backup.c_str()) &&
-      !Storage.rename(backup.c_str(), target.c_str())) {
-    return false;
-  }
+  if (!settleBookmarks(source) || !settleBookmarks(target)) return false;
   if (!Storage.exists(source.c_str())) return true;
   std::vector<BookmarkEntry> theirs;
   if (!BookmarkFile::load(from, theirs)) return false;
@@ -71,14 +83,7 @@ bool moveBookmarks(const std::string& from, const std::string& to, unsigned& mov
     if (!there) ours.push_back(std::move(entry));
   }
   if (ours.size() == before) return true;
-  // BookmarkFile writes in place: written beside, then swapped in, so a cut keeps the previous list.
-  const std::string beside = to + "-merged.epub";
-  const std::string besideFile = BookmarkUtil::getBookmarkPath(beside);
-  Storage.remove(besideFile.c_str());
-  if (!BookmarkFile::save(beside, ours) || !BookmarkFile::load(beside, theirs) || theirs.size() != ours.size() ||
-      !Storage.replaceFile(besideFile.c_str(), target.c_str())) {
-    return false;
-  }
+  if (!BookmarkFile::save(to, ours)) return false;
   moved += ours.size() - before;
   return true;
 }
@@ -88,7 +93,7 @@ bool moveBookmarks(const std::string& from, const std::string& to, unsigned& mov
 bool removeSupersededFile(const std::string& old, const std::string& kept) {
   unsigned clippings = 0;
   unsigned bookmarks = 0;
-  if (!copyClippings(old, kept, clippings) || !moveBookmarks(old, kept, bookmarks)) {
+  if (!carryClippings(old, kept, clippings) || !moveBookmarks(old, kept, bookmarks)) {
     LOG_ERR(TAG, "annotations NOT carried to %s: keeping %s", kept.c_str(), old.c_str());
     return false;
   }

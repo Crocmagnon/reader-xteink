@@ -342,7 +342,8 @@ or with a card reader: the web server, plugins and Dessen apps cannot read or wr
 live next to it: `<document-id>-<version>.epub` and `state.bin`.
 
 New version of a document: its highlights and bookmarks, kept per file path, are carried to the new file before the
-old one is removed (`src/readerhub/Annotations.cpp`; log `N highlights and M bookmarks carried to …`). If they cannot
+old one is removed (`src/readerhub/Annotations.cpp`; log `N highlights and M bookmarks carried to …`). A new version
+without highlights takes the store by a rename; one already annotated gets copies, one card write each. If they cannot
 be (`annotations NOT carried to …`), the old file stays and the next sync tries again. Highlights may sit a little off
 in a text that changed much. A document that leaves the manifest still loses its highlights.
 

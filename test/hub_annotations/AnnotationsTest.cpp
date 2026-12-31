@@ -9,15 +9,19 @@
 
 #include "readerhub/Annotations.h"
 
-// The firmware's versions are in PersistableStore.cpp; like it, this writes the file in place.
+// The firmware's versions are in PersistableStore.cpp; like HalStorage::writeFile, this goes through `.tmp`.
 bool PersistableStoreBase::writeDocToFile(const char* path, const JsonDocument& doc) {
   std::string json;
   serializeJson(doc, json);
+  const std::string tmp = std::string(path) + ".tmp";
   HalFile file;
-  if (!Storage.openFileForWrite("TEST", path, file)) return false;
+  if (!Storage.openFileForWrite("TEST", tmp.c_str(), file)) return false;
   const size_t half = json.size() / 2;
-  return file.write(json.data(), half) == half &&
-         file.write(json.data() + half, json.size() - half) == json.size() - half;
+  if (file.write(json.data(), half) != half ||
+      file.write(json.data() + half, json.size() - half) != json.size() - half) {
+    return false;
+  }
+  return Storage.replaceFile(tmp.c_str(), path);
 }
 
 bool PersistableStoreBase::readDocFromFile(const char* path, JsonDocument& doc) {
@@ -163,6 +167,42 @@ TEST(HubAnnotations, PowerCutOntoAPlainNewVersion) { cutEverywhere({{"one", "two
 
 TEST(HubAnnotations, PowerCutOntoAnAnnotatedNewVersion) {
   cutEverywhere({{"one", "two"}, {"a", "b"}, {"mine"}, {"a", "mine"}});
+}
+
+// What a power cut during a save leaves: the file only under its backup name.
+void interrupted(const std::string& path) { ASSERT_TRUE(Storage.rename(path.c_str(), (path + ".bak").c_str())); }
+
+TEST(HubAnnotations, InterruptedBookmarkSaveIsCarried) {
+  for (const Card& card : {Card{{}, {"a"}, {}, {}}, Card{{}, {"a"}, {}, {"b"}}}) {
+    card.write();
+    interrupted(BookmarkUtil::getBookmarkPath(OLD));
+    ASSERT_TRUE(readerhub::removeSupersededFile(OLD, NEW));
+    card.expectCarried();
+  }
+}
+
+TEST(HubAnnotations, InterruptedHighlightSaveIsCarried) {
+  const Card card{{"one"}, {}, {}, {}};
+  card.write();
+  std::string store;
+  for (const auto& [path, node] : fake::files) {
+    if (path.ends_with(".bin")) store = path;
+  }
+  interrupted(store);
+  ASSERT_TRUE(readerhub::removeSupersededFile(OLD, NEW));
+  card.expectCarried();
+}
+
+TEST(HubAnnotations, OntoAVersionWithItsHighlightsAllDeleted) {
+  const Card card{{"one"}, {}, {}, {}};
+  card.write();
+  highlight(NEW, {"gone"});
+  {
+    ClippingStore store;
+    ASSERT_TRUE(store.loadForBook(NEW, "", "", "epub"));
+    ASSERT_TRUE(store.removeClippingAt(0));
+  }
+  cutEverywhere(card);
 }
 
 TEST(HubAnnotations, SeveralOldVersions) {
