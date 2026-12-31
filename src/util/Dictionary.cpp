@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include "../../lib/Epub/Epub/CjkBreaks.h"
+#include "Apostrophe.h"  // reader-hub
 #include "DictZip.h"
 #include "DictionaryRegistry.h"
 #include "StringUtils.h"
@@ -870,7 +871,7 @@ std::string Dictionary::lowerCased(const std::string& word) {
 }
 
 bool Dictionary::lookup(const char* word, std::string& definitionOut, std::string& matchedHeadwordOut,
-                        LookupResult* outResult) {
+                        LookupResult* outResult, const bool otherApostrophes) {
   const auto setResult = [outResult](LookupResult r) {
     if (outResult) *outResult = r;
   };
@@ -994,7 +995,18 @@ bool Dictionary::lookup(const char* word, std::string& definitionOut, std::strin
     // A search that never reached a verdict (couldn't open or seek .idx) is a
     // read failure, not a miss — reporting "Not found" is the bug this PR exists
     // for. Otherwise the word is genuinely not in the dictionary.
-    if (searchFailed) setResult(LookupResult::ReadError);
+    if (searchFailed) {
+      setResult(LookupResult::ReadError);
+      return false;
+    }
+    if (!otherApostrophes) return false;  // reader-hub, down to the closing brace
+    for (const std::string& form : readerhub::apostropheFallbacks(cleaned)) {
+      LOG_INF("DICT", "'%s' not found; trying '%s'", cleaned.c_str(), form.c_str());
+      LookupResult formResult = LookupResult::NotFound;
+      const bool found = lookup(form.c_str(), definitionOut, matchedHeadwordOut, &formResult, false);
+      setResult(formResult);
+      if (found || formResult != LookupResult::NotFound) return found;
+    }
     return false;
   }
 

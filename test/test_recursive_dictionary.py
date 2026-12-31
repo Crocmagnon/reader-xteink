@@ -552,12 +552,14 @@ lookup_harness = r'''
 #include <cassert>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
+#include <Apostrophe.h>
 #include <CjkBreaks.h>
 #include <Memory.h>
 #include <Utf8.h>
@@ -632,7 +634,7 @@ class Dictionary {
   static std::string cleanWord(const char*);
   static void stemVariants(const std::string&, std::vector<std::string>&);
   static std::string lowerCased(const std::string&);
-  bool lookup(const char*, std::string&, std::string&, LookupResult*);
+  bool lookup(const char*, std::string&, std::string&, LookupResult*, bool otherApostrophes = true);
   bool readEntries(std::string&, bool, size_t, LookupResult*);
 };
 ''' + lookup_methods + r'''
@@ -750,6 +752,51 @@ int main() {
     french.unreadable = {{1, Result::ReadError}};
     assert(!look("lit") && result == Result::ReadError);
   }
+  // A French elided word is looked up whole, then without its elision; apostrophes are straight or curly.
+  {
+    using Result = Dictionary::LookupResult;
+    Dictionary french;
+    french.hasSyn = true;
+    uint32_t offset = 0;
+    for (const char* word : {"homme", "est", "être", "il", "elle", "d'abord", "abord", "aujourd'hui", "hui"}) {
+      french.cards[++offset] = word;
+      french.idx[word] = {{word, {offset, static_cast<uint32_t>(std::strlen(word)), true, false}}};
+    }
+    french.syn["est"] = french.idx["être"];
+    std::string shown, title;
+    const auto look = [&](const char* word) {
+      auto result = Result::NotFound;
+      shown.clear();
+      title.clear();
+      return french.lookup(word, shown, title, &result) && result == Result::Found;
+    };
+    for (const auto& [word, found] : {std::pair{"l'homme", "homme"}, {"l’homme", "homme"}, {"L’Homme,", "homme"},
+                                      {"«l'homme».", "homme"}, {"qu'il", "il"}, {"lorsqu'elle", "elle"},
+                                      {"Jusqu’il", "il"}, {"d'abord", "d'abord"}, {"D’abord", "d'abord"},
+                                      {"aujourd'hui", "aujourd'hui"}, {"aujourd’hui", "aujourd'hui"}}) {
+      if (!look(word) || title != found) std::fprintf(stderr, "%s -> '%s', wanted %s\n", word, title.c_str(), found);
+      assert(look(word) && title == found && shown == found);
+    }
+    // The word behind the elision keeps the words it is a form of.
+    const std::string marked(1, DICTIONARY_PLAIN_HEADWORD_MARKER);
+    assert(look("n'est") && title == "est" && shown == marked + "est\nest\n\n" + marked + "être\nêtre");
+    // Not an elision, nothing behind it, or a word the dictionary only has glued: never "lhomme" for "l'homme".
+    french.idx["lzzz"] = french.idx["homme"];
+    for (const char* word : {"x'homme", "l'", "l'zzz", "l'l'l'l'homme"}) assert(!look(word));
+    // Other apostrophes are left alone, and a whole word with one wins in either spelling.
+    for (const char* word : {"aujourd'hui", "presqu'île", "prud'homme", "don't", "it's", "o'brien", "d’ores"}) {
+      french.cards[++offset] = word;
+      french.idx[word] = {{word, {offset, static_cast<uint32_t>(std::strlen(word)), true, false}}};
+    }
+    french.idx["ores"] = french.idx["homme"];
+    for (const auto& [word, found] :
+         {std::pair{"d'aujourd'hui", "aujourd'hui"}, {"d’aujourd’hui", "aujourd'hui"}, {"presqu'île", "presqu'île"},
+          {"prud’homme", "prud'homme"}, {"don't", "don't"}, {"it’s", "it's"}, {"O'Brien", "o'brien"},
+          {"d'ores", "d’ores"}}) {
+      if (!look(word) || title != found) std::fprintf(stderr, "%s -> '%s', wanted %s\n", word, title.c_str(), found);
+      assert(look(word) && title == found);
+    }
+  }
   for (const char* suffix : {"ing", "ed", "ies"}) {
     const std::string phrase = std::string(4096 - std::strlen(suffix), 'a') + suffix;
     auto result = Dictionary::LookupResult::Found;
@@ -787,6 +834,7 @@ with tempfile.TemporaryDirectory() as directory:
     (path / "lookup.cpp").write_text(lookup_harness)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
                     "-I", str(ROOT / "lib/Epub/Epub"), "-I", str(ROOT / "lib/Utf8"), "-I", str(ROOT / "lib/Memory"),
+                    "-I", str(ROOT / "lib/ReaderHub"),
                     str(path / "lookup.cpp"),
                     str(ROOT / "lib/Utf8/Utf8.cpp"), str(ROOT / "lib/Epub/Epub/CjkBreaks.cpp"),
                     str(ROOT / "lib/Epub/Epub/hyphenation/HyphenationCommon.cpp"),

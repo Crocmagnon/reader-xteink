@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the SD seeds of the dictionary scenarios: three one-chapter books (two in French, `fr-FR` and `FR`, one in
 English) and two StarDict dictionaries that define the same word differently, so the definition shown names the
-dictionary used. The French one also has a .syn saying that word is a form of another one, shown after it. In dev/out/seed-dictionaries/ (list reader menu, global setting "Glossaire-EN") and
+dictionary used. The second French book writes the word elided (l’nova). The French one also has a .syn saying that word is a form of another one, shown after it. In dev/out/seed-dictionaries/ (list reader menu, global setting "Glossaire-EN") and
 dev/out/seed-dictionaries-toolbar/ (toolbar, no global setting). Not kept in dev/sd/, whose single book the other scenarios assume.
 Run by `mise run sim-dictionaries`.
 """
@@ -18,6 +18,7 @@ BOOKS = {"ane": "fr-FR", "boa": "FR", "cat": "en"}
 DICTIONARIES = {"Glossaire-EN": "Definition from the English glossary.",
                 "Glossaire-FR": "Definition du glossaire francais."}
 WORD = "nova"
+IN_TEXT = {"boa": f"l’{WORD}"}  # elided: the lookup has to find WORD behind the apostrophe
 BASE_FORMS = {"Glossaire-FR": ("astre", "Forme de base trouvee par le syn.")}  # sorts before WORD
 
 CONTAINER = """<?xml version="1.0"?>
@@ -35,7 +36,8 @@ def book(path: Path, name: str, language: str) -> None:
 <spine><itemref idref="c"/></spine></package>
 """
     # The word alone on its own paragraphs: every tap position of the scenarios lands on it.
-    body = f"<p>{WORD} {WORD} {WORD} {WORD} {WORD} {WORD}</p>" * 8
+    shown = IN_TEXT.get(name, WORD)
+    body = f"<p>{' '.join([shown] * (6 if shown == WORD else 5))}</p>" * 8  # one line each
     chapter = f"""<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>{name}</title></head><body><h1>Book {name}</h1>{body}</body></html>
 """
