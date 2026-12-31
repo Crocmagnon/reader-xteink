@@ -32,9 +32,12 @@ def reached_strings(modules, roots):
         if key in seen or key not in defs:
             continue
         seen.add(key)
-        module = key[0]
-        for node in ast.walk(defs[key]):
-            if isinstance(node, ast.Name):
+        module, nodes = key[0], list(ast.walk(defs[key]))
+        # A parameter or a variable is not the function of the same name.
+        local = {n.arg for n in nodes if isinstance(n, ast.arg)}
+        local |= {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        for node in nodes:
+            if isinstance(node, ast.Name) and node.id not in local:
                 todo.append((module, node.id))
             elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
                 todo.append((aliases[module].get(node.value.id), node.attr))
@@ -69,7 +72,7 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(orphans(["a-b"], "scenarios/a-b-c.txt"), ["a-b"])
 
     def test_only_what_is_reached(self):
-        modules = {"m": ast.parse("def kept(): other.helper()\ndef left(): 'b'\nimport n as other"),
+        modules = {"m": ast.parse("def kept(left): other.helper(left)\ndef left(): 'b'\nimport n as other"),
                    "n": ast.parse("def helper(): 'a'")}
         self.assertEqual(reached_strings(modules, [("m", "kept")]), {"a"})
 

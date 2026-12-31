@@ -239,8 +239,9 @@ earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled o
 
 `mise run smoke-sim` runs `smoke`, `menus`, `usb-drive` and `sim-plugins`.
 
-`mise run check-scenarios` (CI runs it too, job `unit-tests`) fails on a scenario that no task runs, `fail` apart: name
-it whole, in quotes or as `scenarios/<name>.txt`, in `dev/e2e_*.py` or `mise.toml`.
+`mise run check-scenarios` (CI runs it too, job `unit-tests`) fails on a scenario that nothing runs, `fail` apart: name
+it as `scenarios/<name>.txt` in the `run` of a `mise.toml` task or in a function of `dev/e2e_*.py` that `GROUPS` or a
+task's script leads to. There, a `readerhub-*` scenario may be named alone, in quotes.
 The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on failure) and the failure
 report points at the one of the failing `WAIT`. The simulator reads other settings from the environment
 (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
