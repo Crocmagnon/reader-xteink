@@ -192,12 +192,12 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
   std::vector<Row> out;
   readerhub::HubLock lock;
   generation = lock.generation();
-  if (!lock.usable() || (v.library == -1 && search.empty())) return out;
+  if (!lock.usable() || v.library == -1) return out;
   readerhub::ReaderHubClient& client = lock.client();
   const auto& m = client.manifest;
   const std::vector<int> libGroup = libraryGroups(m);
   const auto inView = [&](const uint16_t lib) {
-    if (!search.empty() || (v.library == View::ALL && v.group < 0)) return true;
+    if (v.library == View::ALL && v.group < 0) return true;
     return v.library == View::ALL ? libGroup[lib] == v.group : lib == v.library;
   };
   std::vector<std::tuple<uint16_t, int, uint16_t>> byPlace;  // collection, rank, document
@@ -744,7 +744,8 @@ void ReaderHubActivity::openSearch() {
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
     show(returnTo.view.group, returnTo.view.library, std::get<KeyboardResult>(result.data).text, Slot::Search);
-    LOG_INF("RHUB", "search \"%s\": %u documents", query.c_str(), unsigned(rows.size()));
+    LOG_INF("RHUB", "search \"%s\" in group '%s', library '%s': %u documents", query.c_str(),
+            returnTo.view.group.c_str(), returnTo.view.library.c_str(), unsigned(rows.size()));
   });
 }
 

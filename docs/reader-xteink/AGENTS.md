@@ -201,7 +201,8 @@ Scenarios (`dev/scenarios/`):
   proxy's `sync` mode (the sync request held 15 s): the counter shows from 10 s, redrawn every 2 s.
 - `readerhub-browse.txt`: the reader-hub screen's header (Sync, Search) and bar (Library and Collection dropdowns, their
   "All" entries), an ungrouped collection and a group's, hold Confirm and touch long-press, open a document
-  and back to the list, a search typed on the touch keyboard (open a result, Back to the results, Back out), mark
+  and back to the list, a search typed on the touch keyboard (open a result, Back to the results, Back out; a title of
+  another collection, not found from a collection and found from every document), mark
   read and the automatic sync that sends the update (a Sync tap during it), then the same document from Home's
   continue reading with Back going Home; with `SIM_LANGUAGE=FR`. That sync runs while it browses: it wants
   `READER_HUB_URL` on `dev/slow_proxy.py <stack url> sync`, and a group over the stack's `readeck` and `flux`

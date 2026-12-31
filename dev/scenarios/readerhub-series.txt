@@ -7,6 +7,12 @@
 1100:ENTER
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:status line: Synchronisé à \d+
+# The search looks in the view shown, and the screen opens on Readeck: All, from the Library dropdown.
+800:TAP:110,133
+0:WAIT:SCREEN: .*Bibliothèque \|.*Tous \(
+800:UP
+1100:ENTER
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
 # Search "saga", which no title holds, over every document (the keyboard's keys, then OK).
 800:TAP:444,62
 0:WAIT:Entering activity: KeyboardEntry
@@ -15,7 +21,7 @@
 1400:TAP:216,633
 1700:TAP:33,570
 2100:TAP:422,757
-0:WAIT:search "saga": 1 documents
+0:WAIT:search "saga" in [^:]*: 1 documents
 0:WAIT:SCREEN: .*“saga” \|.*Le Phare \(Saga #2\)
 # The result.
 500:SHOT

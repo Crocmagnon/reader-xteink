@@ -22,8 +22,8 @@ reconciliation", "Positions") and its wire format (`internal/adapters/httpapi/wi
 - A **"reader-hub" screen**, reached from CrossPoint's home screen, next to the existing Library
   *(Gabriel's decision: alongside, not instead)*, laid out like the Library and Plato: reader-hub's
   groups and collections picked from dropdowns in the server's display order, a collection's
-  documents in the server's rank order; opening one opens it in CrossPoint's reader. A search finds
-  any document on the card.
+  documents in the server's rank order; opening one opens it in CrossPoint's reader. A search looks
+  in the group or collection shown; with every document shown, in all of them.
 - **Documents offline**: files downloaded to the SD card by the sync, readable without network.
 - **Reading state both ways**: positions, "read" and "unread" sent to reader-hub; what the server
   reconciled applied on the device.
@@ -120,9 +120,10 @@ Laid out like CrossPoint's Library and Plato's home *(Gabriel's decision, PR #18
 - **Buttons** walk one ring: Sync, Search, the dropdowns, then the documents. Sync has the focus on
   entry. Long-press (or hold Confirm) on a document: "Ouvrir" / "Marquer comme lu" / "Marquer comme
   non lu". Back goes to the home screen, or out of search results.
-- **Search**: upstream's keyboard, then every document on the card whose title, series, authors or
-  site contain the text, ignoring case and accents (the client keeps no labels). Results open like a
-  collection's documents. A document of a series is listed as "Title (Series #2)".
+- **Search** (#133): upstream's keyboard, then every document of the view shown (group, collection or
+  everything) whose title, series, authors or site contain the text, ignoring case and accents (the
+  client keeps no labels). Results open like a collection's documents. A document of a series is
+  listed as "Title (Series #2)".
 - **Back from a book** opened from the list returns to the list (or the search results) with that
   document selected; the screen also keeps the last choice until a reboot.
 - Built on upstream's `UiListActivity`, header, dropdown and button components, with their touch

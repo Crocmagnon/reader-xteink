@@ -17,9 +17,10 @@
 // group's collections, or all of them), the documents below, the sync status on the line above the
 // button hints. Only documents whose file is on the card are listed. Buttons walk one ring: the header's
 // and the bar's controls (the Wi-Fi indicator first), then the documents. A dropdown opens a picker; a held Confirm or
-// a long-press on a document offers to mark it read or unread. Search lists every document whose title, authors or site
-// contain the query; Back leaves the results. Sync asks the background sync worker for a pass; the screen stays usable
-// meanwhile and follows the pass from the worker's snapshot. The Wi-Fi indicator opens the three positions.
+// a long-press on a document offers to mark it read or unread. Search lists the documents of the view whose title,
+// authors or site contain the query; Back leaves the results. Sync asks the background sync worker for a pass; the
+// screen stays usable meanwhile and follows the pass from the worker's snapshot. The Wi-Fi indicator opens the three
+// positions.
 class ReaderHubActivity final : public UiListActivity {
  public:
   enum class Entry : uint8_t {
