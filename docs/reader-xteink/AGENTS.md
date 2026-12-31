@@ -46,7 +46,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   (`docs/reader-xteink/decisions/2026-12-30-faster-ci-checks.md`): the pinned `pip install clang-format` step and the
   path it removes from `Run clang-format`, the `unit-tests` job's ccache `env`, package, `Cache compiled objects`
   step and `ccache --show-stats`, and the `cppcheck` job's `Set up the cppcheck result cache` and `Cache cppcheck
-  results` steps. Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  results` steps, and the `unit-tests` job's `Check that every simulator scenario is run` step. Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and on push to `main`,
@@ -150,7 +150,6 @@ pixels; look at the PNG to see the screen.
 
 Scenarios (`dev/scenarios/`):
 
-- `boot.txt`: reach Home, then the file browser, Settings and its System page, a screenshot of each (their headers).
 - `fail.txt`: waits for a line that never comes, to see the failure report.
 - `smoke.txt`: open the test EPUB from `dev/sd/`, turn a page, two screenshots.
 - `footnotes.txt`: the footnote popup; run it with `mise run sim-footnotes` (a seed SD of `dev/sd/` plus `footnotes.epub`
@@ -169,16 +168,15 @@ Scenarios (`dev/scenarios/`):
 - `usb-drive.txt`: File Transfer goes straight to USB Drive.
 - `plugin-on-card.txt`: a plugin left on the card does not run; run it with `mise run sim-plugins` (a seed SD of
   `dev/sd/` plus `dev/plugin-sd/`), which fails on any plugin line in the log or a changed event queue.
-- `opds.txt`: OPDS browser on the local catalogue; passes only with `hidden::OPDS` false.
 - `readerhub-book-*.txt`: the sync from an open book, at wake and its question, run by `mise run e2e-readerhub` (see
   "reader-hub client" below).
-- `readerhub-sync.txt`, `readerhub-token.txt`, `readerhub-cancel.txt`: reader-hub sync against reader-hub's local
-  stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`). Source its `dev/stack/run/env` with
-  `set -a` first: with `READER_HUB_URL` and `READER_HUB_TOKEN` set, `dev/sim.py` writes `/.reader-hub/config.json`
-  and saves the simulator's Wi-Fi network in the run's SD (never in `dev/sd/`). `readerhub-token` wants a wrong
-  `READER_HUB_TOKEN`; `readerhub-cancel` wants `READER_HUB_URL` pointing at `dev/slow_proxy.py <stack url>`, which
-  holds each file download 3 s so Back lands during one: Back goes Home and the background sync goes on (it also
-  checks the download progress is drawn).
+- The other `readerhub-*.txt` run against reader-hub's local stack, through `mise run e2e-readerhub` (see "reader-hub
+  client" below). To run one by hand, start the stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack/up.sh`)
+  and source its `dev/stack/run/env` with `set -a` first: with `READER_HUB_URL` and `READER_HUB_TOKEN` set, `dev/sim.py`
+  writes `/.reader-hub/config.json` and saves the simulator's Wi-Fi network in the run's SD (never in `dev/sd/`).
+- `readerhub-token.txt` (`READER_HUB_TOKEN` wrong: refused, nothing downloaded), `readerhub-cancel.txt`
+  (`READER_HUB_URL` on `dev/slow_proxy.py <stack url>`, which holds each file download 3 s so Back lands during one:
+  Back goes Home and the background sync goes on; it also checks the download progress is drawn).
 - Background sync, `SIM_LANGUAGE=FR` and `READER_HUB_URL` on `dev/slow_proxy.py <stack url>`, fresh SD:
   `readerhub-open-during-sync.txt` (open a document listed while another downloads: the reader opens, the sync
   stops, back on the list a sync starts again and gets the rest; `mise run e2e-readerhub` runs it and checks the
@@ -194,7 +192,7 @@ Scenarios (`dev/scenarios/`):
   libraries: `mise run e2e-readerhub` makes both (reader-hub's `dev/stack/stack.py hub group`), runs the scenario
   and puts the server back.
 - Automatic syncs and the Wi-Fi position, run by `mise run e2e-readerhub`, which also checks each run's `sync.log`
-  (`dev/e2e_readerhub.py`'s `triggers()` and `wifi()`); environment as `readerhub-sync` with `SIM_LANGUAGE=FR`; a
+  (`dev/e2e_readerhub.py`'s `triggers()` and `wifi()`); environment as above with `SIM_LANGUAGE=FR`; a
   "seeded" SD is a copy of `dev/sd/` with `/.reader-hub/settings.json` added, passed as `SIM_SD_SEED`:
   `readerhub-triggers.txt` (fresh SD, `READER_HUB_URL` on `dev/slow_proxy.py <stack url> sync`: entering the screen
   syncs, so does Back from a document; Sync then a mark during that sync make one more pass, manual, that sends it;
@@ -210,7 +208,7 @@ Scenarios (`dev/scenarios/`):
 - `readerhub-e2e.txt`, `readerhub-list-progress.txt`, `readerhub-mark-new.txt`, `readerhub-e2e-read.txt`,
   `readerhub-offline.txt`: the end-to-end journey, run by
   `mise run e2e-readerhub` (see "reader-hub client" below).
-- Positions and sleep (reader and sleep hooks), environment as `readerhub-sync`, without the group above:
+- Positions and sleep (reader and sleep hooks), environment as above, without the group above:
   `readerhub-position.txt` (read into the second chapter of "Three Stories", Back queues `set_position`, Sync sends
   it); `readerhub-position-in.txt` (`SIM_SD_SEED` = the SD of `readerhub-position`, after another device moved the
   book on the server: a `POST /api/v1/sync` with the device token, a `set_position` whose `base_rev` and
@@ -232,22 +230,23 @@ Scenarios (`dev/scenarios/`):
   update source, `src/readerhub/FirmwareUpdater.cpp`), with `SIM_LANGUAGE=FR`. `ota-check` wants the stack started with
   `FIRMWARE_RELEASE_DIR` holding a dummy `2099.1.1` release (reader-hub's `dev/stack/README.md`) and reaches the
   offer screen with the size; `ota-uptodate` wants the stack started without it (the endpoint answers 404);
-  `ota-unconfigured` wants `READER_HUB_URL` unset (the failure screen shows the configuration hint).
+  `ota-unconfigured` wants `READER_HUB_URL` unset (the failure screen shows the configuration hint). The `ota` group
+  of `mise run e2e-readerhub` runs the three.
 
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
 
 `mise run smoke-sim` runs `smoke`, `menus`, `usb-drive` and `sim-plugins`.
+
+`mise run check-scenarios` (CI runs it too, job `unit-tests`) fails on a scenario that no task runs, `fail` apart: name
+it whole, in quotes or as `scenarios/<name>.txt`, in `dev/e2e_*.py` or `mise.toml`.
 The wrapper takes a `prewait-N.png` screenshot before every `WAIT` (kept only on failure) and the failure
 report points at the one of the failing `WAIT`. The simulator reads other settings from the environment
 (`CROSSPOINT_SIM_*`, see its README in `.pio/libdeps/simulator_x4pro/simulator/`).
 
-Network: every `sim-run` serves `dev/opds/` (static OPDS catalogue) with `python3 -m http.server` on
-a free port, stopped afterwards, log in `dev/out/sim/<name>/opds-http.log`. The SD's
-`.crosspoint/opds.json` (the OPDS server list) has `__OPDS_PORT__` in its URL, replaced by the wrapper
-in the run's SD copy. The simulator's Wi-Fi is fake: opening the OPDS browser shows a network list,
-`ENTER` on "Simulator WiFi (fake)" connects, then the HTTP request goes through the host's curl. `mise run sim` serves the catalogue the same way.
+Network: the simulator's Wi-Fi is fake: a network list shows, `ENTER` on "Simulator WiFi (fake)" connects, then
+HTTP requests go through the host's curl.
 `dev/sd/test_page_render_benchmark.epub` is a copy of `test/epubs/test_page_render_benchmark.epub`; its
 page count varies between runs (78 vs 82), so scenarios match `\d+` for totals.
 
@@ -421,7 +420,10 @@ to use another clone or worktree):
   settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-wake-sleep` then
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
-  `readerhub-nowifi`. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
+  `readerhub-nowifi`; the group starts with `readerhub-token`. `position` group: `readerhub-position`,
+  `readerhub-position-in` on its card after another device moved the book, `readerhub-finish`. `downloads` group:
+  `readerhub-cancel`, `readerhub-sleep-during-sync`, `readerhub-slow-request`, `readerhub-sleep-budget`. `ota` group:
+  `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
   on its SD `readerhub-view-again` (a restart), `-missing` (Flux's files removed, no server: still Flux, empty),
   `-missing-sync` (the same with the server: Flux downloaded) and `-gone` (the group removed on the server).
   `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:

@@ -1,5 +1,5 @@
 # End of a document: sync, open the first Readeck article, page to its end, Home: closing it queues
-# set_position (end of its last spine item) and mark_read. Environment as readerhub-sync.txt.
+# set_position (end of its last spine item) and mark_read. Environment as readerhub-e2e.txt.
 0:WAIT:Entering activity: Home
 500:DOWN
 1100:ENTER

@@ -3,7 +3,7 @@
   mise run sim                      window, interactive
   mise run sim-run <scenario-file>  headless scenario, outputs in dev/out/sim/<scenario>/
 """
-import json, os, re, shutil, socket, struct, subprocess, sys, zlib
+import json, os, re, shutil, struct, subprocess, sys, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,21 +41,6 @@ def reader_hub_config(sd: Path):
         json.dumps({"lastConnectedSsid": ssid, "credentials": [{"ssid": ssid, "password": ""}]}))
 
 
-def serve_opds(out: Path, sd: Path):
-    """Serve dev/opds/ on a free port (log: out/opds-http.log) and put the port in the SD's OPDS settings."""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    cfg = sd / ".crosspoint/opds.json"
-    if cfg.exists():
-        cfg.write_text(cfg.read_text().replace("__OPDS_PORT__", str(port)))
-    with (out / "opds-http.log").open("w") as log:  # the child keeps its own copy of the descriptor
-        return subprocess.Popen(
-            [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(ROOT / "dev/opds")],
-            stdout=log, stderr=subprocess.STDOUT,
-        )
-
-
 def bmp_to_png(bmp: Path) -> Path:
     d = bmp.read_bytes()
     (off,) = struct.unpack_from("<I", d, 10)
@@ -86,15 +71,9 @@ def window():
     out = OUT / "window"
     out.mkdir(parents=True, exist_ok=True)
     sd = fresh_sd(out)
-    http = serve_opds(out, sd)
     # SDL's Wayland window never maps under KDE Plasma; XWayland does.
     env = {"SDL_VIDEODRIVER": "x11", **os.environ, "CROSSPOINT_SIM_SD": str(sd)}
-    try:
-        rc = subprocess.call([str(PROGRAM)], env=env, cwd=ROOT)
-    finally:
-        http.terminate()
-        http.wait()
-    sys.exit(rc)
+    sys.exit(subprocess.call([str(PROGRAM)], env=env, cwd=ROOT))
 
 
 def run(scenario: Path):
@@ -123,7 +102,6 @@ def run(scenario: Path):
         steps.append(line)
     waits = [s for s in steps if ":WAIT:" in s]
     sd = fresh_sd(out)
-    http = serve_opds(out, sd)
     env = {
         **{k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")},
         "SDL_VIDEODRIVER": "dummy",
@@ -138,9 +116,6 @@ def run(scenario: Path):
         why = ""
     except subprocess.TimeoutExpired:
         rc, why = 124, f"whole scenario exceeded {TIMEOUT} s"
-    finally:
-        http.terminate()
-        http.wait()
     text = log.read_text(errors="replace")
     pngs = {}
     for p in out.glob("*.bmp"):

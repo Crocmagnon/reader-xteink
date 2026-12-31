@@ -1,6 +1,6 @@
 # Positions out: sync, open "Three Stories" from Livres (dev/stack's BookOrbit library), turn pages
 # to its second chapter, Back: a set_position is queued; Sync sends it. Environment as
-# readerhub-sync.txt.
+# readerhub-e2e.txt.
 0:WAIT:Entering activity: Home
 500:DOWN
 1100:ENTER

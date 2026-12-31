@@ -1,4 +1,4 @@
-# Browse the reader-hub screen against reader-hub's local stack (see readerhub-sync.txt for the
+# Browse the reader-hub screen against reader-hub's local stack (see readerhub-e2e.txt for the
 # environment), with a group: dev/stack's libraries readeck and flux in a group "Articles", and two
 # documents not read in readeck. dev/e2e_readerhub.py (mise run e2e-readerhub) makes the group with
 # reader-hub's `dev/stack/stack.py hub group`, runs this with SIM_LANGUAGE=FR, then puts the server back

@@ -1,5 +1,5 @@
 # The "off" position: SIM_SD_SEED = a copy of dev/sd/ with /.reader-hub/settings.json
-# {"wifi": "off", "wifi-idle-off": 0.05}, SIM_LANGUAGE=FR, environment as readerhub-sync.txt. Entering the screen
+# {"wifi": "off", "wifi-idle-off": 0.05}, SIM_LANGUAGE=FR, environment as readerhub-e2e.txt. Entering the screen
 # joins nothing; Sync joins; once the radio is off again, the sleep sync does no hub work.
 0:WAIT:Entering activity: Home
 500:DOWN

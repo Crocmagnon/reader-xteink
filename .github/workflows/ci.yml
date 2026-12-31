@@ -242,6 +242,9 @@ jobs:
           python3 -m unittest discover -s test -p test_i18n_build_conditions.py
           node --test test/firmware_comment.test.js
 
+      - name: Check that every simulator scenario is run
+        run: python3 -m unittest dev/test_scenarios.py
+
       - name: Install build tools
         run: |
           sudo apt-get update
