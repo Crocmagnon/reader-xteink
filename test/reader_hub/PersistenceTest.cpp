@@ -144,6 +144,36 @@ TEST(Persistence, WriteIdsRoundTrip) {
   EXPECT_EQ(b.toApply, a.toApply);
 }
 
+// Written by the version 4 writer, before the series were added.
+TEST(Persistence, ReadsFormat4WithoutSeries) {
+  std::ifstream f(std::string(READER_HUB_FIXTURES) + "/state-v4.bin", std::ios::binary);
+  std::stringstream bytes;
+  bytes << f.rdbuf();
+  ASSERT_FALSE(bytes.str().empty());
+
+  ReaderHubClient a = filled();
+  a.saves = {{"s1", "https://e.com/a"}};
+  a.docs["d1"].positionWriteId = "w10";
+  a.toApply["d1"].writeId = "w11";
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus st;
+  ASSERT_EQ(load(bytes.str(), b, st), StateLoad::Ok);
+  EXPECT_EQ(st, (SyncStatus{1700000000, "offline", 1700003600, "token"}));
+  EXPECT_EQ(b.saves, a.saves);
+  EXPECT_EQ(b.queue, a.queue);
+  EXPECT_EQ(b.docs, a.docs);
+  EXPECT_EQ(b.toApply, a.toApply);
+  EXPECT_EQ(b.manifest, a.manifest);
+}
+
+TEST(Persistence, SeriesRoundTrips) {
+  ReaderHubClient a = filled(), b(seqId, nullptr);
+  a.manifest.documents[0].series = "Ars\xc3\xa8ne Lupin #2.5";
+  SyncStatus st;
+  ASSERT_EQ(load(save(a, {}), b, st), StateLoad::Ok);
+  EXPECT_EQ(b.manifest, a.manifest);
+}
+
 TEST(Persistence, SavesRoundTrip) {
   ReaderHubClient a = filled(), b(seqId, nullptr);
   a.saves = {{"s1", "https://e.com/a"}, {"s2", "https://e.com/b?x=\xc3\xa9"}};

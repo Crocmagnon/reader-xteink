@@ -213,8 +213,9 @@ std::vector<ReaderHubActivity::Row> ReaderHubActivity::buildRows(const View v, c
     if (listed[i]) continue;
     listed[i] = true;
     const auto& d = m.documents[i];
-    // The client keeps title, authors and site; no series or labels.
-    if (!needle.empty() && !contains(d.title, needle) && !contains(d.authors, needle) && !contains(d.site, needle))
+    // The client keeps title, series, authors and site; no labels.
+    if (!needle.empty() && !contains(d.title, needle) && !contains(d.series, needle) && !contains(d.authors, needle) &&
+        !contains(d.site, needle))
       continue;
     Row row;
     row.index = i;
@@ -430,7 +431,8 @@ void ReaderHubActivity::provideRow(void* ctx, const uint16_t index, fui::ListIte
   const Row& row = self->rows[index];
   item.actionValue = static_cast<int16_t>(index);
   const auto& d = self->listClient->manifest.documents[row.index];
-  item.label = d.title.c_str();
+  readerhub::listTitle(d, self->labelBuf);
+  item.label = self->labelBuf.c_str();
   // Articles have a site, books authors.
   const std::string& by = d.site.empty() ? d.authors : d.site;
   if (!by.empty()) item.subtitle = by.c_str();

@@ -814,6 +814,33 @@ def misplace(sd, file):
     path.write_bytes(data)
 
 
+def add_series_book():
+    """Adds "Le Phare", second of the series "Saga", to BookOrbit and waits for reader-hub to list it so."""
+    folder = Path(stack.RUN) / "books/le-phare"
+    folder.mkdir(exist_ok=True)
+    book = folder / "le-phare.epub"
+    stack.epub(str(book), "Le Phare", "Tomas Ferrand", "fr", [str(STACK / "articles/orchard.html")])
+    # stack.epub writes no series: rewrite the package with the metadata Calibre writes.
+    with zipfile.ZipFile(book) as z:
+        files = [(i, z.read(i)) for i in z.infolist()]
+    meta = b'<meta name="calibre:series" content="Saga"/><meta name="calibre:series_index" content="2"/>'
+    with zipfile.ZipFile(book, "w") as z:
+        for info, data in files:
+            if info.filename.endswith(".opf"):
+                data = data.replace(b"</metadata>", meta + b"</metadata>")
+            z.writestr(info, data)
+    env = stack.read_env()
+    stack.bookorbit_from_env(env).scan(env["BOOKORBIT_USER"], env["BOOKORBIT_PASSWORD"])
+    doc = wait_for(lambda: manifest_doc("Le Phare"), "the added book", timeout=60)
+    assert (doc["series"], doc["series_index"]) == ("Saga", 2), doc
+
+
+def series(env):
+    """A book of a series is listed with it and found by it."""
+    add_series_book()
+    sim("dev/scenarios/readerhub-series.txt", env, SIM_LANGUAGE="FR")
+
+
 def journey(env):
     card = read_book(env)
     log = (card.parent / "log.txt").read_text()
@@ -1000,7 +1027,7 @@ def emu(env):
 # Each runs on its own stack: scenarios that need what another left, card or server, go in the same group. The suite
 # lasts as long as the longest group plus a stack's start (about 35 s).
 GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
-          "view": view, "cache": cache_clear, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
+          "view": view, "cache": cache_clear, "series": series, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
           "book-wake": book_wake,
           "book-wake-during": book_wake_during, "position": position, "downloads": downloads, "ota": ota, "links": links}
 

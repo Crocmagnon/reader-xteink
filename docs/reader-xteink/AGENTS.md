@@ -411,7 +411,8 @@ for another write id, empties the base. A position read here goes back with base
 furthest, except towards an earlier reading cycle, where it is sent as current, in the server's cycle; a document
 only marked unread here, or never read here, takes the server's position. Log: `restored server, revision N after
 M, ...`. `state.bin` has been
-format 4 since then; 1 to 3 still read, older firmware sets a format 4 file aside.
+format 4 since then; 1 to 3 still read, older firmware sets a format 4 file aside. Format 5 adds each document's series
+(listed as "Title (Name #2)" and searched); 1 to 4 still read, the series coming with the next sync.
 
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):
@@ -463,7 +464,8 @@ to use another clone or worktree):
   card, clear the reading cache from the settings, open the book and close it: the server's position is unchanged;
   `readerhub-cache-unplaced`: on a copy of that card without `progress.bin` and with the position in `state.bin` moved
   past the book's end, open and close it twice: nothing is sent until a page is turned).
-  `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
+  `series` group: `readerhub-series` (the script adds a book of
+  a series to BookOrbit; searching the series finds it, listed "Le Phare (Saga #2)"). `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
   `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
   two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per
   screen, then on a cover in grays, whose bottom is checked on the screenshot, and
