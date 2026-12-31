@@ -105,6 +105,8 @@ def run(scenario: Path):
     env = {
         **{k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")},
         "SDL_VIDEODRIVER": "dummy",
+        # The simulator asks for an accelerated renderer, which SDL 2 refuses without a display: no screenshot.
+        "SDL_RENDER_DRIVER": "software",
         "CROSSPOINT_SIM_SD": str(sd),
         "CROSSPOINT_SIM_SCREEN_TEXT": "1",
         "CROSSPOINT_SIM_INPUT_SCRIPT": ";".join(steps),
