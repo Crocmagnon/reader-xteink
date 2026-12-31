@@ -204,6 +204,18 @@ TEST(SelectionGeometry, ToolbarOverlaysAtTopAndStaysInsideEveryOrientedSafeArea)
   }
 }
 
+TEST(SelectionGeometry, FourButtonsTakeTwoRows) {
+  const Rect actions{10, 20, 300, 104};
+  for (int i = 0; i < 4; ++i) {
+    const Rect button = selectionGeometry::button(actions, i, 8, 4);
+    EXPECT_EQ(button.width, 138);
+    EXPECT_EQ(button.height, 40);
+    EXPECT_EQ(button.x, i % 2 ? 164 : 18);
+    EXPECT_EQ(button.y, i / 2 ? 76 : 28);
+    EXPECT_EQ(selectionGeometry::actionAt(actions, 8, button.x, button.y, 4), i);
+  }
+}
+
 TEST(SelectionGeometry, FirstButtonFollowsStartHandleUntilScreenEdge) {
   const Rect safe{12, 20, 456, 744};
   const Rect row = selectionGeometry::actions(safe, 200, 48, 10, 260, 92);

@@ -710,9 +710,12 @@ Rect ClipSelectionActivity::actionRect() const {
                 removable ? renderer.getTextWidth(font, tr(STR_DELETE)) : 0});
   const int padding = metrics.menuSpacing;
   const int count = actionCount();
-  const int width = std::min(safe.width, count * (labelWidth + padding * 2) + padding * (count + 1));
-  const int lines = labelWidth > (width - padding * (count + 1)) / count ? 2 : 1;
-  const int height = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
+  const int columns = selectionGeometry::columns(count);
+  const int width = std::min(safe.width, columns * (labelWidth + padding * 2) + padding * (columns + 1));
+  const int lines = labelWidth > (width - padding * (columns + 1)) / columns ? 2 : 1;
+  const int rows = (count + columns - 1) / columns;
+  const int rowHeight = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
+  const int height = rows * rowHeight + (rows - 1) * padding;
   int first = std::min(rangeStart, selected);
   const int last = std::max(rangeStart, selected);
   while (first < last && words[first].pageOffset < currentPageOffset) ++first;
