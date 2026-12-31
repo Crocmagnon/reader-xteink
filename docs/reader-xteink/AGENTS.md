@@ -59,7 +59,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   Release Candidate`, `Build & Publish SD Card Fonts` and `PR firmware links` workflows are disabled on the fork
   (`gh workflow disable`); a merge from upstream does not re-enable them.
 - `reader-hub scenarios (simulator)` (`reader-xteink-e2e.yml`) runs `dev/e2e_readerhub.py` on every PR that changes
-  more than documentation, and on push to `main`, against reader-hub's `main`, whose commit its log shows. Four groups
+  more than documentation, and on push to `main`, against reader-hub's `main`, whose commit its log shows. Six groups
   at once on GitHub's runner; the job's summary gives the memory used. On failure the logs, `sync.log` and screenshots
   are the `e2e-<attempt>` artifact. Not required yet: it is not one of `test-status`'s jobs.
 - Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.

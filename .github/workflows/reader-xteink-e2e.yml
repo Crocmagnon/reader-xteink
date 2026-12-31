@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 40
     env:
       E2E_HOST: '1'
-      E2E_JOBS: '4'
+      E2E_JOBS: '6'
       READER_HUB_REPO: ${{ github.workspace }}/reader-hub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
