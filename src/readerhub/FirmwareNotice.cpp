@@ -66,13 +66,10 @@ bool firmwareUpdateAnnounced() { return updateAnnounced(current(), CROSSPOINT_VE
 
 void checkFirmwareDaily(const std::function<bool()>& stop) {
   if (stop() || !firmwareCheckDue(current(), nowSeconds())) return;
-  // An automatic use of its own, after the sync's: same rights, and no join on a radio that already left.
-  const wifi::Acquire network = wifi::acquire(Actor::Automatic, stop);
-  if (network == wifi::Acquire::NotAllowed) return;
-  if (network == wifi::Acquire::Connected) {
-    LOG_INF(TAG, "daily firmware check");
-    FirmwareUpdater().checkForUpdate(stop);
-  }
+  // An automatic use of its own, on the connection the sync left: no join for this check alone.
+  if (!wifi::acquireIfConnected()) return;
+  LOG_INF(TAG, "daily firmware check");
+  FirmwareUpdater().checkForUpdate(stop);
   wifi::release();
 }
 
