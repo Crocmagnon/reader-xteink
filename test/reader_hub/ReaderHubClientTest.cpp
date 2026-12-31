@@ -557,6 +557,7 @@ struct RestoreCase {
   // Expected.
   std::optional<double> sent;  // the queued position, if any
   int64_t sentBase;
+  int sentCycle;
   std::optional<double> toApply;
   int64_t newBase;
 };
@@ -566,35 +567,37 @@ const std::optional<std::string> UNKNOWN;
 
 const RestoreCase RESTORE_CASES[] = {
     {"older revision: ours goes back without a base", 1, "reading", 3, "w1", "w1", 0.3, NONE, false,
-     state(1, "reading", 0.8, 2, "other"), 0.3, 0, NONE, 0},
+     state(1, "reading", 0.8, 2, "other"), 0.3, 0, 1, NONE, 0},
     {"older revision, position already queued", 1, "reading", 3, "w0", "w0", NONE, 0.4, false,
-     state(1, "reading", 0.8, 2, "other"), 0.4, 0, NONE, 0},
+     state(1, "reading", 0.8, 2, "other"), 0.4, 0, 1, NONE, 0},
     {"backup holds our write, a further page adopted since", 1, "reading", 4, "other", "w1", 0.8, NONE, false,
-     state(1, "reading", 0.3, 2, "w1"), 0.8, 0, NONE, 0},
+     state(1, "reading", 0.3, 2, "w1"), 0.8, 0, 1, NONE, 0},
     {"same revision, another write", 1, "reading", 3, "w1", "w1", 0.3, NONE, false,
-     state(1, "reading", 0.8, 3, "other"), 0.3, 0, NONE, 0},
+     state(1, "reading", 0.8, 3, "other"), 0.3, 0, 1, NONE, 0},
     {"same revision, same write: not a restore", 1, "reading", 3, "w1", "w1", 0.3, NONE, false,
-     state(1, "reading", 0.3, 3, "w1"), NONE, 0, NONE, 3},
+     state(1, "reading", 0.3, 3, "w1"), NONE, 0, 0, NONE, 3},
     {"same revision, adopted write unknown: not a restore", 1, "reading", 3, UNKNOWN, "w1", 0.3, NONE, false,
-     state(1, "reading", 0.3, 3, "w1"), NONE, 0, NONE, 3},
-    {"server never written", 1, "reading", 3, "w1", "w1", 0.3, NONE, false, state(1, "unread", 0.0, 0, ""), 0.3, 0,
+     state(1, "reading", 0.3, 3, "w1"), NONE, 0, 0, NONE, 3},
+    {"server never written", 1, "reading", 3, "w1", "w1", 0.3, NONE, false, state(1, "unread", 0.0, 0, ""), 0.3, 0, 1,
      NONE, 0},
     {"marked unread here, read elsewhere: theirs", 1, "unread", 3, "u", "u", NONE, NONE, false,
-     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0.5, 0},
+     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0, 0.5, 0},
     {"marked unread here, earlier cycle there: theirs", 2, "unread", 3, "u", "u", NONE, NONE, false,
-     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0.5, 0},
+     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0, 0.5, 0},
     {"only the start page seen here: theirs", 2, "unread", 3, "u", "u", 0.0, NONE, false,
-     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0.5, 0},
+     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0, 0.5, 0},
     {"earlier cycle there: ours is current", 2, "reading", 4, "w1", "w1", 0.2, NONE, false,
-     state(1, "reading", 0.9, 2, "other"), 0.2, 2, NONE, 2},
+     state(1, "reading", 0.9, 2, "other"), 0.2, 2, 1, NONE, 2},
+    {"earlier cycle there, position already queued", 2, "reading", 4, "w0", "w0", NONE, 0.4, false,
+     state(1, "reading", 0.9, 2, "other"), 0.4, 2, 1, NONE, 2},
     {"later cycle there: theirs", 1, "reading", 4, "w1", "w1", 0.2, NONE, false, state(2, "unread", 0.0, 2, "other"),
-     NONE, 0, 0.0, 0},
+     NONE, 0, 0, 0.0, 0},
     {"open document: ours goes back without a base", 1, "reading", 3, "w1", "w1", 0.3, NONE, true,
-     state(1, "reading", 0.8, 2, "other"), 0.3, 0, NONE, 0},
+     state(1, "reading", 0.8, 2, "other"), 0.3, 0, 1, NONE, 0},
     {"open document, position already queued", 1, "reading", 3, "w0", "w0", NONE, 0.4, true,
-     state(1, "reading", 0.8, 2, "other"), 0.4, 0, NONE, 0},
+     state(1, "reading", 0.8, 2, "other"), 0.4, 0, 1, NONE, 0},
     {"open document, earlier cycle there: untouched", 2, "reading", 4, "w1", "w1", 0.2, NONE, true,
-     state(1, "reading", 0.9, 2, "other"), NONE, 0, NONE, 4},
+     state(1, "reading", 0.9, 2, "other"), NONE, 0, 0, NONE, 4},
 };
 
 TEST(RestoredServer, Cases) {
@@ -615,6 +618,7 @@ TEST(RestoredServer, Cases) {
       ASSERT_EQ(c.queue.size(), 1u);
       EXPECT_EQ(c.queue[0].position, pos(*t.sent));
       EXPECT_EQ(c.queue[0].baseRev, t.sentBase);
+      EXPECT_EQ(c.queue[0].cycle, t.sentCycle);
       EXPECT_EQ(c.docs.at("d").lastWriteId, c.queue[0].id);
     } else {
       EXPECT_TRUE(c.queue.empty());

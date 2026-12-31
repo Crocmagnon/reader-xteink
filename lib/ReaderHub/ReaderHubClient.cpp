@@ -168,13 +168,16 @@ bool ReaderHubClient::resendAfterRestore(const std::string& doc, DocState& d, co
   d.positionWriteId.reset();
   if (base > 0) d.positionWriteId = s.positionWriteId;
   toApply.erase(doc);
-  for (Update& u : queue) {
-    if (position(u)) u.baseRev = base;
-  }
   if (resend) {
     Update u = makeUpdate(doc, d, Update::SetPosition, &*d.localPosition);
     d.lastWriteId = u.id;
     queue.push_back(std::move(u));
+  }
+  for (Update& u : queue) {
+    if (!position(u)) continue;
+    u.baseRev = base;
+    // reader-hub refuses a cycle it has not reached.
+    if (u.cycleToken.empty()) u.cycle = std::min(u.cycle, s.cycle);
   }
   LOG_INF("RHUB", "%s: restored server, revision %lld after %lld, %s", doc.c_str(),
           static_cast<long long>(s.positionRev), static_cast<long long>(before),
