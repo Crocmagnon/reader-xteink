@@ -14,6 +14,11 @@
 1700:ENTER
 0:WAIT:Entering activity: EpubReader
 0:WAIT:\[ERS\] Page render
+# The version has no reading position of its own: it opens on the page last read here, the last one. Back to the first.
+500:LEFT
+1000:LEFT
+1500:LEFT
+0:WAIT:Progress saved: spine=0 offset=0 page=0
 # Long press on a word, then Confirm: highlighted.
 1000:TAP:100,300,1200
 0:WAIT:Entering activity: ClipSelection

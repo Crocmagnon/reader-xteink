@@ -1093,8 +1093,9 @@ def book_annotations(env):
 # lasts as long as the longest group plus a stack's start (about 35 s).
 GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
           "view": view, "cache": cache_clear, "series": series, "sleep-band": sleep_band,
-          "book-sync": book_sync, "book-question": book_question, "book-wake": book_wake, "book-annotations": book_annotations,
-          "book-wake-during": book_wake_during, "position": position, "downloads": downloads, "ota": ota, "links": links}
+          "book-sync": book_sync, "book-question": book_question, "book-wake": book_wake,
+          "book-annotations": book_annotations, "book-wake-during": book_wake_during, "position": position,
+          "downloads": downloads, "ota": ota, "links": links}
 
 
 def group(name):
