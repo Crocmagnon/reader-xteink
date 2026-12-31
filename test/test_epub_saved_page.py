@@ -99,7 +99,7 @@ struct PendingJump {
   int64_t rev;
 };
 std::optional<PendingJump> pendingJump;
-std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>&) { return std::exchange(pendingJump, std::nullopt); }
+std::optional<PendingJump> jumpToApply(const std::shared_ptr<Epub>&, bool) { return std::exchange(pendingJump, std::nullopt); }
 int64_t landedRev = 0;
 int landings = 0;
 void positionLanded(const std::shared_ptr<Epub>&, int64_t rev) {
