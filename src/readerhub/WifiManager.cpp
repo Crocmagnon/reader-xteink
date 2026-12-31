@@ -111,7 +111,9 @@ void logEvent(const std::string& text, const bool toCard = true) {
   if (toCard) appendSyncLog(syncLogLine(localNow(), text));
 }
 
-void logResumed(const char* why) { logEvent(std::string("automatic syncs resumed: ") + why); }
+void logResumed(const char* why) {
+  logEvent(std::string("automatic syncs resumed: ") + why, currentScreen() != Screen::UsbDrive);
+}
 
 // Under the mutex; the caller logs once out of it.
 bool expirePause() {
