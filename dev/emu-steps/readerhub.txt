@@ -1,5 +1,5 @@
 # reader-hub journey on the real binary (mise run emu-readerhub). dev/e2e_readerhub.py seeds the card
-# with the SD of the simulator's readerhub-e2e run (Three Stories held, read into its second chapter)
+# with the SD of the simulator's readerhub-e2e run (Three Stories held, read to the end of its first chapter)
 # plus a copy of Three Stories outside reader-hub, and emu.py adds the stack's URL as the guest sees it
 # through eink-qemu's NAT (10.0.2.2), its token and the open network PICSimLabWifi.
 # Open Three Stories from Livres (at its start: the card has no reading cache), read four pages (past
