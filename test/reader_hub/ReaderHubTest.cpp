@@ -108,6 +108,16 @@ TEST(OpenSync, NotAgainForAMinuteAfterASuccess) {
   EXPECT_FALSE(syncedRecently(SyncStatus{}, 0));
 }
 
+TEST(OpenSync, NotAgainForAMinuteAfterAReplyThatKeptTheStoppedAttempt) {
+  SyncStatus status;
+  status.lastAttemptOutcome = "stopped";  // the list sync, stopped during its downloads
+  recordAdoption(status, 1800000000, false, 2);
+  EXPECT_EQ(status.lastAttemptOutcome, "stopped");
+  EXPECT_TRUE(syncedRecently(status, 1800000000 + 60));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 + 61));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 - 1));
+}
+
 TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
   const int64_t last = 1'800'000'000;
   const SyncStatus synced{last, "ok"};

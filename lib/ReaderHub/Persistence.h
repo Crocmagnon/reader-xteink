@@ -20,6 +20,7 @@ struct SyncStatus {
   // adopted reply records what recordAdoption() says.
   int64_t lastAttemptTime = 0;     // unix seconds, 0 = none
   std::string lastAttemptOutcome;  // an outcomeCode() value, never SLEEP_DOWNLOADS_LEFT; "" = none
+  int64_t lastReplyTime = 0;       // unix seconds of the last adopted reply since boot, not kept in the file
   bool operator==(const SyncStatus&) const = default;
 };
 
@@ -35,7 +36,7 @@ constexpr int64_t SLEEP_RETRY_S = 600;
 constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";
 constexpr char ATTEMPT_STOPPED[] = "stopped";
 // Why a sleep sync is due. Age (last sync old, unknown, or clock not trusted) and Files are full syncs; Queue is short.
-// The last sync succeeded a minute ago or less: opening a book asks nothing again.
+// The last sync succeeded, or a reply was adopted, a minute ago or less: opening a book asks nothing again.
 constexpr int64_t OPEN_SYNC_SKIP_S = 60;
 bool syncedRecently(const SyncStatus& status, int64_t now);
 

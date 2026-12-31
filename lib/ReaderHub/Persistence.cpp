@@ -8,8 +8,8 @@
 namespace readerhub {
 
 bool syncedRecently(const SyncStatus& status, const int64_t now) {
-  const int64_t age = now - status.lastAttemptTime;
-  return status.lastAttemptOutcome == "ok" && status.lastAttemptTime > 0 && age >= 0 && age <= OPEN_SYNC_SKIP_S;
+  const auto recent = [now](const int64_t at) { return at > 0 && now >= at && now - at <= OPEN_SYNC_SKIP_S; };
+  return recent(status.lastReplyTime) || (status.lastAttemptOutcome == "ok" && recent(status.lastAttemptTime));
 }
 
 SleepSync sleepSyncKind(const SyncStatus& status, const int64_t now, const size_t pendingDownloads,
@@ -40,6 +40,7 @@ const char* sleepSyncReason(const SleepSync kind) {
 
 void recordAdoption(SyncStatus& status, const int64_t now, const bool downloads, const size_t missing) {
   status.lastAttemptTime = now;
+  status.lastReplyTime = now;
   if (missing == 0 || downloads) {
     status.lastSyncTime = now;
     status.outcome = "ok";
