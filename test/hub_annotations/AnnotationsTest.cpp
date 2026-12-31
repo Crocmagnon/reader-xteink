@@ -16,7 +16,8 @@ bool PersistableStoreBase::writeDocToFile(const char* path, const JsonDocument& 
   HalFile file;
   if (!Storage.openFileForWrite("TEST", path, file)) return false;
   const size_t half = json.size() / 2;
-  return file.write(json.data(), half) == half && file.write(json.data() + half, json.size() - half) == json.size() - half;
+  return file.write(json.data(), half) == half &&
+         file.write(json.data() + half, json.size() - half) == json.size() - half;
 }
 
 bool PersistableStoreBase::readDocFromFile(const char* path, JsonDocument& doc) {
