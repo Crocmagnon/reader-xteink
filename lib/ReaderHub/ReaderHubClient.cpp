@@ -13,6 +13,17 @@ namespace {
 
 bool isStatus(const Update& u) { return u.kind != Update::SetPosition; }
 
+// reader-hub restored from a backup: its revisions went back, or came back to the same number for another write.
+bool isRestored(const DocState& d, const AdoptedState& s) {
+  return s.positionRev < d.positionRev || (d.positionRev > 0 && s.positionRev == d.positionRev && d.positionWriteId &&
+                                           *d.positionWriteId != s.positionWriteId);
+}
+
+// No page read here goes with the server's state: turned "reading" or "read" from unread, or a newer cycle.
+bool startedElsewhere(const DocState& d, const AdoptedState& s) {
+  return s.cycle > d.cycle || (d.status == "unread" && s.status != "unread");
+}
+
 }  // namespace
 
 Update ReaderHubClient::makeUpdate(const std::string& doc, const DocState& d, const Update::Kind kind,
@@ -144,14 +155,43 @@ void ReaderHubClient::dropQueuedPositions(const std::string& doc, DocState& d) {
   queue.erase(std::remove_if(first, queue.end(), dropped), queue.end());
 }
 
+bool ReaderHubClient::resendAfterRestore(const std::string& doc, DocState& d, const AdoptedState& s,
+                                         const bool theirs) {
+  const auto position = [&](const Update& u) { return u.documentId == doc && u.kind == Update::SetPosition; };
+  const bool queued = std::any_of(queue.begin(), queue.end(), position);
+  const bool resend = !queued && !theirs && d.localPosition;
+  const bool ours = queued || resend;
+  // Positions of two cycles do not compare: ours, of the later one, wins.
+  const int64_t base = ours && s.cycle < d.cycle ? s.positionRev : 0;
+  const int64_t before = d.positionRev;
+  d.positionRev = base;
+  d.positionWriteId.reset();
+  if (base > 0) d.positionWriteId = s.positionWriteId;
+  toApply.erase(doc);
+  for (Update& u : queue) {
+    if (position(u)) u.baseRev = base;
+  }
+  if (resend) {
+    Update u = makeUpdate(doc, d, Update::SetPosition, &*d.localPosition);
+    d.lastWriteId = u.id;
+    queue.push_back(std::move(u));
+  }
+  LOG_INF("RHUB", "%s: restored server, revision %lld after %lld, %s", doc.c_str(),
+          static_cast<long long>(s.positionRev), static_cast<long long>(before),
+          ours ? (base ? "ours sent back as current" : "ours sent back without a base") : "nothing of ours to send");
+  return ours;
+}
+
 bool ReaderHubClient::positionLanded(const std::string& doc, const int64_t rev) {
   const auto d = docs.find(doc);
   if (d == docs.end()) return false;
   const auto pending = toApply.find(doc);
   if (pending != toApply.end() && pending->second.rev == rev) {
     d->second.localPosition = pending->second.position;
+    d->second.positionWriteId = pending->second.writeId;
   } else if (candidateValid(doc, rev)) {
     d->second.localPosition = candidate->position;
+    d->second.positionWriteId = candidate->writeId;
   } else {
     return false;
   }
@@ -167,6 +207,7 @@ bool ReaderHubClient::stayHere(const std::string& doc, const int64_t rev, const 
   DocState& d = docs.find(doc)->second;
   dropQueuedPositions(doc, d);
   d.positionRev = rev;
+  d.positionWriteId = candidate->writeId;
   d.localPosition.reset();  // queued even when the page has not changed
   candidate.reset();
   queueSetPosition(doc, here);
@@ -222,8 +263,14 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
   if (it == docs.end()) return;
   DocState& d = it->second;
   if (s.cycle != d.cycle || !d.pendingCycleToken.empty()) return;
+  const bool theirs = startedElsewhere(d, s);
   if (std::none_of(queue.begin(), queue.end(), [&](const Update& u) { return u.documentId == doc && isStatus(u); })) {
     d.status = s.status;
+  }
+  // The open book's page, queued when it closes, must not pass for current either.
+  if (isRestored(d, s)) {
+    resendAfterRestore(doc, d, s, theirs);
+    return;
   }
 
   const auto h = held.find(doc);
@@ -236,7 +283,7 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
   const bool ownWrite = followed || (!d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId) ||
                         std::find(sentIds.begin(), sentIds.end(), s.positionWriteId) != sentIds.end();
   if (s.positionRev <= d.positionRev || !sameFile || ownWrite) return;
-  candidate = Candidate{doc, s.position, s.positionRev};
+  candidate = Candidate{doc, s.position, s.positionRev, s.positionWriteId};
   LOG_INF("RHUB", "%s: newer position from another device (rev %lld): spine %d fraction %.4f, here %d %.4f",
           doc.c_str(), static_cast<long long>(s.positionRev), s.position.spine, s.position.fraction,
           d.localPosition ? d.localPosition->spine : -1, d.localPosition ? d.localPosition->fraction : 0.0);
@@ -302,38 +349,36 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
       if (u.kind == Update::MarkUnread) unreadQueued = true;
     }
 
+    const bool restored = isRestored(d, s);
+    const bool theirs = !statusQueued && startedElsewhere(d, s);
+    bool ours = false;
+    // Before d.cycle is adopted: an earlier cycle there changes how ours is sent.
+    if (restored) ours = resendAfterRestore(id, d, s, theirs);
+
     if (!statusQueued) {
       if (s.cycle > d.cycle) d.localPosition.reset();
       d.cycle = s.cycle;
       d.status = s.status;
     }
 
-    const bool restored = s.positionRev < d.positionRev;
     const bool ownWrite = !d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId;
     // CrossPoint keeps its progress per file path: it stands for the server's position only in the
     // file the manifest names, once any position pending there was applied. Revision 0: never written.
     const bool nativeHere = h != held.end() && h->second == file && !toApply.count(id);
-    if (restored || s.positionRev == 0 ||
-        (nativeHere && (ownWrite || (!positionQueued && s.positionRev == d.positionRev)))) {
+    if (restored) {
+      // With nothing of ours to send, the restored server's position is the one to read from.
+      if (!ours && !unreadQueued && s.positionRev > 0) {
+        toApply[id] = PendingPosition{s.position, s.positionRev, s.positionWriteId};
+      }
+    } else if (s.positionRev == 0 ||
+               (nativeHere && (ownWrite || (!positionQueued && s.positionRev == d.positionRev)))) {
       d.positionRev = s.positionRev;
+      d.positionWriteId = s.positionWriteId;
       toApply.erase(id);
     } else if (!positionQueued && !unreadQueued) {
       // Written elsewhere: the base advances once the position is applied (positionLanded). A queued unread
       // restarts the position, so the server's, even our own write sent before it, is already stale.
-      toApply[id] = PendingPosition{s.position, s.positionRev};
-    }
-
-    // Server restored from a backup: resend our position as a current update.
-    if (restored) {
-      if (positionQueued) {
-        for (Update& u : queue) {
-          if (u.documentId == id && u.kind == Update::SetPosition) u.baseRev = s.positionRev;
-        }
-      } else if (d.localPosition) {
-        Update u = makeUpdate(id, d, Update::SetPosition, &*d.localPosition);
-        d.lastWriteId = u.id;
-        queue.push_back(std::move(u));
-      }
+      toApply[id] = PendingPosition{s.position, s.positionRev, s.positionWriteId};
     }
   }
 

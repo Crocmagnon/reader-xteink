@@ -540,28 +540,104 @@ TEST_F(ClientTest, ForeignPositionWaitsForAQueuedUnread) {
   EXPECT_EQ(c.positionToApply("d"), std::nullopt);
 }
 
-TEST_F(ClientTest, RestoredServerRequeuesLocalPosition) {
-  reading();
-  d().lastWriteId = "w0";
-  const ApplyResult r = applyJson(c, reply({{"d", state(1, "reading", 0.05, 1, "old")}}));
-  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
-  ASSERT_EQ(c.queue.size(), 1u);
-  const Update& u = c.queue[0];
-  EXPECT_EQ(u.kind, Update::SetPosition);
-  EXPECT_EQ(u.position, pos(0.1));
-  EXPECT_EQ(u.baseRev, 1);
-  EXPECT_EQ(u.prevWriteId, "w0");
-  EXPECT_EQ(d().lastWriteId, u.id);
-  EXPECT_EQ(d().positionRev, 1);
+// The restored server cases (reader-hub's spec, "Server restored from a backup"), one row each: what the device holds
+// for document "d", what the server answers, what is expected. Plain data, to be fed from a file one day.
+struct RestoreCase {
+  const char* name;
+  // Local state.
+  int cycle;
+  const char* status;
+  int64_t baseRev;
+  std::optional<std::string> adoptedWrite;
+  const char* lastWrite;
+  std::optional<double> here, queued;  // fractions of the last page read and of an unsent position
+  bool open;                           // the document is open in the reader
+  // The server's answer.
+  AdoptedState server;
+  // Expected.
+  std::optional<double> sent;  // the queued position, if any
+  int64_t sentBase;
+  std::optional<double> toApply;
+  int64_t newBase;
+};
+
+const std::optional<double> NONE;
+const std::optional<std::string> UNKNOWN;
+
+const RestoreCase RESTORE_CASES[] = {
+    {"older revision: ours goes back without a base", 1, "reading", 3, "w1", "w1", 0.3, NONE, false,
+     state(1, "reading", 0.8, 2, "other"), 0.3, 0, NONE, 0},
+    {"older revision, position already queued", 1, "reading", 3, "w0", "w0", NONE, 0.4, false,
+     state(1, "reading", 0.8, 2, "other"), 0.4, 0, NONE, 0},
+    {"backup holds our write, a further page adopted since", 1, "reading", 4, "other", "w1", 0.8, NONE, false,
+     state(1, "reading", 0.3, 2, "w1"), 0.8, 0, NONE, 0},
+    {"same revision, another write", 1, "reading", 3, "w1", "w1", 0.3, NONE, false,
+     state(1, "reading", 0.8, 3, "other"), 0.3, 0, NONE, 0},
+    {"same revision, same write: not a restore", 1, "reading", 3, "w1", "w1", 0.3, NONE, false,
+     state(1, "reading", 0.3, 3, "w1"), NONE, 0, NONE, 3},
+    {"same revision, adopted write unknown: not a restore", 1, "reading", 3, UNKNOWN, "w1", 0.3, NONE, false,
+     state(1, "reading", 0.3, 3, "w1"), NONE, 0, NONE, 3},
+    {"server never written", 1, "reading", 3, "w1", "w1", 0.3, NONE, false, state(1, "unread", 0.0, 0, ""), 0.3, 0,
+     NONE, 0},
+    {"marked unread here, read elsewhere: theirs", 1, "unread", 3, "u", "u", NONE, NONE, false,
+     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0.5, 0},
+    {"marked unread here, earlier cycle there: theirs", 2, "unread", 3, "u", "u", NONE, NONE, false,
+     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0.5, 0},
+    {"only the start page seen here: theirs", 2, "unread", 3, "u", "u", 0.0, NONE, false,
+     state(1, "reading", 0.5, 2, "other"), NONE, 0, 0.5, 0},
+    {"earlier cycle there: ours is current", 2, "reading", 4, "w1", "w1", 0.2, NONE, false,
+     state(1, "reading", 0.9, 2, "other"), 0.2, 2, NONE, 2},
+    {"later cycle there: theirs", 1, "reading", 4, "w1", "w1", 0.2, NONE, false, state(2, "unread", 0.0, 2, "other"),
+     NONE, 0, 0.0, 0},
+    {"open document: ours goes back without a base", 1, "reading", 3, "w1", "w1", 0.3, NONE, true,
+     state(1, "reading", 0.8, 2, "other"), 0.3, 0, NONE, 0},
+    {"open document, position already queued", 1, "reading", 3, "w0", "w0", NONE, 0.4, true,
+     state(1, "reading", 0.8, 2, "other"), 0.4, 0, NONE, 0},
+    {"open document, earlier cycle there: untouched", 2, "reading", 4, "w1", "w1", 0.2, NONE, true,
+     state(1, "reading", 0.9, 2, "other"), NONE, 0, NONE, 4},
+};
+
+TEST(RestoredServer, Cases) {
+  for (const RestoreCase& t : RESTORE_CASES) {
+    SCOPED_TRACE(t.name);
+    int ids = 0;
+    ReaderHubClient c{seqId, &ids};
+    c.held["d"] = "v1";
+    DocState start{t.cycle, t.status, t.baseRev, t.lastWrite, std::nullopt, ""};
+    if (t.here) start.localPosition = pos(*t.here);
+    start.positionWriteId = t.adoptedWrite;
+    c.docs["d"] = start;
+    if (t.queued) c.queueSetPosition("d", pos(*t.queued));
+
+    applyJson(c, reply({{"d", t.server}}), {}, t.open ? std::set<std::string>{"d"} : std::set<std::string>{});
+
+    if (t.sent) {
+      ASSERT_EQ(c.queue.size(), 1u);
+      EXPECT_EQ(c.queue[0].position, pos(*t.sent));
+      EXPECT_EQ(c.queue[0].baseRev, t.sentBase);
+      EXPECT_EQ(c.docs.at("d").lastWriteId, c.queue[0].id);
+    } else {
+      EXPECT_TRUE(c.queue.empty());
+    }
+    EXPECT_EQ(c.positionToApply("d"), t.toApply ? std::optional<Position>(pos(*t.toApply)) : std::nullopt);
+    EXPECT_EQ(c.docs.at("d").positionRev, t.newBase);
+    EXPECT_FALSE(c.candidate);
+  }
 }
 
-TEST_F(ClientTest, RestoredServerRebasesQueuedPosition) {
+// The furthest wins on the restored server: theirs is then applied here, and nothing loops.
+TEST_F(ClientTest, RestoredServerKeepsAFurtherPositionAndItIsAdopted) {
   reading();
-  c.queueSetPosition("d", pos(0.4));
-  applyJson(c, reply({{"d", state(1, "reading", 0.05, 1, "old")}}));
-  ASSERT_EQ(c.queue.size(), 1u);
-  EXPECT_EQ(c.queue[0].position, pos(0.4));
-  EXPECT_EQ(c.queue[0].baseRev, 1);
+  applyJson(c, reply({{"d", state(1, "reading", 0.8, 2, "other")}}));
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(1, "reading", 0.8, 2, "other")}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.positionToApply("d"), pos(0.8));
+  EXPECT_TRUE(c.positionLanded("d", 2));
+  applyJson(c, reply({{"d", state(1, "reading", 0.8, 2, "other")}}));
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(d().positionRev, 2);
 }
 
 TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {

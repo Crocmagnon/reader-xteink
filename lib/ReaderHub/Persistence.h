@@ -59,7 +59,7 @@ SyncOutcome joinEnded(bool stopAsked);
 
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than
 // misreading, and the storage layer sets the file aside.
-constexpr uint32_t STATE_FORMAT_VERSION = 3;
+constexpr uint32_t STATE_FORMAT_VERSION = 4;
 
 enum class StateLoad { Ok, Corrupt, WrongVersion };
 

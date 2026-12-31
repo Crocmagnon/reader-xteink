@@ -21,6 +21,8 @@ struct DocState {
   std::string lastWriteId;                // this device's last position write (or unread)
   std::optional<Position> localPosition;  // the last position read here, resent after a server restore
   std::string pendingCycleToken;          // our unread's token until the server numbers its cycle
+  // The write at positionRev ("" for a source's); nullopt when unknown (state saved before format 4).
+  std::optional<std::string> positionWriteId;
 
   bool operator==(const DocState&) const = default;
 };
@@ -29,6 +31,7 @@ struct DocState {
 struct PendingPosition {
   Position position;
   int64_t rev = 0;
+  std::optional<std::string> writeId;  // as DocState::positionWriteId
 
   bool operator==(const PendingPosition&) const = default;
 };
@@ -38,6 +41,7 @@ struct Candidate {
   std::string doc;
   Position position;
   int64_t rev = 0;
+  std::string writeId;
 };
 
 // The jump to a position written elsewhere, and its revision for positionLanded().
@@ -125,6 +129,10 @@ class ReaderHubClient {
   // The candidate is for `doc` at `rev`, and nothing since has moved the base or restarted the position.
   bool candidateValid(const std::string& doc, int64_t rev) const;
   void dropQueuedPositions(const std::string& doc, DocState& d);
+  // After a server restore: the positions queued, or else the one read here unless `theirs` must be taken, go back
+  // with no base, so that the server keeps the furthest. In an earlier cycle there (s.cycle < d.cycle) they are sent
+  // as current. False when nothing of ours is queued. Drops any position pending.
+  bool resendAfterRestore(const std::string& doc, DocState& d, const AdoptedState& s, bool theirs);
 
   NewId newId;
   void* rngCtx;
