@@ -243,7 +243,7 @@ void tick() {
     Guard guard;
     expired = expirePause();
     if (!joinInProgress) applyPolicy(now, screen, offReason, switchOn, connectedElsewhere);
-    changed = expired || seenRadio != shownRadio || seenLevel != shownLevel;  // what the header and the line show
+    changed = seenRadio != shownRadio || seenLevel != shownLevel;  // what the indicator shows
     shownRadio = seenRadio;
     shownLevel = seenLevel;
   }
