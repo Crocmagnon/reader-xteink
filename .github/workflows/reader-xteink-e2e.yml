@@ -161,7 +161,8 @@ jobs:
         if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-${{ github.run_attempt }}
+          # Not `e2e-`, reader-kobo's: in a run of reader-hub, one would hide the other.
+          name: reader-xteink-e2e-${{ github.run_attempt }}
           include-hidden-files: true
           path: |
             dev/out/e2e/*/run.log
