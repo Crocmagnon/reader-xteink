@@ -291,6 +291,8 @@ def sleep_band(env):
 
     def run(sd, mode, scenario="readerhub-sleep-band", wifi=None, **extra):
         seed = card_copy("band", sd)
+        # A sync attempted just now: opening the book starts none, which would leave nothing due at sleep.
+        subprocess.run([sys.executable, "dev/readerhub_age.py", str(seed), "0", "attempt"], cwd=ROOT, check=True)
         (seed / ".crosspoint/settings.json").write_text(json.dumps({"language": "FR", "sleepScreen": mode}))
         if wifi:
             (seed / ".reader-hub/settings.json").write_text(json.dumps({"wifi": wifi}))
