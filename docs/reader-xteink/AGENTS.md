@@ -526,7 +526,8 @@ to use another clone or worktree):
   device moved the book. Not covered there: the pause across a sleep, the battery under 20 %, and a request cut at the
   budget, as the simulator cannot interrupt one. On the device the client gives up on headers after 15 s
   (`SecureHttpClient.h`): a reply held longer should end `unreachable` about 15 s after the join, with no pause. That
-  holds only when the join takes under about 5 s; else the 20 s budget ends the sync first, as `stopped`.- `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
+  holds only when the join takes under about 5 s; else the 20 s budget ends the sync first, as `stopped`.
+- `mise run e2e-linkmenu`: starts the stack if it is not running (stops it at the end only then), makes a card from
   `dev/sd/` plus a generated `links-test.epub` (its web links point at the stack's articles, whose port is random, so it
   is not kept in `dev/sd/`, where `smoke` wants a single book), and runs two scenarios. `readerhub-link-landscape`, on a
   copy of that card set to landscape (`orientation` 1): a tap on a web link shows the QR code, the URL and the button
