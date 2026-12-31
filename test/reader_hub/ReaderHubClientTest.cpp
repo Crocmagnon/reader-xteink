@@ -667,8 +667,6 @@ TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   EXPECT_EQ(p.fraction, 0.7);
 }
 
-std::optional<uint32_t> thousand(void*, int) { return 1000; }
-
 // An opening without CrossPoint's own reading position (cache cleared): issue 126.
 TEST_F(ClientTest, LastReadPositionIsFoundAgain) {
   reading();
