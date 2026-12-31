@@ -40,7 +40,7 @@ constexpr size_t MAX_SETTINGS_BYTES = 512;
 WifiSettings saved;
 WifiPolicy policy(saved, false);
 bool switchedOnByManager = false;
-bool acquireSwitchedOn = false;  // by the latest acquire()
+bool acquireSwitchedOn = false;   // by the latest acquire()
 const char* afterUseReason = "";  // what wifi off is logged as, given to wakeSyncEnded()
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;

@@ -412,8 +412,8 @@ file, the book opens at its start, which is neither saved in `progress.bin` nor 
 however often it is reopened.
 
 Sync at opening: opening a reader-hub book (list, Home, file browser) starts the same short sync once the page is shown,
-`sync open (book open, no downloads)`, under the same conditions, and none when the last sync succeeded a minute ago or
-less (`syncedRecently`). A sync running as the book opens is not counted on: it stops for the book (a list pass, for
+`sync open (book open, no downloads)`, under the same conditions, and none when the last sync succeeded, or
+a reply was adopted, a minute ago or less (`syncedRecently`). A sync running as the book opens is not counted on: it stops for the book (a list pass, for
 memory) and the book's own sync follows. Not at the device's own reopenings (`noteReopen()`: after a restart, a flash or
 a crash, the click sleep's repaint).
 
