@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Every simulator scenario is run by something: mise run check-scenarios (CI runs it too).
 
-Wired means named whole, in quotes or as scenarios/<name>.txt, outside a comment, in dev/e2e_*.py or mise.toml.
+Run means named in the `run` of a mise task, or in a function of dev/e2e_*.py that a group of GROUPS or such a task's
+script leads to. A readerhub-* scenario may be named by itself (Card.run), any other by its path.
 """
+import ast
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -11,26 +14,69 @@ ROOT = Path(__file__).resolve().parent.parent
 BY_HAND = {"fail"}  # fails on purpose, to see the failure report
 
 
-def runners():
-    files = [*ROOT.glob("dev/e2e_*.py"), ROOT / "mise.toml"]
-    return "\n".join(line for f in files for line in f.read_text().splitlines() if not line.lstrip().startswith("#"))
+def task_runs():
+    tasks = tomllib.loads((ROOT / "mise.toml").read_text())["tasks"].values()
+    runs = [task.get("run", []) for task in tasks]
+    return "\n".join(line for run in runs for line in ([run] if isinstance(run, str) else run))
+
+
+def reached_strings(modules, roots):
+    """The strings of the functions and classes that `roots`, pairs of (module, name), lead to."""
+    defs = {(m, n.name): n for m, tree in modules.items() for n in tree.body
+            if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+    aliases = {m: {a.asname or a.name: a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+               for m, tree in modules.items()}
+    seen, todo, strings = set(), list(roots), set()
+    while todo:
+        key = todo.pop()
+        if key in seen or key not in defs:
+            continue
+        seen.add(key)
+        module = key[0]
+        for node in ast.walk(defs[key]):
+            if isinstance(node, ast.Name):
+                todo.append((module, node.id))
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+                todo.append((aliases[module].get(node.value.id), node.attr))
+            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                strings.add(node.value)
+    return strings
+
+
+def run_text():
+    """What is run, one task line or string per line."""
+    modules = {f.stem: ast.parse(f.read_text()) for f in ROOT.glob("dev/e2e_*.py")}
+    runs = task_runs()
+    groups = next(n.value for n in modules["e2e_readerhub"].body
+                  if isinstance(n, ast.Assign) and n.targets[0].id == "GROUPS")
+    roots = [("e2e_readerhub", value.id) for value in groups.values]
+    roots += [(script, "main") for script in re.findall(r"dev/(e2e_\w+)\.py", runs)]
+    return "\n".join([runs, *reached_strings(modules, roots)])
 
 
 def orphans(names, text):
-    return sorted(n for n in set(names) - BY_HAND
-                  if not re.search(rf'"{re.escape(n)}"|scenarios/{re.escape(n)}\.txt', text))
+    def run(name):
+        by_name = name.startswith("readerhub-") and name in text.splitlines()
+        return by_name or re.search(rf"scenarios/{re.escape(name)}\.txt", text)
+
+    return sorted(n for n in set(names) - BY_HAND if not run(n))
 
 
 class Scenarios(unittest.TestCase):
     def test_orphans_are_found(self):
-        text = 'sim("dev/scenarios/a.txt")\ncard.run("b")\n'
-        self.assertEqual(orphans(["a", "b", "c", "fail"], text), ["c"])
+        text = "sim dev/scenarios/a.txt\nreaderhub-b\nc\n"
+        self.assertEqual(orphans(["a", "readerhub-b", "c", "fail"], text), ["c"])
         self.assertEqual(orphans(["a-b"], "scenarios/a-b-c.txt"), ["a-b"])
+
+    def test_only_what_is_reached(self):
+        modules = {"m": ast.parse("def kept(): other.helper()\ndef left(): 'b'\nimport n as other"),
+                   "n": ast.parse("def helper(): 'a'")}
+        self.assertEqual(reached_strings(modules, [("m", "kept")]), {"a"})
 
     def test_no_orphan(self):
         names = [p.stem for p in ROOT.glob("dev/scenarios/*.txt")]
         self.assertTrue(names)
-        self.assertEqual(orphans(names, runners()), [], "scenarios that nothing runs: add them to a group or delete them")
+        self.assertEqual(orphans(names, run_text()), [], "scenarios that nothing runs: add them to a group or delete them")
 
 
 if __name__ == "__main__":
