@@ -66,11 +66,11 @@ def run(env):
     marker = uuid.uuid4().hex[:8]
     web = f"{env['ARTICLES_URL']}/orchard.html?link-menu={marker}"
     dead = f"{env['ARTICLES_URL']}/missing-{marker}.html"
-    seed = ROOT / "dev/out/seed-linkmenu"
+    seed = hub.OUT / "seed-linkmenu"
     shutil.rmtree(seed, ignore_errors=True)
     shutil.copytree(ROOT / "dev/sd", seed)
     make_epub(seed / "links-test.epub", web, dead)
-    landscape = ROOT / "dev/out/seed-linkmenu-landscape"
+    landscape = hub.OUT / "seed-linkmenu-landscape"
     shutil.rmtree(landscape, ignore_errors=True)
     shutil.copytree(seed, landscape)
     (landscape / ".crosspoint").mkdir(exist_ok=True)
