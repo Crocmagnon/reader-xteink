@@ -77,3 +77,39 @@ TEST(FirmwareOfferTest, DigestMismatch) {
   EXPECT_FALSE(digestMatches(sha, HEX));
   EXPECT_FALSE(digestMatches(sha, HEX.substr(2)));
 }
+
+namespace {
+constexpr int64_t CHECKED = 1800000000;
+}
+
+TEST(FirmwareCheckTest, OnceADayAndAfterAClockSetBack) {
+  using readerhub::FirmwareCheck;
+  EXPECT_TRUE(readerhub::firmwareCheckDue(FirmwareCheck{}, CHECKED));
+  const FirmwareCheck check{CHECKED, "", ""};
+  EXPECT_FALSE(readerhub::firmwareCheckDue(check, CHECKED));
+  EXPECT_FALSE(readerhub::firmwareCheckDue(check, CHECKED + readerhub::FIRMWARE_CHECK_INTERVAL_S - 1));
+  EXPECT_TRUE(readerhub::firmwareCheckDue(check, CHECKED + readerhub::FIRMWARE_CHECK_INTERVAL_S));
+  EXPECT_TRUE(readerhub::firmwareCheckDue(check, CHECKED - 1));
+}
+
+TEST(FirmwareCheckTest, SurvivesItsFile) {
+  const readerhub::FirmwareCheck written{CHECKED, "2.1.0", "2.0.0"};
+  const auto read = readerhub::parseFirmwareCheck(readerhub::formatFirmwareCheck(written));
+  EXPECT_EQ(read.checkedAt, CHECKED);
+  EXPECT_EQ(read.latest, "2.1.0");
+  EXPECT_EQ(read.installed, "2.0.0");
+  for (const char* torn : {"", "1800000000", "1800000000\n2.1.0\n"}) {
+    EXPECT_EQ(readerhub::parseFirmwareCheck(torn).checkedAt, 0) << torn;
+  }
+}
+
+TEST(FirmwareCheckTest, AnnouncesANewerVersionUnlessRolledBack) {
+  const auto announced = [](const char* latest, const char* installed, const char* current) {
+    return readerhub::updateAnnounced({CHECKED, latest, installed}, current);
+  };
+  EXPECT_TRUE(announced("2.1.0", "", "2.0.0"));
+  EXPECT_FALSE(announced("2.1.0", "", "2.1.0"));
+  EXPECT_FALSE(announced("", "", "2.0.0"));
+  EXPECT_FALSE(announced("2.1.0", "2.1.0", "2.0.0"));  // installed, then rolled back
+  EXPECT_TRUE(announced("2.2.0", "2.1.0", "2.0.0"));
+}

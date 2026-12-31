@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "CrossPointState.h"
+#include "FirmwareNotice.h"
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "ReaderHooks.h"
@@ -372,6 +373,7 @@ constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
 void ReaderHubActivity::updateStatusLine() {
   char line[96];
   const bool paused = readerhub::wifi::paused();  // before the HubLock: the manager's lock is never taken under it
+  const bool updateAvailable = readerhub::firmwareUpdateAnnounced();  // takes the HubLock
   readerhub::HubLock lock;
   const readerhub::SyncStatus& status = lock.status();
   const auto failure = [&]() -> const char* {
@@ -422,6 +424,11 @@ void ReaderHubActivity::updateStatusLine() {
     }
   } else {
     statusLine = tr(STR_RH_NEVER_SYNCED);
+  }
+  if (updateAvailable) {
+    char text[128];
+    snprintf(text, sizeof(text), tr(STR_RH_UPDATE_AVAILABLE), statusLine.c_str());
+    statusLine = text;
   }
 }
 

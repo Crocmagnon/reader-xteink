@@ -84,6 +84,30 @@ bool isNewerVersion(const char* latest, const char* current) {
   return std::strstr(current, "-rc") != nullptr;
 }
 
+bool firmwareCheckDue(const FirmwareCheck& check, const int64_t now) {
+  return check.checkedAt <= 0 || now < check.checkedAt || now - check.checkedAt >= FIRMWARE_CHECK_INTERVAL_S;
+}
+
+std::string formatFirmwareCheck(const FirmwareCheck& check) {
+  return std::to_string(check.checkedAt) + "\n" + check.latest + "\n" + check.installed + "\n";
+}
+
+FirmwareCheck parseFirmwareCheck(const std::string_view text) {
+  std::string lines[3];
+  size_t start = 0;
+  for (std::string& line : lines) {
+    const size_t end = text.find('\n', start);
+    if (end == std::string_view::npos) return {};
+    line = text.substr(start, end - start);
+    start = end + 1;
+  }
+  return {std::strtoll(lines[0].c_str(), nullptr, 10), lines[1], lines[2]};
+}
+
+bool updateAnnounced(const FirmwareCheck& check, const char* current) {
+  return check.latest != check.installed && isNewerVersion(check.latest.c_str(), current);
+}
+
 bool digestMatches(const uint8_t (&sha)[32], const std::string& hex) {
   static constexpr char DIGITS[] = "0123456789abcdef";
   if (hex.size() != DIGEST_HEX) return false;

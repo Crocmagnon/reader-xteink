@@ -8,6 +8,7 @@
 #include <atomic>
 #include <set>
 
+#include "FirmwareNotice.h"
 #include "HubSession.h"
 #include "ReaderHooks.h"
 #include "WifiManager.h"
@@ -132,6 +133,8 @@ bool runPass(const SyncTrigger trigger, const uint32_t book) {
                                     .deadline = isShort(trigger) ? millis() + SHORT_SYNC_BUDGET_MS : 0,
                                     .downloads = book == 0,
                                     .detail = book == 0 ? "" : "book open, no downloads"});
+  // After the list's sync only: nothing more behind an open book.
+  if (outcome == SyncOutcome::Ok && book == 0) checkFirmwareDaily([book] { return mustStop(book); });
   HubLock lock;
   shown.outcome = outcome;
   return true;

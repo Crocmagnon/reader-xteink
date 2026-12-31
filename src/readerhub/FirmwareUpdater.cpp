@@ -21,6 +21,7 @@
 #include "network/WifiPowerSaveGuard.h"
 #endif
 
+#include "FirmwareNotice.h"
 #include "Storage.h"
 #include "SyncRunner.h"
 #include "SyncWorker.h"
@@ -76,7 +77,7 @@ FirmwareUpdater::OtaUpdaterError statusError(const int status) {
 }
 }  // namespace
 
-FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
+FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate(const std::function<bool()>& stop) {
   offer = {};
   const std::optional<HubConfig> config = loadConfig();
   if (!config) {
@@ -89,20 +90,28 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
     return OOM_ERROR;
   }
   const std::string board(board_tag::boardName(), board_tag::boardNameLen());
-  syncClockForTls(*config, CLOCK_WAIT_MS);
+  syncClockForTls(*config, CLOCK_WAIT_MS, stop);
   beginRequest(*http, *config, "/api/v1/firmware/latest?board=" + board, HTTP_TIMEOUT_MS);
   std::string body;
-  const int code = http->sendRequest("GET", nullptr, 0, [&](const uint8_t* data, size_t len) {
-    if (http->getStatus() != 200) return true;  // an error body: not the offer
-    if (body.size() + len > MAX_OFFER_BYTES) return false;
-    body.append(reinterpret_cast<const char*>(data), len);
-    return true;
-  });
+  const int code = http->sendRequest(
+      "GET", nullptr, 0,
+      [&](const uint8_t* data, size_t len) {
+        if (http->getStatus() != 200) return true;  // an error body: not the offer
+        if (body.size() + len > MAX_OFFER_BYTES) return false;
+        body.append(reinterpret_cast<const char*>(data), len);
+        return true;
+      },
+      stop);
   LOG_INF(TAG, "firmware check: HTTP %d (current %s, board %s)", code, CROSSPOINT_VERSION, board.c_str());
   logToCard("update check: HTTP " + std::to_string(code) + " (current " + CROSSPOINT_VERSION + ")");
+  const bool replied = code == 404 || (code == 200 && http->responseComplete());
+  if (!replied && stop && stop()) return HTTP_ERROR;
+  // Dated whatever the answer: once a day, not at every sync while the server fails. Not on 503: reader-hub is still
+  // fetching the release and asks to retry.
+  if (code != 503) recordFirmwareCheck(code == 404 ? std::optional<std::string>("") : std::nullopt);
   if (code == 404) return NO_UPDATE;
   if (code != 200) return statusError(code);
-  if (!http->responseComplete()) return HTTP_ERROR;
+  if (!replied) return HTTP_ERROR;
   FirmwareOffer parsed;
   if (!parseFirmwareOffer(body.data(), body.size(), parsed)) {
     LOG_ERR(TAG, "firmware offer rejected: %s", body.c_str());
@@ -113,6 +122,7 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
     return WRONG_DEVICE_ERROR;
   }
   offer = parsed;
+  recordFirmwareCheck(offer.version);
   LOG_INF(TAG, "firmware offer: %s, %u bytes, sha256 %s", offer.version.c_str(), unsigned(offer.size),
           offer.sha256.c_str());
   return OK;
@@ -273,6 +283,7 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
           unsigned(after.largestBlockBytes));
   LOG_INF(TAG, "firmware %s installed in %s", offer.version.c_str(), next->label);
   logToCard("update installed: " + offer.version);
+  recordFirmwareInstall(offer.version);
   return OK;
 }
 #endif
