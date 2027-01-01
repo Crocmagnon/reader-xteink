@@ -33,7 +33,7 @@ incremental_draw = method("bool ClipSelectionActivity::renderIncremental", "void
 selection_draw = method("void ClipSelectionActivity::drawSelection", "void ClipSelectionActivity::render(")
 word_font = method("int clippingWordFont", "Rect clippingWordRect", reader_source)
 word_rect = method("Rect clippingWordRect", "int clampPercent", reader_source)
-saved_hit = method("int EpubReaderActivity::clippingAtPoint", "bool EpubReaderActivity::drawClippingHighlights", reader_source)
+saved_hit = method("std::vector<size_t> EpubReaderActivity::clippingsAtPoint", "bool EpubReaderActivity::drawClippingHighlights", reader_source)
 saved_draw = method("bool EpubReaderActivity::drawClippingHighlights", "void EpubReaderActivity::renderStatusBar", reader_source)
 
 # Compile production extraction, export, and redraws with bounded UI/rendering stubs.
@@ -304,7 +304,7 @@ struct ClipSelectionActivity {
   enum class Mode { Clip, Lookup, DefinitionLookup };
   Mode mode = Mode::Clip;
   bool lookupAvailable = true;
-  bool removable = false;
+  bool offersDelete() const { return false; }
   Renderer renderer;
   Input mappedInput;
   std::vector<std::unique_ptr<Page>> pages;
@@ -338,7 +338,7 @@ struct EpubReaderActivity {
   struct Section { int currentPage = 0, pageCount = 1; } sectionData;
   Section* section = &sectionData;
   int currentSpineIndex = 0, buildViewportWidth = 480, buildViewportHeight = 800;
-  int clippingAtPoint(const Page&, int, int) const;
+  std::vector<size_t> clippingsAtPoint(const Page&, int, int) const;
   bool drawClippingHighlights(const Page&, int, int, int, int = -1) const;
 };
 """ + word_font + word_rect + saved_hit + saved_draw + r"""
@@ -581,8 +581,8 @@ int main() {
     assert(activity.renderer.fills.size() == 1);
     const int width = activity.words[0].width;
     assert(activity.renderer.fills[0].width == width);
-    assert(reader.clippingAtPoint(*activity.pages[0], width - 1, 8) == 0);
-    assert(reader.clippingAtPoint(*activity.pages[0], width, 8) == -1);
+    assert(reader.clippingsAtPoint(*activity.pages[0], width - 1, 8) == std::vector<size_t>{0});
+    assert(reader.clippingsAtPoint(*activity.pages[0], width, 8).empty());
     // A clipping stored by page: an explicit page index replaces the current page.
     const Clipping byOffset = savedClippings.clipping;
     savedClippings.clipping.startOffset = savedClippings.clipping.endOffset = UINT32_MAX;

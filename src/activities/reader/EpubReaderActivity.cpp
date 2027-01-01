@@ -652,14 +652,14 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   const uint16_t spineIndex = static_cast<uint16_t>(currentSpineIndex);
   std::vector<std::unique_ptr<Page>> pages;
   pages.reserve(CLIP_SELECTION_PAGE_WINDOW);
-  int pressedClipping = -1;  // highlight under the long press, which the selection offers to delete
+  std::vector<size_t> pressedClippings;  // highlights under the long press, which the selection offers to delete
   for (int pageOffset = 0; pageOffset < CLIP_SELECTION_PAGE_WINDOW && pageNumber + pageOffset < pageCount;
        ++pageOffset) {
     auto page = section->loadPage(pageNumber + pageOffset);
     if (!page) break;
     if (pageOffset == 0 && initialX >= 0 && CLIPPINGS.hasClippings()) {
       RenderLock lock;
-      pressedClipping = clippingAtPoint(*page, initialX, initialY);
+      pressedClippings = clippingsAtPoint(*page, initialX, initialY);
     }
     pages.push_back(std::move(page));
   }
@@ -691,15 +691,15 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
   auto activity = makeUniqueNoThrow<ClipSelectionActivity>(renderer, mappedInput, std::move(pages), marginLeft,
                                                            marginTop, initialX, initialY, mode);
   if (activity && restoreSelection.valid) activity->setInitialSelection(restoreSelection);
-  if (activity && pressedClipping >= 0) activity->setRemovable();
+  if (activity && !pressedClippings.empty()) activity->setRemovable();
   if (!activity) {
     LOG_ERR("CLIP", "Failed to allocate clipping selection activity");
     requestUpdate();
     return;
   }
   startActivityForResult(std::move(activity), [this, spineIndex, pageNumber, pageCount, layoutSignature,
-                                               pressedClipping, bookTitle = std::move(bookTitle),
-                                               author = std::move(author),
+                                               pressedClippings = std::move(pressedClippings),
+                                               bookTitle = std::move(bookTitle), author = std::move(author),
                                                chapterTitle = std::move(chapterTitle)](const ActivityResult& result) {
     if (result.isCancelled) {
       requestUpdate();
@@ -708,9 +708,13 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     const auto& clipping = std::get<ClippingResult>(result.data);
     if (clipping.action == ClippingResult::Action::Delete) {
       RenderLock lock;
-      const bool removed = CLIPPINGS.removeClippingAt(static_cast<size_t>(pressedClipping));
+      bool removed = true;
+      // Last first: a removal shifts the indexes after it.
+      for (auto index = pressedClippings.rbegin(); removed && index != pressedClippings.rend(); ++index) {
+        removed = CLIPPINGS.removeClippingAt(*index);
+        if (!removed) LOG_ERR("CLIP", "Failed to delete highlighted clipping %u", unsigned(*index));
+      }
       pagePrerender.valid = false;  // a prerendered page may hold the removed highlight
-      if (!removed) LOG_ERR("CLIP", "Failed to delete highlighted clipping %d", pressedClipping);
       clippingMessage = removed ? StrId::STR_CLIPPING_REMOVED : StrId::STR_CLIPPING_DELETE_FAILED;
       showClippingMessage = true;
       clippingMessageTime = millis();
@@ -2922,7 +2926,7 @@ void EpubReaderActivity::prerenderAdjacentPage(const int fontId, const int margi
   LOG_DBG("ERS", "Prerendered page %d in %lums", target, millis() - t0);
 }
 
-int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int y) const {
+std::vector<size_t> EpubReaderActivity::clippingsAtPoint(const Page& page, const int x, const int y) const {
   int top, right, bottom, left;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   const int fontId = SETTINGS.getReaderFontId();
@@ -2946,14 +2950,16 @@ int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int
           clippingWordRect(renderer, fontId, line, i, top + SETTINGS.screenMargin, left + SETTINGS.screenMargin, width);
       if (x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height) continue;
       const auto range = block->wordSourceRange(i);
+      std::vector<size_t> found;
       for (size_t j = 0; j < CLIPPINGS.clippingCount(); ++j) {
         if (clippingContainsWord(*CLIPPINGS.clippingAt(j), currentSpineIndex, section->currentPage, section->pageCount,
                                  signature, index, range.start, range.end))
-          return static_cast<int>(j);
+          found.push_back(j);
       }
+      if (!found.empty()) return found;
     }
   }
-  return -1;
+  return {};
 }
 
 bool EpubReaderActivity::drawClippingHighlights(const Page& page, const int fontId, const int orientedMarginTop,

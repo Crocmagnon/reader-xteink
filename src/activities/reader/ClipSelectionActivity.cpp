@@ -120,7 +120,7 @@ void ClipSelectionActivity::onEnter() {
       cancel();
       return;
     }
-    selected = rangeStart = hit;
+    selected = rangeStart = pressedWord = hit;
     ignoreInitialTouch = true;
   }
   requestUpdate();
@@ -687,6 +687,11 @@ int ClipSelectionActivity::selectionBottom() const {
   return bottom;
 }
 
+bool ClipSelectionActivity::offersDelete() const {
+  return removable && rangeStart >= 0 && pressedWord >= std::min(rangeStart, selected) &&
+         pressedWord <= std::max(rangeStart, selected);
+}
+
 int ClipSelectionActivity::actionAt(const int x, const int y) const {
   return selectionGeometry::actionAt(actionRect(), UITheme::getInstance().getMetrics().menuSpacing, x, y,
                                      actionCount());
@@ -707,7 +712,7 @@ Rect ClipSelectionActivity::actionRect() const {
   const int labelWidth =
       std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
                 renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION)),
-                removable ? renderer.getTextWidth(font, tr(STR_DELETE)) : 0});
+                offersDelete() ? renderer.getTextWidth(font, tr(STR_DELETE)) : 0});
   const int padding = metrics.menuSpacing;
   const int count = actionCount();
   const int columns = selectionGeometry::columns(count);

@@ -289,7 +289,7 @@ class EpubReaderActivity final : public ReaderActivity {
   ClipSelectionActivity::Selection lookupReturnSelection;
   void startClipSelection(int initialX = -1, int initialY = -1,
                           ClipSelectionActivity::Mode mode = ClipSelectionActivity::Mode::Clip);
-  int clippingAtPoint(const Page& page, int x, int y) const;
+  std::vector<size_t> clippingsAtPoint(const Page& page, int x, int y) const;
   void openClippings();
   void applyProgressChange(const ProgressChangeResult& progress);
   bool launchKOReaderSync();
