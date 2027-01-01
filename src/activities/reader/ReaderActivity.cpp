@@ -297,7 +297,7 @@ bool ReaderActivity::handleEndOfBookPageTurn(const bool prevTriggered, const boo
     return true;
   }
   if (nextTriggered) {
-    onGoHome();
+    if (!readerhub::backToList(renderer, mappedInput, bookPath)) onGoHome();  // reader-hub
   } else if (prevTriggered) {
     onReturnFromEndOfBook();
     requestUpdate();
