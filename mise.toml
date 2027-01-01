@@ -1,6 +1,6 @@
 # reader-xteink dev tasks. pio runs inside upstream's Nix shell (nix/flake.nix); git comes from
 # nixpkgs because the FHS env hides the host git, which pioarduino needs. dev/shell.nix (an inner nix develop) adds
-# gcc 14, SDL2, OpenSSL and curl for the native simulator build. GIT_CONFIG_GLOBAL=/dev/null
+# gcc, SDL2, OpenSSL and curl for the native simulator build. GIT_CONFIG_GLOBAL=/dev/null
 # skips url.insteadOf rewrites to ssh (no ssh in the FHS env; all clones are public https).
 # First run creates .venv and downloads toolchains into .cache/platformio.
 

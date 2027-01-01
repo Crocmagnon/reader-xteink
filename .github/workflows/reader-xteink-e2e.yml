@@ -51,8 +51,7 @@ jobs:
     # Not `== 'true'`: should `changes` fail, or be skipped in a call from reader-hub, the scenarios
     # run instead of passing as skipped.
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    # gcc 14 or older: from gcc 15 (ubuntu-26.04), C23 breaks QRCode's `typedef bool`.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 40
     env:
       E2E_HOST: '1'
@@ -104,8 +103,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.platformio
-          key: pio-sim-v1-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
-          restore-keys: pio-sim-v1-${{ runner.os }}-
+          key: pio-sim-v2-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-sim-v2-${{ runner.os }}-
 
       - name: Cache the simulator build
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -115,8 +114,8 @@ jobs:
             .pio/build
             .pio/libdeps
             .cache/.sconsign*.dblite
-          key: sim-build-v1-${{ runner.os }}-${{ github.sha }}
-          restore-keys: sim-build-v1-${{ runner.os }}-
+          key: sim-build-v2-${{ runner.os }}-${{ github.sha }}
+          restore-keys: sim-build-v2-${{ runner.os }}-
 
       - name: Cache Readeck and Miniflux
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

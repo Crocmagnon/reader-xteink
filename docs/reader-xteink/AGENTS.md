@@ -117,7 +117,7 @@ run creates `.venv` and downloads the ESP32 toolchain into `.cache/platformio` (
 
 - `mise run build`: build the X4 Pro firmware (`pio run -e x4pro`) to `.pio/build/x4pro/firmware.bin`.
 - `mise run pio -- <args>`: any pio command in that shell, e.g. `mise run pio -- --version`.
-- `mise run shell -- <cmd>`: any command in that shell plus `dev/shell.nix` (gcc 14, SDL2, OpenSSL, curl);
+- `mise run shell -- <cmd>`: any command in that shell plus `dev/shell.nix` (gcc, SDL2, OpenSSL, curl);
   `pio` and the simulator tasks are built on it.
 
 Any git or pio call that needs the toolchain shell must go through `mise run shell` (or `pio`, or a task
@@ -459,7 +459,7 @@ to use another clone or worktree):
 - `mise run e2e-readerhub [group...]`: runs the groups of scenarios below side by side on the simulator, all of them or
   the named ones (`GROUPS` at the end of `dev/e2e_readerhub.py`). Against another reader-hub tree:
   `READER_HUB_REPO=<clone or worktree> mise run e2e-readerhub`. Without mise and Nix, on a Linux host with PlatformIO
-  Core, gcc 14 or older, the SDL2, OpenSSL and curl headers, Go and Docker, and this repository's submodules:
+  Core, gcc, the SDL2, OpenSSL and curl headers, Go and Docker, and this repository's submodules:
   `E2E_HOST=1 READER_HUB_REPO=<clone> python3 dev/e2e_readerhub.py sim` (builds the simulator itself; what CI runs).
   `E2E_JOBS=<n>` runs at most n groups at once. Each has its own stack, which it starts and stops
   (`STACK_RUN`,

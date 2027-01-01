@@ -12,8 +12,7 @@ let
     curl
   ];
 in
-# gcc 14: later versions default to C23, where QRCode's `typedef bool` no longer compiles.
-pkgs.mkShell.override { stdenv = pkgs.gcc14Stdenv; } {
+pkgs.mkShell {
   packages = [ pkgs.pkg-config ] ++ libs ++ map pkgs.lib.getDev libs;
   # Upstream's inner shell overrides NIX_CFLAGS_COMPILE, so say where headers and libraries are
   # with variables it leaves alone. LD_LIBRARY_PATH is for running the built simulator.
