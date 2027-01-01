@@ -375,6 +375,14 @@ sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or 
 skipped sleep sync that leaves something to send (`sync sleep skipped: …`), a skipped wake or opening sync and the firmware
 update's check and install; past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
+Daily update check: after a successful sync with no book open (not the sleep sync), when the last check is 24 h old or
+the clock went back since, the worker asks reader-hub for the board's firmware (`src/readerhub/FirmwareNotice.cpp`),
+and the reader-hub screen's status line starts with "màj · " while the offer is newer than the running version. The
+install stays manual, in Settings; a check from there is immediate and dates the next automatic one. A failed check
+counts too, except a 503 (reader-hub still fetching the release): the next sync asks again.
+`/.reader-hub/firmware-check` keeps the date, the offer and the last version installed: running an older one since
+means a rollback, and that version is not announced again.
+
 Sync band (design: `docs/superpowers/specs/2026-12-29-sync-banner-design.md`): the notices of a sync from a book, at
 its opening or wake, and at sleep are a white band at the bottom of the screen, over the status bar, drawn by `src/readerhub/Band.cpp`.
 In the reader, the band and the question are drawn without a complete refresh, except on a page with a gray image and
@@ -473,7 +481,9 @@ to use another clone or worktree):
   `sync.log`). `position` group: `readerhub-position`,
   `readerhub-position-in` on its card after another device moved the book, `readerhub-finish`. `downloads` group:
   `readerhub-cancel`, `readerhub-sleep-during-sync`, `readerhub-slow-request`, `readerhub-sleep-budget`. `ota` group:
-  `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release. `links` group:
+  `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release and `readerhub-update`
+  (announced after the list's sync, not asked again at the next, asked at once from Settings; the rollback rule is
+  host-tested only). `links` group:
   what `mise run e2e-linkmenu` runs. `view` group: `readerhub-view` (over a group "Articles": choose Flux, leave and come back), then
   on its SD `readerhub-view-again` (a restart), `-missing` (Flux's files removed, no server: still Flux, empty),
   `-missing-sync` (the same with the server: Flux downloaded) and `-gone` (the group removed on the server).

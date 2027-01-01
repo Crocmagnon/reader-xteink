@@ -1,0 +1,33 @@
+# The daily update check (the `ota` group of the end-to-end run, on the stack serving a 2099.1.1 release,
+# SIM_LANGUAGE=FR, fresh SD): the list's sync asks for the firmware and the status line announces it; a second sync
+# asks nothing; Settings, System, Check for updates asks at once.
+0:WAIT:Entering activity: Home
+500:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:firmware check: HTTP 200
+0:WAIT:status line: màj · Synchronisé à
+500:SHOT
+1000:ENTER
+0:WAIT:sync outcome: ok
+2000:BACK
+0:WAIT:Entering activity: Home
+# Home keeps reader-hub selected: File Transfer, Settings.
+500:DOWN
+800:DOWN
+1500:ENTER
+0:WAIT:Entering activity: SettingsList
+500:ENTER
+# System: Language, Keyboard layouts, Hidden files, File extensions, Recents, Finished books, Clock, Check for updates.
+0:WAIT:Entering activity: Settings$
+500:DOWN
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:DOWN
+2000:DOWN
+2300:DOWN
+2600:ENTER
+0:WAIT:SCREEN: .*Nouvelle version : 2099\.1\.1
+500:SHOT
+800:QUIT

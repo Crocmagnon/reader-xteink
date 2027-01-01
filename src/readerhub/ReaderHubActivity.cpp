@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "CrossPointState.h"
+#include "FirmwareNotice.h"
 #include "HubSession.h"
 #include "MappedInputManager.h"
 #include "ReaderHooks.h"
@@ -372,6 +373,7 @@ constexpr unsigned long ELAPSED_REDRAW_MS = 2000;
 void ReaderHubActivity::updateStatusLine() {
   char line[96];
   const bool paused = readerhub::wifi::paused();  // before the HubLock: the manager's lock is never taken under it
+  const bool updateAvailable = readerhub::firmwareUpdateAnnounced();  // takes the HubLock
   readerhub::HubLock lock;
   const readerhub::SyncStatus& status = lock.status();
   const auto failure = [&]() -> const char* {
@@ -422,6 +424,11 @@ void ReaderHubActivity::updateStatusLine() {
     }
   } else {
     statusLine = tr(STR_RH_NEVER_SYNCED);
+  }
+  if (updateAvailable) {
+    char text[128];
+    snprintf(text, sizeof(text), tr(STR_RH_UPDATE_AVAILABLE), statusLine.c_str());
+    statusLine = text;
   }
 }
 
@@ -951,9 +958,11 @@ void ReaderHubActivity::setRead(const std::string& id, const bool read) {
 }
 
 void ReaderHubActivity::followSync(const bool force) {
-  const bool running = readerhub::worker::running();
-  if (!force && !running && !syncing) return;
+  const bool busy = readerhub::worker::running();
+  if (!force && !busy && !syncing && !shown.checking) return;
   const readerhub::worker::Snapshot now = readerhub::worker::snapshot();
+  const bool running = busy && !now.checking;
+  const bool checkEnded = shown.checking && !now.checking;  // it may have found an update to announce
   const unsigned long t = millis();
   const bool startedOrEnded = running != syncing;
   const bool phaseChanged = now.phase != shown.phase || now.startedMs != shown.startedMs;
@@ -964,7 +973,7 @@ void ReaderHubActivity::followSync(const bool force) {
       progressed && (now.done == 0 || now.done + 1 == now.total || t - lastProgressDraw >= PROGRESS_REDRAW_MS);
   const bool counterDue =
       running && !downloading && t - now.startedMs >= ELAPSED_SHOWN_MS && t - lastCounterDraw >= ELAPSED_REDRAW_MS;
-  if (!force && !startedOrEnded && !(running && phaseChanged) && !progressDue && !counterDue) return;
+  if (!force && !startedOrEnded && !checkEnded && !(running && phaseChanged) && !progressDue && !counterDue) return;
   const bool landed = (progressDue && now.done > shown.done) || (startedOrEnded && !running);
   const std::string before = statusLine;
   {

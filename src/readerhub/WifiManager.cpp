@@ -337,6 +337,14 @@ Acquire acquire(const Actor actor, const StopCheck& stop, const std::function<vo
   return stop() ? Acquire::Stopped : Acquire::NoNetwork;
 }
 
+bool acquireIfConnected() {
+  Guard guard;
+  const Radio current = readRadio();
+  if (current != Radio::Connected || !policy.mayUseNetwork(Actor::Automatic, current)) return false;
+  policy.useStarted(millis());
+  return true;
+}
+
 void release() {
   Guard guard;
   policy.useEnded(millis());

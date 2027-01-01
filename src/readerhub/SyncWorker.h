@@ -45,7 +45,8 @@ struct Snapshot {
   SyncPhase phase;
   unsigned long startedMs;             // millis() when the phase began
   unsigned done, total;                // files downloaded so far, files to download
-  std::optional<SyncOutcome> outcome;  // the last pass's; none while a pass runs
+  std::optional<SyncOutcome> outcome;  // the last pass's; none while a pass runs, until its result is in
+  bool checking = false;               // the result is in, the daily firmware check still runs
 };
 // Copied under the session lock.
 Snapshot snapshot();

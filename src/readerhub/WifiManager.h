@@ -30,6 +30,9 @@ enum class Acquire { Connected, NotAllowed, NoNetwork, Stopped };
 // right before a join. Every result but NotAllowed must be followed by release() once the network is
 // no longer used.
 Acquire acquire(Actor actor, const StopCheck& stop, const std::function<void()>& joining = nullptr);
+// acquire() for an extra automatic use that is not worth a join: false, nothing to release, unless the radio is
+// already connected and the policy allows it.
+bool acquireIfConnected();
 void release();
 // The wake or opening sync's last word, after release(): offAfterUse() when its own acquire() switched the radio on,
 // connected or not. Only after a sync() that ran as Wake or Open: else the latest acquire() is an older sync's.

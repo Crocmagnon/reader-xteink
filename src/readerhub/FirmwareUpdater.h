@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <functional>
 #include <string>
 
 #include "FirmwareOffer.h"
@@ -32,8 +33,8 @@ class FirmwareUpdater {
   };
 
   // GET /api/v1/firmware/latest?board=<this board>: OK with an offer, NO_UPDATE when the server has
-  // none (404).
-  OtaUpdaterError checkForUpdate();
+  // none (404). Cut by stop, it records nothing (FirmwareNotice.h).
+  OtaUpdaterError checkForUpdate(const std::function<bool()>& stop = nullptr);
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const { return offer.version; }
   OtaUpdaterError installUpdate(ProgressCallback onProgress = nullptr, void* ctx = nullptr);

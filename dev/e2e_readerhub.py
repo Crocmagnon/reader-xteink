@@ -1005,6 +1005,17 @@ def dummy_release():
     return directory
 
 
+def daily_check(env):
+    """The daily update check after the list's sync, and the one from Settings."""
+    log = sim("dev/scenarios/readerhub-update.txt", env, SIM_LANGUAGE="FR")
+    checks = re.findall(r"^\[\d+\] .*firmware check: HTTP (\d+)", log, re.M)
+    assert checks == ["200", "200"], f"not one check after the syncs and one from Settings: {checks}"
+    assert log.count("daily firmware check") == 1
+    checked, latest, installed = (OUT / "sim/readerhub-update/sd/.reader-hub/firmware-check").read_text().split("\n")[:3]
+    assert int(checked) > 0 and latest == "2099.1.1" and not installed, (checked, latest, installed)
+    print("2099.1.1 announced after the sync, asked again at once from Settings")
+
+
 def ota(env):
     """Settings, Check for updates: no release, no configuration, then one offered (on a second stack)."""
     sim("dev/scenarios/ota-uptodate.txt", env, SIM_LANGUAGE="FR")
@@ -1021,6 +1032,7 @@ def ota(env):
 
     wait_for(offered, "reader-hub to offer the release")
     sim("dev/scenarios/ota-check.txt", env, SIM_LANGUAGE="FR")
+    daily_check(env)
 
 
 def links(env):
