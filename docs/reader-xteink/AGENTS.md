@@ -455,7 +455,10 @@ M, ...`. `state.bin` has been
 format 4 since then; 1 to 3 still read, older firmware sets a format 4 file aside. Format 5 adds each document's series
 (listed as "Title (Name #2)" and searched); 1 to 4 still read, the series coming with the next sync. A read or
 unread mark the restored server refused, because it is back at an earlier cycle, is sent again in that cycle with the
-pages read after it, under new ids (the server ignores an id it has seen). Log: `update refused by a restored server`. Not when the
+pages read after it, under new ids (the server ignores an id it has seen). Log: `update refused by a restored server`. An unread
+the server never took, in a cycle it has reached since (the reply refusing it was lost), is not sent again: that would
+erase what another device read in that cycle. This device joins the server's cycle, and sends there what was done after
+the unread. Log: `unread unknown to the server`. Not when the
 restored server no longer lists the document (read there, in an unread-only library): its cycle is unknown, and the mark
 is lost, without a log. A read mark the server had taken and no longer shows, in our cycle or an earlier one, is sent
 again in its cycle (an open book in an earlier cycle waits for the sync with the book closed): within a cycle the server

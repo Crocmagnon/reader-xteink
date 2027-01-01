@@ -321,10 +321,29 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
 // The server applied or absorbed every update it was sent, except after a restore to an earlier cycle: it refused the
 // marks of a cycle it has not reached, and what cites their tokens. Those stay, under new ids: it ignores the old ones.
 // An unread citing a refused token is absorbed: the earlier cycle answered for its own token must not be adopted.
+// An unread never taken, in a cycle the server has reached since, is not sent again: it would open one more cycle and
+// erase what was read elsewhere. It joins the server's cycle, and what was done here after it is sent there.
 void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std::string>& sentIds) {
   const auto& documents = reply.manifest.documents;
   std::map<std::string, std::string> renamed;
   std::set<std::string> refusedTokens;
+  std::set<std::string> joinedTokens;
+  const auto join = [&](const std::string& token, const int serverCycle) {
+    joinedTokens.insert(token);
+    reply.tokens[token] = serverCycle;
+  };
+  // A token no queued unread carries will never be answered: saved by a firmware that dropped its refused unread.
+  for (size_t i = 0; i < documents.size(); i++) {
+    const auto d = docs.find(documents[i].id);
+    if (d == docs.end() || d->second.pendingCycleToken.empty()) continue;
+    const std::string& token = d->second.pendingCycleToken;
+    if (reply.tokens.count(token) ||
+        std::any_of(queue.begin(), queue.end(), [&](const Update& u) { return u.newCycleToken == token; })) {
+      continue;
+    }
+    LOG_INF("RHUB", "%s: unread unknown to the server, its cycle %d joined", d->first.c_str(), reply.states[i].cycle);
+    join(token, reply.states[i].cycle);
+  }
   for (auto it = queue.begin(); it != queue.end();) {
     Update& u = *it;
     const auto doc =
@@ -335,9 +354,21 @@ void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std:
       const int serverCycle = reply.states[doc - documents.begin()].cycle;
       // The server answers the token of every unread it took, now or before. The cycle alone is not enough: another
       // device may have reached ours since a refusal whose reply was lost.
-      const bool notTaken = sent && u.kind == Update::MarkUnread && !reply.tokens.count(u.newCycleToken);
-      refused = u.cycle > serverCycle || notTaken;
+      if (sent && u.cycle <= serverCycle && u.kind == Update::MarkUnread && !reply.tokens.count(u.newCycleToken)) {
+        LOG_INF("RHUB", "%s: unread unknown to the server, its cycle %d joined", u.documentId.c_str(), serverCycle);
+        join(u.newCycleToken, serverCycle);
+        it = queue.erase(it);
+        continue;
+      }
+      refused = u.cycle > serverCycle;
       u.cycle = std::min(u.cycle, serverCycle);
+    }
+    if (joinedTokens.count(u.cycleToken) && u.kind != Update::MarkUnread) {
+      // Nothing of ours was read over the server's page: it keeps the furthest. A later unread replaces all of it.
+      u.baseRev = 0;
+      refused = std::none_of(std::next(it), queue.end(), [&](const Update& next) {
+        return next.documentId == u.documentId && next.kind == Update::MarkUnread;
+      });
     }
     const auto previous = renamed.find(u.prevWriteId);
     if (previous != renamed.end()) u.prevWriteId = previous->second;
