@@ -13,10 +13,12 @@ namespace {
 
 bool isStatus(const Update& u) { return u.kind != Update::SetPosition; }
 
-// reader-hub restored from a backup: its revisions went back, or came back to the same number for another write.
+// reader-hub restored from a backup: its cycles or its revisions went back, or the revision came back to the same
+// number for another write.
 bool isRestored(const DocState& d, const AdoptedState& s) {
-  return s.positionRev < d.positionRev || (d.positionRev > 0 && s.positionRev == d.positionRev && d.positionWriteId &&
-                                           *d.positionWriteId != s.positionWriteId);
+  return s.cycle < d.cycle || s.positionRev < d.positionRev ||
+         (d.positionRev > 0 && s.positionRev == d.positionRev && d.positionWriteId &&
+          *d.positionWriteId != s.positionWriteId);
 }
 
 // No page read here goes with the server's state: turned "reading" or "read" from unread, or a newer cycle.
@@ -322,15 +324,21 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
 // marks of a cycle it has not reached, and what cites their tokens. Those stay, under new ids: it ignores the old ones.
 // An unread citing a refused token is absorbed: the earlier cycle answered for its own token must not be adopted.
 // An unread never taken, in a cycle the server has reached since, is not sent again: it would open one more cycle and
-// erase what was read elsewhere. It joins the server's cycle, and what was done here after it is sent there.
+// erase what was read elsewhere. It joins the server's cycle, and a read mark made here after it is sent there. Not the
+// pages queued: they may be older than what was done elsewhere.
 void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std::string>& sentIds) {
   const auto& documents = reply.manifest.documents;
   std::map<std::string, std::string> renamed;
   std::set<std::string> refusedTokens;
   std::set<std::string> joinedTokens;
-  const auto join = [&](const std::string& token, const int serverCycle) {
+  const auto join = [&](const std::string& doc, const std::string& token, const int serverCycle) {
     joinedTokens.insert(token);
     reply.tokens[token] = serverCycle;
+    const auto d = docs.find(doc);
+    if (d == docs.end()) return;
+    // The server's position is to be applied, even at the revision adopted before the unread.
+    d->second.positionRev = 0;
+    d->second.positionWriteId.reset();
   };
   // A token no queued unread carries will never be answered: saved by a firmware that dropped its refused unread.
   for (size_t i = 0; i < documents.size(); i++) {
@@ -342,7 +350,7 @@ void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std:
       continue;
     }
     LOG_INF("RHUB", "%s: unread unknown to the server, its cycle %d joined", d->first.c_str(), reply.states[i].cycle);
-    join(token, reply.states[i].cycle);
+    join(d->first, token, reply.states[i].cycle);
   }
   for (auto it = queue.begin(); it != queue.end();) {
     Update& u = *it;
@@ -356,19 +364,22 @@ void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std:
       // device may have reached ours since a refusal whose reply was lost.
       if (sent && u.cycle <= serverCycle && u.kind == Update::MarkUnread && !reply.tokens.count(u.newCycleToken)) {
         LOG_INF("RHUB", "%s: unread unknown to the server, its cycle %d joined", u.documentId.c_str(), serverCycle);
-        join(u.newCycleToken, serverCycle);
+        join(u.documentId, u.newCycleToken, serverCycle);
         it = queue.erase(it);
         continue;
       }
       refused = u.cycle > serverCycle;
       u.cycle = std::min(u.cycle, serverCycle);
     }
-    if (joinedTokens.count(u.cycleToken) && u.kind != Update::MarkUnread) {
-      // Nothing of ours was read over the server's page: it keeps the furthest. A later unread replaces all of it.
-      u.baseRev = 0;
-      refused = std::none_of(std::next(it), queue.end(), [&](const Update& next) {
-        return next.documentId == u.documentId && next.kind == Update::MarkUnread;
-      });
+    if (joinedTokens.count(u.cycleToken)) {
+      if (u.kind == Update::SetPosition) {
+        it = queue.erase(it);
+        continue;
+      }
+      // A later unread replaces the read mark.
+      refused = u.kind == Update::MarkRead && std::none_of(std::next(it), queue.end(), [&](const Update& next) {
+                  return next.documentId == u.documentId && next.kind == Update::MarkUnread;
+                });
     }
     const auto previous = renamed.find(u.prevWriteId);
     if (previous != renamed.end()) u.prevWriteId = previous->second;
