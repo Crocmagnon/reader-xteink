@@ -370,7 +370,9 @@ last reason only, it is short: no download, 20 s at most, Wi-Fi join included; e
 spent still joining count as no network. An update is marked sent, and the mark saved, before its request: a sync cut
 after the server took it does not let a later position replace it. The log line and `sync.log` say why it was due (`sync
 sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or off and each pause change is a line of
-`/.reader-hub/sync.log` (local time); past 64 KB it is renamed `sync.log.1`, replacing the older one.
+`/.reader-hub/sync.log` (local time), as are the causes of a failure (the HTTP code of the request or of a download), a
+skipped sleep sync that leaves something to send (`sync sleep skipped: …`), a skipped wake sync and the firmware
+update's check and install; past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
 Sync band (design: `docs/superpowers/specs/2026-12-29-sync-banner-design.md`): the notices of a sync from a book, at
 wake and at sleep are a white band at the bottom of the screen, over the status bar, drawn by `src/readerhub/Band.cpp`.
@@ -460,7 +462,8 @@ to use another clone or worktree):
   settings, back to it, from one opened from Home to a fresh screen, from the screen Home), `readerhub-wake-sleep` then
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
-  `readerhub-nowifi`; the group starts with `readerhub-token`. `position` group: `readerhub-position`,
+  `readerhub-nowifi`; the group starts with `readerhub-token` (a wrong token: the status line, then `HTTP 401` in
+  `sync.log`). `position` group: `readerhub-position`,
   `readerhub-position-in` on its card after another device moved the book, `readerhub-finish`. `downloads` group:
   `readerhub-cancel`, `readerhub-sleep-during-sync`, `readerhub-slow-request`, `readerhub-sleep-budget`. `ota` group:
   `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release. `links` group:

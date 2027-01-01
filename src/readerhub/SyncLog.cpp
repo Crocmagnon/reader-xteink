@@ -28,6 +28,8 @@ tm localNow() {
   return local;
 }
 
+void logToCard(const std::string& text) { appendSyncLog(syncLogLine(localNow(), text)); }
+
 void appendSyncLog(const std::string& line) {
   const std::lock_guard<std::mutex> lock(appending);
   const std::string path = std::string(DIR) + "/sync.log";

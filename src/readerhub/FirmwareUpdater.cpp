@@ -99,6 +99,7 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::checkForUpdate() {
     return true;
   });
   LOG_INF(TAG, "firmware check: HTTP %d (current %s, board %s)", code, CROSSPOINT_VERSION, board.c_str());
+  logToCard("update check: HTTP " + std::to_string(code) + " (current " + CROSSPOINT_VERSION + ")");
   if (code == 404) return NO_UPDATE;
   if (code != 200) return statusError(code);
   if (!http->responseComplete()) return HTTP_ERROR;
@@ -139,12 +140,14 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
   if (!config) return NOT_CONFIGURED;
   if (!worker::stopAndJoin()) return INTERNAL_UPDATE_ERROR;  // a sync still runs: it would share the radio
 
+  logToCard("update install: " + offer.version);
   const HalMemory::HeapStats before = HalMemory::getInternalHeap();
   LOG_INF(TAG, "internal heap before install: free %u, largest block %u", unsigned(before.freeBytes),
           unsigned(before.largestBlockBytes));
   if (before.freeBytes < HttpDownloader::MIN_TLS_FREE_HEAP ||
       before.largestBlockBytes < HttpDownloader::MIN_TLS_MAX_ALLOC) {
     LOG_ERR(TAG, "firmware install: not enough memory for TLS");
+    logToCard("update install failed: not enough memory");
     return LOW_MEMORY;
   }
 
@@ -154,6 +157,7 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
   const esp_err_t begun = next ? esp_ota_begin(next, offer.size, &ota) : ESP_ERR_NOT_FOUND;
   if (begun != ESP_OK) {
     LOG_ERR(TAG, "esp_ota_begin failed: %s", esp_err_to_name(begun));
+    logToCard(std::string("update install failed: ") + esp_err_to_name(begun));
     return INTERNAL_UPDATE_ERROR;
   }
 
@@ -251,6 +255,8 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
   }
   if (error != OK) {
     LOG_ERR(TAG, "firmware install failed: %d", error);
+    logToCard("update install failed: error " + std::to_string(error) + ", HTTP " + std::to_string(result.status) +
+              ", " + std::to_string(processedSize) + " of " + std::to_string(offer.size) + " bytes");
     esp_ota_abort(ota);
     return error;
   }
@@ -259,12 +265,14 @@ FirmwareUpdater::OtaUpdaterError FirmwareUpdater::installUpdate(ProgressCallback
   if (err == ESP_OK) err = esp_ota_set_boot_partition(next);
   if (err != ESP_OK) {
     LOG_ERR(TAG, "firmware install: %s", esp_err_to_name(err));
+    logToCard(std::string("update install failed: ") + esp_err_to_name(err));
     return INTERNAL_UPDATE_ERROR;
   }
   const HalMemory::HeapStats after = HalMemory::getInternalHeap();
   LOG_INF(TAG, "internal heap after install: free %u, largest block %u", unsigned(after.freeBytes),
           unsigned(after.largestBlockBytes));
   LOG_INF(TAG, "firmware %s installed in %s", offer.version.c_str(), next->label);
+  logToCard("update installed: " + offer.version);
   return OK;
 }
 #endif

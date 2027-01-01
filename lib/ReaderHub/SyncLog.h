@@ -26,6 +26,8 @@ bool shouldRotate(size_t currentSize, size_t lineSize);
 // limit, sync.log is first renamed to sync.log.1, replacing the older one.
 // Any task may call it.
 void appendSyncLog(const std::string& line);
+// Device only: appendSyncLog() of the line, stamped with the local time.
+void logToCard(const std::string& text);
 // Device only: unix seconds, TrustedTime's when it has them, else the system clock's.
 int64_t nowSeconds();
 // Device only: nowSeconds() in local time (the timezone setting applies), for the lines above.
