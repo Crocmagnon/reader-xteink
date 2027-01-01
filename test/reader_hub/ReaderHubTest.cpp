@@ -208,6 +208,18 @@ TEST(JoinEnded, OfflineUnlessAStopWasAsked) {
   EXPECT_EQ(joinEnded(false), SyncOutcome::Offline);
 }
 
+TEST(Download, AFileTheServerDoesNotGiveIsNotAFailureOfTheSync) {
+  EXPECT_TRUE(answeredWithoutTheFile(404, true));
+  EXPECT_TRUE(answeredWithoutTheFile(404, false));  // the status says enough
+  EXPECT_TRUE(answeredWithoutTheFile(500, true));
+  EXPECT_TRUE(answeredWithoutTheFile(200, true));  // a whole body, not the file
+  EXPECT_FALSE(answeredWithoutTheFile(200, false));
+  EXPECT_FALSE(answeredWithoutTheFile(-1, false));
+  EXPECT_FALSE(answeredWithoutTheFile(0, false));
+  EXPECT_FALSE(answeredWithoutTheFile(401, true));
+  EXPECT_FALSE(answeredWithoutTheFile(403, true));
+}
+
 TEST(SleepSync, PendingDownloadsCountsMissingAndOutdatedFiles) {
   ReaderHubClient client(nullptr, nullptr);
   for (const char* id : {"a", "b", "c", "d"}) {

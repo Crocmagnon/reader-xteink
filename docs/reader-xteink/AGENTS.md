@@ -263,6 +263,8 @@ Scenarios (`dev/scenarios/`):
   of `mise run e2e-readerhub` runs the three. `readerhub-ota-refused.txt` wants `READER_HUB_URL` on
   `dev/slow_proxy.py <stack url> firmware <status>`: the `offline` group runs it for 503, 502 and 500 and checks each
   text.
+- `readerhub-file-missing.txt` (fresh SD, `SIM_LANGUAGE=FR`, `READER_HUB_URL` on `dev/slow_proxy.py <stack url>
+  missing`, which answers 404 to one file): "1 à télécharger" and the update check still runs. In the `offline` group.
 
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
@@ -393,6 +395,12 @@ sleep (queue, no downloads)`, `(files)`, `(age)`). Each sync, each switch on or 
 skipped sleep sync that leaves something to send (`sync sleep skipped: …`), a skipped wake or opening sync and the firmware
 update's check and install; past 64 KB it is renamed `sync.log.1`, replacing the older one.
 
+A file reader-hub answers without giving (an error status such as 404, or a whole body that is not the file) does not
+fail the sync (`answeredWithoutTheFile`): it ends `ok`, the status line says "Synchronisé à …, n à télécharger" (the
+sleep band, "Synchronisé à …" only), the update check runs, and the cause is in `sync.log`. The file is asked again by
+the next sync that downloads, and the sleep sync's rules for files left apply. It still fails with a lost or cut
+connection, a refused token or a card that does not take the file, even if the other files came.
+
 Daily update check: after a successful sync with no book open (not the sleep sync), when the last check is 24 h old or
 the clock went back since, the worker asks reader-hub for the board's firmware (`src/readerhub/FirmwareNotice.cpp`),
 and the reader-hub screen's status line starts with "màj · " while the offer is newer than the running version. The
@@ -508,7 +516,7 @@ to use another clone or worktree):
   `readerhub-wake` (the same SD and port: sleep on the reader-hub screen in Flux, wake there without a sync, Back then
   sleep from Home leaves no `wake-screen`; `readerhub-wake-back`: Back held at that wake goes Home and removes it),
   `readerhub-nowifi`; the group starts with `readerhub-token` (a wrong token: the status line, then `HTTP 401` in
-  `sync.log`). `position` group: `readerhub-position`,
+  `sync.log`), then `readerhub-file-missing`. `position` group: `readerhub-position`,
   `readerhub-position-in` on its card after another device moved the book, `readerhub-finish`. `downloads` group:
   `readerhub-cancel`, `readerhub-sleep-during-sync`, `readerhub-slow-request`, `readerhub-sleep-budget`. `ota` group:
   `ota-uptodate`, `ota-unconfigured`, then `ota-check` on a stack restarted with a dummy release and `readerhub-update`

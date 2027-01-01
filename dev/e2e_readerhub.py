@@ -893,6 +893,15 @@ def refused_token(env):
     print("refused token: said so, nothing downloaded")
 
 
+def file_missing(env):
+    """A file the server does not give leaves the sync a success: it is counted, and the update check runs."""
+    with slow_proxy(env["READER_HUB_URL"], "missing") as url:
+        sim("dev/scenarios/readerhub-file-missing.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
+    log = sync_log("readerhub-file-missing")
+    check_log(log, r"download of \S+ failed: HTTP 404", 1, "the cause of the missing file")
+    check_log(log, r"sync auto: ok", 1, "one sync, a success")
+
+
 def update_refused(env):
     """reader-hub's update errors each have their text."""
     for status, text in (("503", "reader-hub prépare la mise à jour"), ("502", "reader-hub n.a pas pu joindre"),
@@ -905,6 +914,7 @@ def update_refused(env):
 
 def offline(env):
     refused_token(env)
+    file_missing(env)
     update_refused(env)
     status_after_sleep(env)
     reset()
