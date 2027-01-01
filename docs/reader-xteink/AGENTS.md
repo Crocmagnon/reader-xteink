@@ -79,6 +79,8 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   groups at once on GitHub's runner; the job's summary gives the memory used. On failure the logs, `sync.log` and
   screenshots are the `reader-xteink-e2e-<attempt>` artifact. It is not one of `test-status`'s jobs: the ruleset
   requires it by its own name, `e2e`.
+  Before the scenarios it plays reader-hub's shared sync cases (`test/reader_hub/SharedCasesTest.cpp`, in the host
+  target `ReaderHubTest`); that test is skipped unless `READER_HUB_REPO` names a reader-hub checkout.
 - Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.
 
 ## Hidden features

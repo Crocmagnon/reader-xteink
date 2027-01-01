@@ -138,6 +138,16 @@ jobs:
           # The first containers wait for the images to reach the disk.
           sync
 
+      # A skipped or unmatched test passes too: look for the one that ran.
+      - name: Play reader-hub's shared sync cases
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          cmake -S test -B build/test -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/test --target ReaderHubTest -j "$(nproc)"
+          build/test/reader_hub/ReaderHubTest --gtest_filter='SharedCases.*' | tee "$RUNNER_TEMP/cases.log"
+          grep -qF '[  PASSED  ] 1 test.' "$RUNNER_TEMP/cases.log"
+
       - name: Run the scenarios
         # Shorter than the job's limit, which would end the job without keeping the logs.
         timeout-minutes: 25
