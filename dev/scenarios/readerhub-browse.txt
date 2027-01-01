@@ -86,7 +86,7 @@
 2300:TAP:170,570
 2600:TAP:124,633
 3000:TAP:422,757
-0:WAIT:search "orchard": \d+ documents
+0:WAIT:search "orchard" in [^:]*: \d+ documents
 0:WAIT:SCREEN: .*“orchard” \|.*Orchard
 # 9: the results, the first one selected.
 800:SHOT
@@ -96,6 +96,19 @@
 2000:BACK
 0:WAIT:Entering activity: ReaderHub
 0:WAIT:SCREEN: .*“orchard” \|
+800:BACK
+0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
+# A search looks in the view shown: "Three Stories" is in Livres, not in this collection.
+800:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:216,570
+1100:TAP:262,633
+1400:TAP:170,570
+1700:TAP:124,570
+2000:TAP:124,570
+2400:TAP:422,757
+0:WAIT:search "three" in [^:]*: 0 documents
+0:WAIT:SCREEN: .*“three” \|.*Aucun document
 800:BACK
 0:WAIT:SCREEN: .*reader-hub \| Articles \| Readeck \|
 # Touch long-press on the second document: mark it read. The sync that follows sends it; the proxy holds its
@@ -124,6 +137,20 @@
 0:WAIT:status line: Synchronisé à \d+
 # 12: after the sync.
 800:SHOT
+# From every document, the same search finds it.
+1100:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:216,570
+1100:TAP:262,633
+1400:TAP:170,570
+1700:TAP:124,570
+2000:TAP:124,570
+2400:TAP:422,757
+0:WAIT:search "three" in [^:]*: 1 documents
+0:WAIT:SCREEN: .*“three” \|.*Three Stories
+800:SHOT
+1100:BACK
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
 # The book opened from the list, now opened from Home's continue reading: Back goes Home.
 1100:HOME
 0:WAIT:Entering activity: Home
