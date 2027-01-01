@@ -694,6 +694,50 @@ TEST_F(ClientTest, RefusedMarksOfAnOpenDocumentAreSentAgainInOrder) {
   EXPECT_EQ(d().lastWriteId, c.queue[2].id);
 }
 
+// The server refuses the first unread, then takes the second, citing a token it does not know, as already done: it
+// answers that token with the earlier cycle.
+TEST_F(ClientTest, TokenAnsweredForARefusedUnreadIsNotAdopted) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.2));
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.4));
+  const std::string first = c.queue[0].newCycleToken;
+  const std::string second = d().pendingCycleToken;
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}, Tokens{{second, 1}}), refused);
+  ASSERT_EQ(c.queue.size(), 4u);
+  EXPECT_EQ(c.queue[3].cycleToken, second);
+  EXPECT_EQ(d().pendingCycleToken, second);
+
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(3, "reading", 0.4, 6, sent[3])}}, Tokens{{first, 2}, {second, 3}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(d().cycle, 3);
+  EXPECT_EQ(d().localPosition, pos(0.4));
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+}
+
+TEST_F(ClientTest, PageTurnedBackAfterARefusalReplacesTheLatestOne) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  c.queueSetPosition("d", pos(0.6));
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}), refused);
+
+  c.queueSetPosition("d", pos(0.5));
+  ASSERT_EQ(c.queue.size(), 3u);
+  EXPECT_EQ(c.queue[1].position, pos(0.4));
+  EXPECT_EQ(c.queue[2].position, pos(0.5));
+  EXPECT_EQ(c.queue[2].prevWriteId, c.queue[1].id);
+}
+
 TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   reading();
   AdoptedState foreign = state(1, "reading", 0.7, 4, "other");

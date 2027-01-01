@@ -56,12 +56,13 @@ void ReaderHubClient::queueSetPosition(const std::string& doc, const Position& p
   DocState& d = it->second;
   if (d.localPosition == position) return;
   Update u = makeUpdate(doc, d, Update::SetPosition, &position);
-  // An unsent position of the same cycle is replaced; the server never saw it, so its base stays.
-  const auto unsent = std::find_if(queue.begin(), queue.end(), [&](const Update& q) {
+  // An unsent position of the same cycle is replaced; the server never saw it, so its base stays. The last one: a
+  // refusal can leave several.
+  const auto unsent = std::find_if(queue.rbegin(), queue.rend(), [&](const Update& q) {
     return q.documentId == doc && q.kind == Update::SetPosition && !q.sent && q.cycle == u.cycle &&
            q.cycleToken == u.cycleToken;
   });
-  if (unsent != queue.end()) {
+  if (unsent != queue.rend()) {
     u.baseRev = unsent->baseRev;
     u.prevWriteId = unsent->prevWriteId;
     *unsent = u;
@@ -307,7 +308,8 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
 
 // The server applied or absorbed every update it was sent, except after a restore to an earlier cycle: it refused the
 // marks of a cycle it has not reached, and what cites their tokens. Those stay, under new ids: it ignores the old ones.
-void ReaderHubClient::dropAnswered(const ManifestReader& reply, const std::vector<std::string>& sentIds) {
+// An unread citing a refused token is absorbed: the earlier cycle answered for its own token must not be adopted.
+void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std::string>& sentIds) {
   const auto& documents = reply.manifest.documents;
   std::map<std::string, std::string> renamed;
   std::set<std::string> refusedTokens;
@@ -333,7 +335,10 @@ void ReaderHubClient::dropAnswered(const ManifestReader& reply, const std::vecto
       renamed[u.id] = id;
       u.id = id;
       u.sent = false;
-      if (u.kind == Update::MarkUnread) refusedTokens.insert(u.newCycleToken);
+      if (u.kind == Update::MarkUnread) {
+        refusedTokens.insert(u.newCycleToken);
+        reply.tokens.erase(u.newCycleToken);
+      }
     }
     ++it;
   }
