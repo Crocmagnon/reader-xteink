@@ -792,6 +792,24 @@ TEST_F(ClientTest, PageTurnedDuringTheSyncUnderAnUnknownTokenIsDropped) {
   EXPECT_EQ(c.queue[0].cycleToken, "");
 }
 
+// Its token was absorbed in the server's cycle, so the page stays, but at equal revisions its base must not pass for the
+// server's: the page would replace the one the other device read.
+TEST_F(ClientTest, PageTurnedDuringTheSyncThatJoinsACycleHasNoBase) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueMarkRead("d");
+  c.queueMarkUnread("d");
+  const std::string second = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueSetPosition("d", pos(0.2));
+  applyJson(c, reply({{"d", state(2, "reading", 0.6, 4, "other")}}, Tokens{{second, 2}}), sent);
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].position, pos(0.2));
+  EXPECT_EQ(c.queue[0].baseRev, 0);
+}
+
 // The second unread cites the first one's token: the server absorbs it, and it must not open a cycle either.
 TEST_F(ClientTest, UnreadAfterOneTheServerDoesNotKnowIsNotSentAgain) {
   c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};

@@ -339,6 +339,9 @@ void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std:
     // The server's position is to be applied, even at the revision adopted before the unread.
     d->second.positionRev = 0;
     d->second.positionWriteId.reset();
+    for (Update& u : queue) {
+      if (u.documentId == doc) u.baseRev = 0;
+    }
   };
   // A token no queued unread carries will never be answered: saved by a firmware that dropped its refused unread.
   for (size_t i = 0; i < documents.size(); i++) {
