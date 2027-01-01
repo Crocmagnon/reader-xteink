@@ -33,7 +33,8 @@ constexpr int TOUCH_DRAG_MOVEMENT_PX = 4;
 constexpr unsigned long TOUCH_PAGE_ADVANCE_HOLD_MS = 1000;
 constexpr int TOUCH_PAGE_END_DWELL_SLOP_PX = 8;
 constexpr ClippingResult::Action SELECTION_ACTIONS[] = {ClippingResult::Action::Lookup, ClippingResult::Action::Clip,
-                                                        ClippingResult::Action::Bookmark};
+                                                        ClippingResult::Action::Bookmark,
+                                                        ClippingResult::Action::Delete};
 
 const char* cleanWordStart(const char* text) {
   if (!text) return "";
@@ -119,7 +120,7 @@ void ClipSelectionActivity::onEnter() {
       cancel();
       return;
     }
-    selected = rangeStart = hit;
+    selected = rangeStart = pressedWord = hit;
     ignoreInitialTouch = true;
   }
   requestUpdate();
@@ -416,6 +417,11 @@ void ClipSelectionActivity::confirmSelection(const ClippingResult::Action action
   const int last = std::max(rangeStart, selected);
   ClippingResult result;
   result.action = action;
+  if (action == ClippingResult::Action::Delete) {  // no text to build: the highlight is the one pressed
+    setResult(std::move(result));
+    finish();
+    return;
+  }
   const auto heap = HalMemory::getDefaultHeap();
   // reserve() aborts on OOM; leave room for the sort order and error popup too.
   const size_t requiredHeap = CLIPPING_TEXT_MAX + 1 + (last - first + 1) * sizeof(uint16_t) + 1024;
@@ -681,6 +687,11 @@ int ClipSelectionActivity::selectionBottom() const {
   return bottom;
 }
 
+bool ClipSelectionActivity::offersDelete() const {
+  return removable && rangeStart >= 0 && pressedWord >= std::min(rangeStart, selected) &&
+         pressedWord <= std::max(rangeStart, selected);
+}
+
 int ClipSelectionActivity::actionAt(const int x, const int y) const {
   return selectionGeometry::actionAt(actionRect(), UITheme::getInstance().getMetrics().menuSpacing, x, y,
                                      actionCount());
@@ -700,12 +711,16 @@ Rect ClipSelectionActivity::actionRect() const {
   const int font = uiScaleSpec().smallFontId;
   const int labelWidth =
       std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
-                renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION))});
+                renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION)),
+                offersDelete() ? renderer.getTextWidth(font, tr(STR_DELETE)) : 0});
   const int padding = metrics.menuSpacing;
   const int count = actionCount();
-  const int width = std::min(safe.width, count * (labelWidth + padding * 2) + padding * (count + 1));
-  const int lines = labelWidth > (width - padding * (count + 1)) / count ? 2 : 1;
-  const int height = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
+  const int columns = selectionGeometry::columns(count);
+  const int width = std::min(safe.width, columns * (labelWidth + padding * 2) + padding * (columns + 1));
+  const int lines = labelWidth > (width - padding * (columns + 1)) / columns ? 2 : 1;
+  const int rows = (count + columns - 1) / columns;
+  const int rowHeight = std::max(36, renderer.getLineHeight(font) * lines + padding * 2);
+  const int height = rows * rowHeight + (rows - 1) * padding;
   int first = std::min(rangeStart, selected);
   const int last = std::max(rangeStart, selected);
   while (first < last && words[first].pageOffset < currentPageOffset) ++first;

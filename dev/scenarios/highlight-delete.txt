@@ -1,0 +1,39 @@
+# A long press on a highlighted word opens the selection, with Delete; it deletes nothing by itself.
+0:WAIT:Entering activity: Home
+500:ENTER
+# Assumes test_page_render_benchmark.epub is the only entry at the SD root.
+0:WAIT:SCREEN: .*SD card \| test_page_render_benchmark
+500:ENTER
+0:WAIT:SCREEN: Chapter \| A \| 1\. .*Chapter One \| 1/\d+
+1000:TAP:100,300,1200
+0:WAIT:Entering activity: ClipSelection
+1000:ENTER
+0:WAIT:SCREEN: .*Clipping Saved
+4000:TAP:100,300,1200
+4100:WAIT:SCREEN: .*Bookmark.*Delete
+1000:SHOT
+1500:BACK
+2500:BACK
+# Still highlighted: clipped a second time, the word has two clippings.
+4000:TAP:100,300,1200
+4100:WAIT:SCREEN: .*Bookmark.*Delete
+1000:ENTER
+1100:WAIT:SCREEN: .*Clipping Saved
+# Back drops the selection; another word, not highlighted, has no Delete.
+4000:TAP:100,300,1200
+4100:WAIT:SCREEN: .*Bookmark.*Delete
+1000:BACK
+2000:TAP:120,560
+2100:WAIT:SCREEN: (?!.*Delete).*Bookmark
+1000:SHOT
+1500:BACK
+2500:BACK
+# Delete removes both clippings of the word: pressed again, it has no Delete.
+4000:TAP:100,300,1200
+4100:WAIT:SCREEN: .*Bookmark.*Delete
+1000:TAP:391,241
+1100:WAIT:SCREEN: .*Clipping Removed
+4000:SHOT
+4500:TAP:100,300,1200
+4600:WAIT:SCREEN: (?!.*Delete).*Bookmark
+1000:QUIT

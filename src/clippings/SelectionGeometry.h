@@ -52,10 +52,16 @@ inline Rect actions(const Rect safe, const int textTop, const int height, const 
   return Rect{std::clamp(anchorX, safe.x, safe.x + safe.width - width), popupY, width, height};
 }
 
+// Four labels do not fit side by side: two rows of two.
+inline int columns(const int count) { return count > 3 ? 2 : count; }
+
 inline Rect button(const Rect actions, const int index, const int padding, const int count = 3) {
-  const int width = (actions.width - padding * (count + 1)) / count;
-  return Rect{actions.x + padding + index * (width + padding), actions.y + padding, width,
-              actions.height - padding * 2};
+  const int perRow = columns(count);
+  const int rows = (count + perRow - 1) / perRow;
+  const int width = (actions.width - padding * (perRow + 1)) / perRow;
+  const int height = (actions.height - padding * (rows + 1)) / rows;
+  return Rect{actions.x + padding + index % perRow * (width + padding),
+              actions.y + padding + index / perRow * (height + padding), width, height};
 }
 
 inline bool contains(const Rect rect, const int x, const int y) {

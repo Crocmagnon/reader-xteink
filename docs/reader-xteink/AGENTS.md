@@ -199,6 +199,8 @@ Scenarios (`dev/scenarios/`):
   first page comes within 1 s of the tap), `readerhub-sleep-during-sync.txt` (`SLEEP` during a download: the
   worker is stopped and joined, then the sleep sync and deep sleep). `readerhub-slow-request.txt` wants the
   proxy's `sync` mode (the sync request held 15 s): the counter shows from 10 s, redrawn every 2 s.
+- `highlight-delete.txt`: a long press on a highlighted word opens the selection with Delete, and deletes nothing by
+  itself.
 - `readerhub-annotations.txt`: highlights and bookmarks across a new version of a document, run by
   `mise run e2e-readerhub book-annotations`.
 - `readerhub-browse.txt`: the reader-hub screen's header (Sync, Search) and bar (Library and Collection dropdowns, their
@@ -258,7 +260,7 @@ Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD in
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
 
-`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive` and `sim-plugins`.
+`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive`, `highlight-delete` and `sim-plugins`.
 
 `mise run check-scenarios` (CI runs it too, job `unit-tests`) fails on a scenario that nothing runs, `fail` apart: name
 it as `scenarios/<name>.txt` in the `run` of a `mise.toml` task or in a function of `dev/e2e_*.py` that `GROUPS` or a
