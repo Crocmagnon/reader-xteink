@@ -34,6 +34,12 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   how fast something feels; or no test or scenario fails without it and passes with it. The device test covers only
   those points; docs and plans need none. This holds once `e2e` is a required check of `main`; until then every PR
   that changes what runs on the device, or the device tooling, needs the device test. Why: `decisions/2026-12-31-device-tests-only-what-tools-miss.md`.
+- Merging a GitHub stack: `gh stack merge <stack number> --squash --yes`, as `gh pr merge` refuses a stacked PR.
+  `gh stack merge` refuses the whole stack while any PR has a cancelled `e2e` run on its head, even beside a green one
+  and with `gh pr checks` all green; pushing a stack can start the workflow twice and cancel one. List them for each
+  PR with `gh run list --repo Crocmagnon/reader-xteink --workflow reader-xteink-e2e.yml --commit <full head sha> --status cancelled`;
+  once the PR's other run has finished (a rerun would cancel it), `gh run rerun <id>` and wait for it. There is no
+  `--match-head-commit`: compare the heads with the reviewed SHAs just before.
 - In each clone run `gh repo set-default Crocmagnon/reader-xteink`: without it `gh pr create` targets upstream
   (`crosspoint-reader/crosspoint-reader`).
 - Any contribution to upstream (a PR to `crosspoint-reader/crosspoint-reader`) follows upstream's
