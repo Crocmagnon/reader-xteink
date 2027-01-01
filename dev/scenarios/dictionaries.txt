@@ -8,13 +8,13 @@
 0:WAIT:SCREEN: Book \| ane .*1/\d+
 800:TAP:240,400
 # No choice yet: the global setting. Choose the French dictionary in the picker.
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-EN
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-EN
 500:SHOT
 800:TAP:90,567
 0:WAIT:SCREEN: .*Dictionnaire \(fr\)
 500:SHOT
 800:TAP:240,488
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-FR
 500:SHOT
 # Look "nova" up: Look Up row, a word, Look Up in its bar.
 500:TAP:90,505
@@ -32,7 +32,7 @@
 1500:TAP:150,137
 0:WAIT:SCREEN: Book \| ane .*1/\d+
 800:TAP:240,400
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-FR
 500:BACK
 2000:HOME
 3500:TAP:200,345
@@ -41,7 +41,7 @@
 1500:TAP:150,200
 0:WAIT:SCREEN: Book \| boa .*1/\d+
 800:TAP:240,400
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-FR
 # Look "nova" up: Look Up row, a word, Look Up in its bar.
 500:TAP:90,505
 0:WAIT:Entering activity: ClipSelection
@@ -58,7 +58,7 @@
 1500:TAP:150,262
 0:WAIT:SCREEN: Book \| cat .*1/\d+
 800:TAP:240,400
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-EN
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-EN
 # Look "nova" up: Look Up row, a word, Look Up in its bar.
 500:TAP:90,505
 0:WAIT:Entering activity: ClipSelection
@@ -75,11 +75,11 @@
 1500:TAP:150,137
 0:WAIT:SCREEN: Book \| ane .*1/\d+
 800:TAP:240,400
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-FR
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-FR
 500:TAP:90,567
 0:WAIT:SCREEN: .*Dictionnaire \(fr\)
 800:TAP:240,364
 0:WAIT:dictionary choice for 'fr': ''
-0:WAIT:SCREEN: .*Rechercher \| Dictionnaire \| Glossaire-EN
+0:WAIT:SCREEN: .*Chercher un mot \| Dictionnaire \| Glossaire-EN
 500:SHOT
 800:QUIT
