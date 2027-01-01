@@ -662,6 +662,7 @@ void repaintForClickSleep() {
     // Cleared in RAM only while the reader opens, so another power cut or a
     // failed paint does not forget the book. The panel shows this page: refresh fast.
     const auto path = std::exchange(APP_STATE.openEpubPath, {});
+    readerhub::noteReopen(path, false);  // reader-hub: the same book shown again, no sync
     activityManager.goToReader(path, true);
     activityManager.requestUpdateAndWait();
     APP_STATE.openEpubPath = path;
@@ -1113,6 +1114,7 @@ void setup() {
     activityManager.goToCrashReport();
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_READER &&
              !APP_STATE.openEpubPath.empty()) {
+    readerhub::noteReopen(APP_STATE.openEpubPath, false);  // reader-hub: no sync at a restart
     activityManager.goToReader(APP_STATE.openEpubPath);
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_JOIN_NETWORK) {
     // Rebooted on the way *into* File Transfer > Join Network for a fresh heap;
@@ -1142,7 +1144,7 @@ void setup() {
     APP_STATE.openEpubPath = "";
     APP_STATE.readerActivityLoadCount++;
     APP_STATE.saveToFile();
-    if (resume == BootResume::SplashlessWake) readerhub::noteWake(path);  // reader-hub: the sync at wake
+    readerhub::noteReopen(path, resume == BootResume::SplashlessWake);  // reader-hub: the sync at wake
     activityManager.goToReader(path, allowFastInitialReaderRefresh);
   }
 

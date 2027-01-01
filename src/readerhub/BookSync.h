@@ -12,8 +12,8 @@ class Section;
 
 namespace readerhub {
 
-// The sync of the open book, asked from the menu entry or started by a wake, up to its notice or question. A member of
-// the reader, so it goes with the book. Main task, except draw().
+// The sync of the open book, asked from the menu entry or started by opening it (a wake included), up to its notice or
+// question. A member of the reader, so it goes with the book. Main task, except draw().
 class BookSync {
  public:
   void ask() { wanted = true; }
@@ -40,9 +40,10 @@ class BookSync {
  private:
   void say(std::string text);
 
-  bool wanted = false;  // chosen in the menu, not started
-  bool wake = false;    // the wake sync, not started
-  bool asked = false;   // started, its result not handled
+  bool wanted = false;              // chosen in the menu, not started
+  Opening pending = Opening::None;  // its own sync, not started
+  bool interrupted = false;         // a sync was running as the book opened
+  bool asked = false;               // started, its result not handled
   std::optional<Received> found;
   std::string notice;
   unsigned long noticeAt = 0;

@@ -95,6 +95,29 @@ TEST(Wire, NonFiniteFractionStaysValidJson) {
   EXPECT_NE(encodeSyncRequest({u}, {}, {}).find(R"("fraction":1,)"), std::string::npos);
 }
 
+TEST(OpenSync, NotAgainForAMinuteAfterASuccess) {
+  SyncStatus status;
+  status.lastAttemptTime = 1800000000;
+  status.lastAttemptOutcome = "ok";
+  EXPECT_TRUE(syncedRecently(status, 1800000000));
+  EXPECT_TRUE(syncedRecently(status, 1800000000 + 60));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 + 61));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 - 1));  // the clock went back
+  status.lastAttemptOutcome = "stopped";
+  EXPECT_FALSE(syncedRecently(status, 1800000000));
+  EXPECT_FALSE(syncedRecently(SyncStatus{}, 0));
+}
+
+TEST(OpenSync, NotAgainForAMinuteAfterAReplyThatKeptTheStoppedAttempt) {
+  SyncStatus status;
+  status.lastAttemptOutcome = "stopped";  // the list sync, stopped during its downloads
+  recordAdoption(status, 1800000000, false, 2);
+  EXPECT_EQ(status.lastAttemptOutcome, "stopped");
+  EXPECT_TRUE(syncedRecently(status, 1800000000 + 60));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 + 61));
+  EXPECT_FALSE(syncedRecently(status, 1800000000 - 1));
+}
+
 TEST(SleepSync, DueAfterAnHourOrWithDownloadsPending) {
   const int64_t last = 1'800'000'000;
   const SyncStatus synced{last, "ok"};
@@ -156,7 +179,7 @@ TEST(RecordAdoption, NothingMissingIsACompleteSync) {
   for (const bool downloads : {true, false}) {
     SyncStatus status{last, SLEEP_DOWNLOADS_LEFT, last, ATTEMPT_STOPPED};
     recordAdoption(status, last + 60, downloads, 0);
-    EXPECT_EQ(status, (SyncStatus{last + 60, "ok", last + 60, "ok"}));
+    EXPECT_EQ(status, (SyncStatus{last + 60, "ok", last + 60, "ok", last + 60}));
   }
 }
 
@@ -164,20 +187,20 @@ TEST(RecordAdoption, MissingFilesStayStoppedUntilTheDownloadsEnd) {
   const int64_t last = 1'800'000'000;
   SyncStatus status{last, SLEEP_DOWNLOADS_LEFT, last, "offline"};
   recordAdoption(status, last + 60, true, 2);
-  EXPECT_EQ(status, (SyncStatus{last + 60, "ok", last + 60, ATTEMPT_STOPPED}));
+  EXPECT_EQ(status, (SyncStatus{last + 60, "ok", last + 60, ATTEMPT_STOPPED, last + 60}));
 }
 
 TEST(RecordAdoption, MissingFilesWithoutDownloadsKeepTheLastCompleteSync) {
   const int64_t last = 1'800'000'000;
   SyncStatus status{last, "ok", last, "offline"};
   recordAdoption(status, last + 60, false, 2);
-  EXPECT_EQ(status, (SyncStatus{last, "ok", last + 60, "ok"}));
+  EXPECT_EQ(status, (SyncStatus{last, "ok", last + 60, "ok", last + 60}));
   // The files are still due 10 minutes after the last complete sync.
   EXPECT_EQ(sleepSyncKind(status, last + SLEEP_RETRY_S, 2, 0), SleepSync::Files);
 
   SyncStatus stopped{last, "ok", last, ATTEMPT_STOPPED};
   recordAdoption(stopped, last + 60, false, 2);
-  EXPECT_EQ(stopped, (SyncStatus{last, "ok", last + 60, ATTEMPT_STOPPED}));
+  EXPECT_EQ(stopped, (SyncStatus{last, "ok", last + 60, ATTEMPT_STOPPED, last + 60}));
 }
 
 TEST(JoinEnded, OfflineUnlessAStopWasAsked) {

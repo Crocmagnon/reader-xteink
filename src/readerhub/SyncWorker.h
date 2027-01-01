@@ -24,9 +24,10 @@ namespace worker {
 void request(SyncTrigger trigger);
 // Every reader, at opening, any format. Another path than the last one is another book.
 void noteBookOpened(const std::string& path);
-// A pass for the book last opened (trigger: Manual, or Wake): protected until the pass ends, nothing downloaded, and
-// the reader does not stop it. Same merging as request(). Nothing for a book that is not a reader-hub one. A Wake pass
-// is capped at SHORT_SYNC_BUDGET_MS, and ends with wifi::wakeSyncEnded() unless another pass was asked meanwhile.
+// A pass for the book last opened (trigger: Manual, Wake or Open): protected until the pass ends, nothing downloaded,
+// and the reader does not stop it. Same merging as request(). Nothing for a book that is not a reader-hub one. A Wake
+// or Open pass is capped at SHORT_SYNC_BUDGET_MS, and ends with wifi::wakeSyncEnded() unless another pass was asked
+// meanwhile.
 void requestForBook(SyncTrigger trigger = SyncTrigger::Manual);
 // A join without a sync, for the "always" position (reason: "boot", "auto", "setting"; see wifi::joinPass). Stopped
 // by stopAndJoin() and by a screen that owns the radio (an upstream network screen, the USB drive), not by a book.

@@ -40,7 +40,8 @@ constexpr size_t MAX_SETTINGS_BYTES = 512;
 WifiSettings saved;
 WifiPolicy policy(saved, false);
 bool switchedOnByManager = false;
-bool acquireSwitchedOn = false;  // by the latest acquire()
+bool acquireSwitchedOn = false;   // by the latest acquire()
+const char* afterUseReason = "";  // what wifi off is logged as, given to wakeSyncEnded()
 Radio seenRadio = Radio::Off;
 int seenLevel = 0;
 // From beginJoin() to the end of joinOwned(), our code calls the Wi-Fi driver only from the joining task (upstream's
@@ -186,7 +187,7 @@ void applyPolicy(const unsigned long now, const Screen screen, const char*& offR
   const bool forWake = policy.offAfterUsePending();
   switch (policy.tick(now, current, screen, switchedOnByManager)) {
     case RadioAction::SwitchOff:
-      offReason = screen == Screen::UsbDrive ? "usb" : forSetting ? "setting" : forWake ? "wake" : "idle";
+      offReason = screen == Screen::UsbDrive ? "usb" : forSetting ? "setting" : forWake ? afterUseReason : "idle";
       switchOff();
       current = Radio::Off;
       break;
@@ -341,9 +342,10 @@ void release() {
   policy.useEnded(millis());
 }
 
-void wakeSyncEnded() {
+void wakeSyncEnded(const char* reason) {
   {
     Guard guard;
+    afterUseReason = reason;
     if (acquireSwitchedOn) policy.offAfterUse();
   }
   checkNow = true;

@@ -31,9 +31,10 @@ enum class Acquire { Connected, NotAllowed, NoNetwork, Stopped };
 // no longer used.
 Acquire acquire(Actor actor, const StopCheck& stop, const std::function<void()>& joining = nullptr);
 void release();
-// The wake sync's last word, after release(): offAfterUse() when its own acquire() switched the radio on, connected
-// or not. Only after a sync() that ran as Wake: else the latest acquire() is an older sync's. Any task.
-void wakeSyncEnded();
+// The wake or opening sync's last word, after release(): offAfterUse() when its own acquire() switched the radio on,
+// connected or not. Only after a sync() that ran as Wake or Open: else the latest acquire() is an older sync's.
+// reason ("wake", "open"), a literal, is logged with the switch-off. Any task.
+void wakeSyncEnded(const char* reason);
 // A manual sync, a join, a connection made elsewhere: lifts the pause, logged to sync.log with why when there was one.
 void liftPause(const char* why);
 // An automatic sync ended as "no network": pauses automatic actions.

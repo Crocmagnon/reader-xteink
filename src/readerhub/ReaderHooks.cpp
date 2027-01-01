@@ -31,9 +31,10 @@ namespace readerhub {
 namespace {
 
 constexpr unsigned long SLEEP_BUDGET_MS = 60000;
-std::string wakeBook;  // noteWake()
 // The open document, when the position read here could not be shown at its opening.
 std::string unplacedDoc;
+std::string reopenedBook;  // noteReopen()
+bool reopenedOnWake = false;
 
 struct SleepPlan {
   HubConfig config;
@@ -283,23 +284,39 @@ bool saveLink(const std::string& url) {
   return saved;
 }
 
-void noteWake(const std::string& path) {
-  if (isHubBook(path)) wakeBook = path;
+void noteReopen(const std::string& path, const bool wake) {
+  if (!isHubBook(path)) return;
+  reopenedBook = path;
+  reopenedOnWake = wake;
 }
 
-bool takeWake(const std::string& path) { return std::exchange(wakeBook, {}) == path; }
+Opening takeOpening(const std::string& path) {
+  const bool reopened = std::exchange(reopenedBook, {}) == path;
+  if (!isHubBook(path)) return Opening::None;
+  if (reopened) return reopenedOnWake ? Opening::Wake : Opening::None;
+  return Opening::Book;
+}
 
-bool syncOnWake() {
+bool syncOnOpening(const Opening opening, const bool interrupted) {
+  const bool wake = opening == Opening::Wake;
+  const char* name = wake ? "wake" : "open";
+  if (!wake && !interrupted) {
+    HubLock lock;
+    if (lock.usable() && syncedRecently(lock.status(), nowSeconds())) {
+      LOG_INF(TAG, "open sync not needed: synced a moment ago");
+      return false;
+    }
+  }
   if (!wifi::allowAutomaticJoin()) {
-    LOG_INF(TAG, "wake sync skipped: network not allowed");
-    logToCard(std::string("sync wake skipped: ") + notAllowedCause());
+    LOG_INF(TAG, "%s sync skipped: network not allowed", name);
+    logToCard(std::string("sync ") + name + " skipped: " + notAllowedCause());
     return false;
   }
-  if (batteryLow("wake sync")) {
-    logToCard("sync wake skipped: low battery");
+  if (batteryLow(wake ? "wake sync" : "open sync")) {
+    logToCard(std::string("sync ") + name + " skipped: low battery");
     return false;
   }
-  worker::requestForBook(SyncTrigger::Wake);
+  worker::requestForBook(wake ? SyncTrigger::Wake : SyncTrigger::Open);
   return true;
 }
 

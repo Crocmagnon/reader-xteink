@@ -1,0 +1,10 @@
+# From Home, as after a wake that lands on a list, the last sync more than a minute old: opening the
+# book shows the page, then asks reader-hub for its position. Another device moved it: the question, dismissed.
+0:WAIT:Entering activity: Home
+800:ENTER
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+0:WAIT:Entering activity: PositionQuestion
+1000:SHOT
+1500:BACK
+0:WAIT:received position, rev \d+: dismissed
+1000:QUIT

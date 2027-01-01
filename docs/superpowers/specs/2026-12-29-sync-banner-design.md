@@ -25,9 +25,9 @@ too long. It covers the status bar.
 
 - **Manual sync from a book:** "Synchronisation…", then the result, which leaves by itself after the same delay as today.
   The band follows the reader's orientation.
-- **Sync at wake:** the same band, result included. This replaces the "No notice" rule of
+- **Sync at wake, and at a book's opening:** the same band, result included. This replaces the "No notice" rule of
   [the sync design](2026-12-28-sync-open-book-design.md). *(Designer's call: the result too, so that a failure shows.)*
-  Nothing shows when no wake sync starts (Wi-Fi off, pause, low battery).
+  Nothing shows when no such sync starts (Wi-Fi off, pause, low battery, synced a minute ago or less).
 - **Sync at sleep:** the sleep screen appears at once with "Synchronisation…" at its bottom. When the sync ends, the
   screen is drawn again once with the result, which stays while the device sleeps: "Synchronisé à 11 h 43", "Hors
   ligne · 1 en attente", "Interrompue · 1 en attente"… No sync due: no band and no second drawing.

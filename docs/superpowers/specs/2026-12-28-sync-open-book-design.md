@@ -22,7 +22,7 @@ the device slept, and it left with the next sync, which a sleep often did not st
 
 ## Non-goals
 
-- An automatic sync while reading, other than the one a wake starts.
+- An automatic sync while reading, other than the one a wake or the book's opening starts.
 - A sync at a wake on Home or on the reader-hub screen.
 - A change to the server or its rules, or to the KOReader sync of the reader menu.
 - XTC books: reader-hub only sends EPUBs.
@@ -126,8 +126,8 @@ and percentage remain. *(Designer's call: no chapter is laid out just for the qu
 
 ### When it shows
 
-- After a manual sync from the book, and after the sync at wake (PR 3). Opening a book from a list still applies the
-  position without asking, as today.
+- After a manual sync from the book, and after the sync at wake (PR 3) or at the book's opening. A position already
+  received when a book opens from a list is still applied without asking.
 - Not for a position received by the sleep sync: it is dropped, as today, and the sync at wake asks for it again.
 - Only with the page on screen: behind a menu or the dictionary, it waits.
 - Not when the received position falls on the page shown: it is adopted silently.
@@ -193,6 +193,11 @@ position received brings up PR 2's question, some seconds after the page.
 - It also sends what is queued: a sleep sync cut short is made up for.
 - It starts only after the first page is shown, and only for a wake from sleep: not after a restart, a flash or a
   crash, nor when the wake lands on Home or on the reader-hub screen.
+- Opening a reader-hub book starts the same sync, under the same conditions (2026-12-31,
+  [issue 144](https://github.com/Crocmagnon/reader-xteink/issues/144)): a wake on a list followed by an opening would
+  else never ask. None when the last sync succeeded a minute ago or less, unless one was running as the book opened:
+  the list's sync stops for the book, for memory, and the book's own follows. Downloads it left resume with the next
+  sync.
 - Going back to sleep meanwhile stops it as any background sync, then the sleep sync follows its own rules.
 - If its join switched the radio on, the radio goes off as soon as it ends, rather than after the idle delay of 3
   minutes (Gabriel, 2026-12-28). It stays on in the "always" position, when another sync was asked meanwhile, and when

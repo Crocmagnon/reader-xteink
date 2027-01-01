@@ -20,6 +20,7 @@ struct SyncStatus {
   // adopted reply records what recordAdoption() says.
   int64_t lastAttemptTime = 0;     // unix seconds, 0 = none
   std::string lastAttemptOutcome;  // an outcomeCode() value, never SLEEP_DOWNLOADS_LEFT; "" = none
+  int64_t lastReplyTime = 0;       // unix seconds of the last adopted reply since boot, not kept in the file
   bool operator==(const SyncStatus&) const = default;
 };
 
@@ -38,6 +39,10 @@ constexpr char ATTEMPT_STOPPED[] = "stopped";
 enum class SleepSync { None, Queue, Files, Age };
 SleepSync sleepSyncKind(const SyncStatus& status, int64_t now, size_t pendingDownloads, size_t queued);
 const char* sleepSyncReason(SleepSync kind);  // "queue, no downloads", "files", "age"; "" for None
+
+// The last sync succeeded, or a reply was adopted, a minute ago or less: opening a book asks nothing again.
+constexpr int64_t OPEN_SYNC_SKIP_S = 60;
+bool syncedRecently(const SyncStatus& status, int64_t now);
 
 // What an adopted reply records. missing: the files the reply asks to download. With files missing and no
 // downloads, the last complete sync stays as it was, and an ATTEMPT_STOPPED attempt is kept: those files
