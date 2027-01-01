@@ -317,14 +317,21 @@ void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std:
     Update& u = *it;
     const auto doc =
         std::find_if(documents.begin(), documents.end(), [&](const Document& d) { return d.id == u.documentId; });
-    const bool tooNew = isStatus(u) && u.cycleToken.empty() && doc != documents.end() &&
-                        u.cycle > reply.states[doc - documents.begin()].cycle;
-    if (tooNew) u.cycle = reply.states[doc - documents.begin()].cycle;
+    const bool sent = std::find(sentIds.begin(), sentIds.end(), u.id) != sentIds.end();
+    bool refused = refusedTokens.count(u.cycleToken) > 0;
+    if (isStatus(u) && u.cycleToken.empty() && doc != documents.end()) {
+      const int serverCycle = reply.states[doc - documents.begin()].cycle;
+      // The server answers the token of every unread it took, now or before. The cycle alone is not enough: another
+      // device may have reached ours since a refusal whose reply was lost.
+      const bool notTaken = sent && u.kind == Update::MarkUnread && !reply.tokens.count(u.newCycleToken);
+      refused = u.cycle > serverCycle || notTaken;
+      u.cycle = std::min(u.cycle, serverCycle);
+    }
     const auto previous = renamed.find(u.prevWriteId);
     if (previous != renamed.end()) u.prevWriteId = previous->second;
 
-    if (std::find(sentIds.begin(), sentIds.end(), u.id) != sentIds.end()) {
-      if (!tooNew && !refusedTokens.count(u.cycleToken)) {
+    if (sent) {
+      if (!refused) {
         it = queue.erase(it);
         continue;
       }

@@ -738,6 +738,30 @@ TEST_F(ClientTest, PageTurnedBackAfterARefusalReplacesTheLatestOne) {
   EXPECT_EQ(c.queue[2].prevWriteId, c.queue[1].id);
 }
 
+// The reply refusing the unread was lost, and another device reached our cycle before the next sync: the server ignores
+// the id it has seen, and only the missing token tells that it never took the unread.
+TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowIsSentAgain) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.2));
+  const std::string token = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(2, "unread", 0, 3, "other")}}), sent);
+  ASSERT_EQ(c.queue.size(), 2u);
+  EXPECT_EQ(c.queue[0].cycle, 2);
+  EXPECT_EQ(c.queue[0].newCycleToken, token);
+  EXPECT_EQ(c.queue[1].cycleToken, token);
+  for (const Update& u : c.queue) EXPECT_EQ(std::count(sent.begin(), sent.end(), u.id), 0);
+
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(3, "reading", 0.2, 5, sent[1])}}, Tokens{{token, 3}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(d().pendingCycleToken, "");
+  EXPECT_EQ(d().cycle, 3);
+}
+
 TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   reading();
   AdoptedState foreign = state(1, "reading", 0.7, 4, "other");
