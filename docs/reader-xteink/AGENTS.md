@@ -447,7 +447,7 @@ A received position is adopted only once it is on screen and saved, at an openin
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
 old base, so the old page cannot replace the newer one.
 
-Server restored from a backup (the rule is reader-hub's spec, under that name): a lower revision, or the same one
+Server restored from a backup (the rule is reader-hub's spec, under that name): an earlier cycle, a lower revision, or the same one
 for another write id, empties the base. A position read here goes back with base 0, so that the server keeps the
 furthest, except towards an earlier reading cycle, where it is sent as current, in the server's cycle; a document
 only marked unread here, or never read here, takes the server's position. Log: `restored server, revision N after
@@ -457,8 +457,8 @@ format 4 since then; 1 to 3 still read, older firmware sets a format 4 file asid
 unread mark the restored server refused, because it is back at an earlier cycle, is sent again in that cycle with the
 pages read after it, under new ids (the server ignores an id it has seen). Log: `update refused by a restored server`. An unread
 the server never took, in a cycle it has reached since (the reply refusing it was lost), is not sent again: that would
-erase what another device read in that cycle. This device joins the server's cycle, and sends there what was done after
-the unread. Log: `unread unknown to the server`. Not when the
+erase what another device read in that cycle. This device joins the server's cycle, and sends there a read mark made after the
+unread, not the pages queued (they may be older than what was done elsewhere): the next page turned goes. Log: `unread unknown to the server`. Not when the
 restored server no longer lists the document (read there, in an unread-only library): its cycle is unknown, and the mark
 is lost, without a log. A read mark the server had taken and no longer shows, in our cycle or an earlier one, is sent
 again in its cycle (an open book in an earlier cycle waits for the sync with the book closed): within a cycle the server

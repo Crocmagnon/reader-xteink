@@ -741,7 +741,7 @@ TEST_F(ClientTest, PageTurnedBackAfterARefusalReplacesTheLatestOne) {
 // The reply refusing the unread was lost, and another device reached our cycle before the next sync: the server ignores
 // the id it has seen, and only the missing token tells that it never took the unread. Sent again, it would erase what
 // the other device read since: this device joins the server's cycle instead, as it does for an unread made in an older
-// one, and the server keeps the furthest page.
+// one. The page queued under the token goes too: it may be older than what the other device did.
 TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowJoinsItsCycle) {
   for (const bool open : {false, true}) {
     SCOPED_TRACE(open ? "open" : "closed");
@@ -758,15 +758,56 @@ TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowJoinsItsCycle) {
     EXPECT_EQ(d().pendingCycleToken, "");
     EXPECT_EQ(d().cycle, 2);
     EXPECT_EQ(c.status("d"), "reading");
+    EXPECT_TRUE(c.queue.empty());
+    if (open) {
+      ASSERT_TRUE(c.candidate);
+      EXPECT_EQ(c.candidate->position.fraction, 0.6);
+    } else {
+      ASSERT_TRUE(c.positionToApply("d"));
+      EXPECT_EQ(c.positionToApply("d")->fraction, 0.6);
+    }
+
+    // The next page reaches the server, not as written over its position.
+    c.queueSetPosition("d", pos(0.25));
     ASSERT_EQ(c.queue.size(), 1u);
-    EXPECT_EQ(c.queue[0].kind, Update::SetPosition);
-    EXPECT_EQ(c.queue[0].position, pos(0.2));
     EXPECT_EQ(c.queue[0].cycle, 2);
     EXPECT_EQ(c.queue[0].cycleToken, "");
     EXPECT_EQ(c.queue[0].baseRev, 0);
-    EXPECT_EQ(std::count(sent.begin(), sent.end(), c.queue[0].id), 0);
-    EXPECT_EQ(d().lastWriteId, c.queue[0].id);
   }
+}
+
+// Turned during the sync whose reply does not know the token.
+TEST_F(ClientTest, PageTurnedDuringTheSyncUnderAnUnknownTokenIsDropped) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueMarkRead("d");
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueSetPosition("d", pos(0.8));
+  applyJson(c, reply({{"d", state(2, "unread", 0, 7, "other")}}), sent);
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].kind, Update::MarkRead);
+  EXPECT_EQ(c.queue[0].cycle, 2);
+  EXPECT_EQ(c.queue[0].cycleToken, "");
+}
+
+// Its token was absorbed in the server's cycle, so the page stays. At equal revisions its base must not pass for the
+// server's: the page would replace the one the other device read.
+TEST_F(ClientTest, PageTurnedDuringTheSyncThatJoinsACycleHasNoBase) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueMarkRead("d");
+  c.queueMarkUnread("d");
+  const std::string second = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueSetPosition("d", pos(0.2));
+  applyJson(c, reply({{"d", state(2, "reading", 0.6, 4, "other")}}, Tokens{{second, 2}}), sent);
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].position, pos(0.2));
+  EXPECT_EQ(c.queue[0].baseRev, 0);
 }
 
 // The second unread cites the first one's token: the server absorbs it, and it must not open a cycle either.
@@ -804,11 +845,43 @@ TEST_F(ClientTest, TokenNoQueuedUnreadCarriesIsForgotten) {
     EXPECT_EQ(d().pendingCycleToken, "");
     EXPECT_EQ(d().cycle, 1);
     EXPECT_EQ(c.status("d"), "reading");
-    ASSERT_EQ(c.queue.size(), pageQueued ? 1u : 0u);
-    if (pageQueued) {
-      EXPECT_EQ(c.queue[0].cycle, 1);
-      EXPECT_EQ(c.queue[0].cycleToken, "");
-    }
+    EXPECT_TRUE(c.queue.empty());
+    ASSERT_TRUE(c.positionToApply("d"));
+    EXPECT_EQ(c.positionToApply("d")->fraction, 0.1);
+  }
+}
+
+// The cycle alone tells the restore: the server's revision may have reached or passed ours since.
+TEST_F(ClientTest, EarlierCycleAtTheSameOrAHigherRevisionIsARestoredServer) {
+  for (const int rev : {4, 6}) {
+    SCOPED_TRACE(rev);
+    c.queue.clear();
+    c.docs["d"] = DocState{2, "reading", 4, "w1", pos(0.3), "", "w1"};
+    c.held["d"] = "v1";
+    applyJson(c, reply({{"d", state(1, "reading", 0.9, rev, "other")}}));
+    ASSERT_EQ(c.queue.size(), 1u);
+    EXPECT_EQ(c.queue[0].position, pos(0.3));
+    EXPECT_EQ(c.queue[0].cycle, 1);
+    EXPECT_EQ(c.queue[0].baseRev, rev);
+    EXPECT_EQ(d().cycle, 1);
+    EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+  }
+}
+
+// Marked read in the list: no page was read here, the server's position stays.
+TEST_F(ClientTest, ReadNeverOpenedHereKeepsTheRestoredPosition) {
+  for (const int rev : {2, 6}) {
+    SCOPED_TRACE(rev);
+    c.queue.clear();
+    c.toApply.clear();
+    c.docs["d"] = DocState{2, "read", 4, "", std::nullopt, "", "other"};
+    c.held["d"] = "v1";
+    applyJson(c, reply({{"d", state(1, "reading", 0.5, rev, "before")}}));
+    ASSERT_EQ(c.queue.size(), 1u);
+    EXPECT_EQ(c.queue[0].kind, Update::MarkRead);
+    EXPECT_EQ(c.queue[0].cycle, 1);
+    ASSERT_TRUE(c.positionToApply("d"));
+    EXPECT_EQ(c.positionToApply("d")->fraction, 0.5);
   }
 }
 
