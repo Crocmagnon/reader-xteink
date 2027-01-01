@@ -37,7 +37,7 @@
 2000:HOME
 3500:TAP:200,345
 3600:WAIT:Entering activity: FileBrowser
-# The other French book (`FR` against `fr-FR`) uses it too.
+# The other French book (`FR` against `fr-FR`) uses it too. Its words are elided (l’nova): the lookup finds nova.
 1500:TAP:150,200
 0:WAIT:SCREEN: Book \| boa .*1/\d+
 800:TAP:240,400

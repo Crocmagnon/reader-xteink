@@ -174,7 +174,8 @@ Scenarios (`dev/scenarios/`):
 - `dictionaries.txt`, `dictionaries-toolbar.txt`: the dictionary per book language, list menu then toolbar; run them
   with `mise run sim-dictionaries`, whose seed SDs (`dev/make_dictionaries_sd.py`, not kept in `dev/sd/`) hold two
   French books, an English one and two dictionaries defining the same word; the French one's `.syn` also makes it a
-  form of a second headword, whose card follows the word's own. List menu, the English dictionary being
+  form of a second headword, whose card follows the word's own. The second French book writes it elided (l’nova),
+  so its lookup goes behind the apostrophe. List menu, the English dictionary being
   the global setting: choose the French one in a French book and look the word up, reopen it, open the other French
   book, then the English one (global setting), then go back to the global setting. Toolbar, no global setting:
   choosing a dictionary brings "Look Up", used at once.
