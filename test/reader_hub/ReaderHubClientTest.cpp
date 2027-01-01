@@ -792,7 +792,7 @@ TEST_F(ClientTest, PageTurnedDuringTheSyncUnderAnUnknownTokenIsDropped) {
   EXPECT_EQ(c.queue[0].cycleToken, "");
 }
 
-// Its token was absorbed in the server's cycle, so the page stays, but at equal revisions its base must not pass for the
+// Its token was absorbed in the server's cycle, so the page stays. At equal revisions its base must not pass for the
 // server's: the page would replace the one the other device read.
 TEST_F(ClientTest, PageTurnedDuringTheSyncThatJoinsACycleHasNoBase) {
   c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
