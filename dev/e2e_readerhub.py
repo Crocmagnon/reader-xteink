@@ -914,6 +914,11 @@ def offline(env):
         closed = f"http://127.0.0.1:{s.getsockname()[1]}"  # bound, never listening: refused
         sim("dev/scenarios/readerhub-offline.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
         sim("dev/scenarios/readerhub-end-of-book.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR", **seed)
+        broken = card_copy("broken-book", seed["SIM_SD_SEED"])
+        for book in broken.glob(".reader-hub/*.epub"):
+            book.write_bytes(book.read_bytes()[: book.stat().st_size // 2])
+        sim("dev/scenarios/readerhub-broken-book.txt", env, READER_HUB_URL=closed, SIM_LANGUAGE="FR",
+            SIM_SD_SEED=str(broken))
         sim("dev/scenarios/readerhub-home.txt", env, READER_HUB_URL=closed, SIM_SD_SEED=home_key_seed())
         wake_on_screen(env, closed, seed)
 

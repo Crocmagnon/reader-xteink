@@ -1,0 +1,22 @@
+# A truncated EPUB, on part 1's SD of the end-to-end run with its books cut short (SIM_SD_SEED), READER_HUB_URL on
+# a closed port and SIM_LANGUAGE=FR: the reader says it cannot open the book, and OK goes back to the list.
+0:WAIT:Entering activity: Home
+500:DOWN
+800:DOWN
+1400:ENTER
+0:WAIT:Entering activity: ReaderHub
+500:ENTER
+0:WAIT:status line: Serveur injoignable
+0:WAIT:SCREEN: .*Livres \|.*Orchard
+800:DOWN
+1100:DOWN
+1400:DOWN
+1700:ENTER
+# The popup wraps the message.
+0:WAIT:SCREEN: Impossible d'ouvrir ce.*livre\.
+500:SHOT
+1000:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:SCREEN: .*Livres \|.*Orchard
+500:SHOT
+800:QUIT
