@@ -276,6 +276,9 @@ earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled o
 `mise run check-french` (CI runs it too, job `unit-tests`) fails on a key of `english.yaml` missing in `french.yaml`,
 which would show in English. Translate it, or list it in `NOT_NEEDED` of `dev/test_french.py` under the reason it cannot
 be seen on the X4 Pro; bringing a hidden feature back means translating its keys. The French words are reader-kobo's.
+It checks only that the key is there: an English value copied into `french.yaml` passes, and so does a text written in
+the code. Two screens keep such English texts, to stay close to upstream: About (`AboutActivity.cpp`, the same in every
+language on purpose, for support) and the error messages of the font browser (`FontDownloadActivity.cpp`).
 
 `mise run smoke-sim` runs `smoke`, `menus`, `usb-drive`, `highlight-delete` and `sim-plugins`. These tasks,
 `sim-footnotes` and `sim-dictionaries` are `dev/e2e_noserver.py`, which CI runs whole as the `no-server` group of

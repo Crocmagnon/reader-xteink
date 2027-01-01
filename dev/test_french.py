@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Every text the X4 Pro can show is in french.yaml: mise run check-french (CI runs it too).
+"""Every key whose text the X4 Pro can show is in french.yaml: mise run check-french (CI runs it too).
 
 A missing French text is silently shown in English. A new key is translated, or listed in NOT_NEEDED under the reason
 it cannot be seen; a feature brought back by src/readerhub/HiddenFeatures.h takes its keys out of the list.
+Only the keys are checked: neither an English value copied into french.yaml, nor a text written in the code.
 """
 import sys
 import unittest
