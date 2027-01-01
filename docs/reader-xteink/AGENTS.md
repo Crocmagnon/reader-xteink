@@ -84,7 +84,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   requires it by its own name, `e2e`.
   Before the scenarios it plays reader-hub's shared sync cases (`test/reader_hub/SharedCasesTest.cpp`, in the host
   target `ReaderHubTest`); that test is skipped unless `READER_HUB_REPO` names a reader-hub checkout.
-- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` is updated by hand.
+- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` and the `pillow` version in `reader-xteink-e2e.yml` are updated by hand.
 
 ## Hidden features
 
@@ -542,7 +542,8 @@ to use another clone or worktree):
   `readerhub-cache-unplaced`: on a copy of that card without `progress.bin` and with the position in `state.bin` moved
   past the book's end, open and close it twice: nothing is sent until a page is turned).
   `series` group: `readerhub-series` (the script adds a book of
-  a series to BookOrbit; searching the series finds it, listed "Le Phare (Saga #2)"). `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
+  a series to BookOrbit, listed "Le Phare (Saga #2)"; "saga", "saga 2" and "Saga #2" find it, and an article is found
+  by its author and by its site). `browse` group: `readerhub-browse`, `readerhub-open-during-sync`. `triggers` group:
   `readerhub-triggers`. `wifi` group: `readerhub-pause`, `-wifi-off`, `-wifi-popup`, `-always-off`, `-idle-off` (these
   two groups also check `sync.log`). `sleep-band` group: the sleep screen's band (`readerhub-sleep-band`, once per
   screen, then on a cover in grays, whose bottom is checked on the screenshot, and

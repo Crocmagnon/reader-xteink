@@ -1,5 +1,6 @@
 # A book of a series on the reader-hub screen (dev/e2e_readerhub.py's series(), which adds "Le Phare", second of
-# "Saga"): found by searching its series, and listed with it. SIM_LANGUAGE=FR.
+# "Saga"): listed with its series, and found by it, with or without its number. Then an article found by its author and
+# by its site. SIM_LANGUAGE=FR.
 # Header: Search at 444,62.
 0:WAIT:Entering activity: Home
 # Browse Files, reader-hub (list home, no recent book).
@@ -25,4 +26,66 @@
 0:WAIT:SCREEN: .*“saga” \|.*Le Phare \(Saga #2\)
 # The result.
 500:SHOT
+# The series and its number, as one types it.
+800:BACK
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
+800:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:79,633
+1100:TAP:33,570
+1400:TAP:217,633
+1700:TAP:33,570
+2000:TAP:262,757
+2300:TAP:79,508
+2700:TAP:422,757
+0:WAIT:search "saga 2" in [^:]*: 1 documents
+0:WAIT:SCREEN: .*“saga 2” \|.*Le Phare \(Saga #2\)
+# The same, as the list shows it (Shift; # is the long press of 3).
+800:BACK
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
+800:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:44,695
+1100:TAP:79,633
+1400:TAP:33,570
+1700:TAP:217,633
+2000:TAP:33,570
+2300:TAP:262,757
+2600:TAP:125,508,700
+3700:TAP:79,508
+4100:TAP:422,757
+0:WAIT:search "Saga #2" in [^:]*: 1 documents
+0:WAIT:SCREEN: .*“Saga #2” \|.*Le Phare \(Saga #2\)
+# An article's author, which the list does not show: it shows the site.
+800:BACK
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
+800:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:447,633
+1100:TAP:33,570
+1400:TAP:171,570
+1700:TAP:401,633
+2000:TAP:401,570
+2300:TAP:102,695
+2600:TAP:125,570
+3000:TAP:422,757
+0:WAIT:search "marlowe" in [^:]*: 1 documents
+0:WAIT:SCREEN: .*“marlowe” \|.*The Keeper of the
+# The site of Readeck's three articles, which all have an author (punctuation does not count).
+800:BACK
+0:WAIT:SCREEN: .*reader-hub \| Tous \|
+800:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:33,508
+1100:TAP:79,508
+1400:TAP:309,508
+1700:TAP:262,757
+2000:TAP:447,508
+2300:TAP:262,757
+2600:TAP:447,508
+2900:TAP:262,757
+3200:TAP:33,508
+3600:TAP:422,757
+0:WAIT:search "127 0 0 1" in [^:]*: 3 documents
+0:WAIT:SCREEN: .*“127 0 0 1” \|.*127\.0\.0\.1
 500:QUIT
