@@ -107,7 +107,7 @@ jobs:
           echo "base=$base" >> "$GITHUB_OUTPUT"
           # platformio.ini loads platformio.local.ini after its own sections: this version wins.
           printf '[crosspoint]\nversion = %s\n' "$VERSION" > platformio.local.ini
-          pio run -e "$PIO_ENV" -j1
+          pio run -e "$PIO_ENV"
           # The override won: the version is in the image. Not a bare `grep -x "$VERSION"`: the
           # linker merges that literal into the tail of the user agent's (HttpDownloader.cpp).
           strings ".pio/build/$PIO_ENV/firmware.bin" | grep -Fx "CrossPoint-ESP32-$VERSION"
