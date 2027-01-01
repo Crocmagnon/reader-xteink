@@ -28,9 +28,8 @@ struct SyncStatus {
 // ATTEMPT_STOPPED), else 10 minutes after the last sync; unless a sleep sync already left files
 // undownloaded (outcome SLEEP_DOWNLOADS_LEFT): a file that keeps failing or does not fit the sleep
 // budget then waits for the hour or a manual sync, rather than turning Wi-Fi on at every sleep.
-// now 0 (clock not trusted) or behind the last sync: due. Else a queued update makes a short one,
-// which downloads nothing. queued counts the updates in ReaderHubClient::queue, not the links to
-// save (saves).
+// now 0 (clock not trusted) or behind the last sync: due. Else a queued update or link to save
+// makes a short one, which downloads nothing. queued: ReaderHubClient::pendingSends().
 constexpr int64_t SLEEP_SYNC_INTERVAL_S = 3600;
 constexpr int64_t SLEEP_RETRY_S = 600;
 constexpr char SLEEP_DOWNLOADS_LEFT[] = "sleep-downloads-left";

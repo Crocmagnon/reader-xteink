@@ -57,7 +57,7 @@ each wake (Gabriel, 2026-12-28).
 
 ## PR 1: the sleep sync sends the position (merged, #88)
 
-- An update waiting in the queue (position, read or unread mark) makes the sleep sync due, wherever the device sleeps
+- An update waiting in the queue (position, read or unread mark) or a link to save makes the sleep sync due, wherever the device sleeps
   from. *(Designer's call: also from Home, where Back leaves a position queued with no sync.)*
 - Due only for that reason, the sync is **short**: request and reply, no download, 20 s at most, Wi-Fi join included.
 - Due for one of today's reasons, it stays as today: downloads, 60 s. *(Designer's call: otherwise no file would

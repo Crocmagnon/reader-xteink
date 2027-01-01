@@ -112,6 +112,9 @@ class ReaderHubClient {
   // Manifest documents whose file is missing from `held` or held in another version, except `skip`.
   size_t pendingDownloads(const std::string& skip = "") const;
 
+  // What waits to be sent: the queued updates and the links to save.
+  size_t pendingSends() const { return queue.size() + saves.size(); }
+
   // unread | reading | read, queued updates included.
   std::string status(const std::string& doc) const;
 

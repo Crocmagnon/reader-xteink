@@ -54,7 +54,7 @@ std::string resultText(const SyncOutcome outcome) {
   HubLock lock;
   if (!lock.config()) return tr(STR_RH_NOT_CONFIGURED);
   if (!lock.usable()) return tr(STR_RH_STATE_UNREADABLE);
-  if (outcome != SyncOutcome::Ok) return outcomeText(outcome, paused, unsigned(lock.client().queue.size()));
+  if (outcome != SyncOutcome::Ok) return outcomeText(outcome, paused, unsigned(lock.client().pendingSends()));
   return syncedAtText(lock.status().lastAttemptTime);
 }
 
@@ -330,7 +330,7 @@ void planSleepSync(const bool band) {
     const int64_t now = trustedtime::trustedNow();
     const size_t pending = client.pendingDownloads(open);
     const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
-    kind = sleepSyncKind(status, now, pending, client.queue.size());
+    kind = sleepSyncKind(status, now, pending, client.pendingSends());
     if (kind == SleepSync::None) {
       LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
               status.outcome.c_str());
@@ -338,7 +338,7 @@ void planSleepSync(const bool band) {
     }
     if (batteryLow("sleep sync")) return;
     LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s, due: %s", age,
-            unsigned(pending), unsigned(client.queue.size()), open.empty() ? "none" : open.c_str(),
+            unsigned(pending), unsigned(client.pendingSends()), open.empty() ? "none" : open.c_str(),
             sleepSyncReason(kind));
     lastSync = status.lastSyncTime;
   }
