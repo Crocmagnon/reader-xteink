@@ -710,7 +710,7 @@ Rect ClipSelectionActivity::actionRect() const {
   safe.height = bottomEdge - safe.y;
   const int font = uiScaleSpec().smallFontId;
   const int labelWidth =
-      std::max({renderer.getTextWidth(font, tr(STR_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
+      std::max({renderer.getTextWidth(font, tr(STR_SELECTION_LOOKUP)), renderer.getTextWidth(font, tr(STR_CLIP)),
                 renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION)),
                 offersDelete() ? renderer.getTextWidth(font, tr(STR_DELETE)) : 0});
   const int padding = metrics.menuSpacing;
