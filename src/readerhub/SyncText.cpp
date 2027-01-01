@@ -35,6 +35,12 @@ std::string outcomeText(const SyncOutcome outcome, const bool paused, const unsi
   return "";
 }
 
+std::string batteryLowText(const unsigned queued) {
+  char text[96];
+  snprintf(text, sizeof(text), tr(STR_RH_BATTERY_LOW), queued);
+  return text;
+}
+
 std::string syncedAtText(const int64_t at) {
   if (at < MIN_PLAUSIBLE_EPOCH) return tr(STR_RH_SYNCED);
   const time_t t = time_t(at);

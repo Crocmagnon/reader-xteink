@@ -372,7 +372,7 @@ def sleep_short(env, seed):
 
     log = sim("dev/scenarios/readerhub-sleep-paused.txt", env, SIM_LANGUAGE="FR", CROSSPOINT_SIM_WIFI_CONNECT="fail",
               **seed)
-    no_band(log)
+    assert "sleep screen drawn again" not in log, "a second drawing without a sync"
     check_log(sync_log("readerhub-sleep-paused"), r"sync sleep", 0, "paused: a queued position starts no sleep sync")
 
 

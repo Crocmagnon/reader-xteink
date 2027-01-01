@@ -307,15 +307,14 @@ void planSleepSync(const bool band) {
     LOG_ERR(TAG, "sleep sync skipped: the background sync still runs");
     return;
   }
-  // Before any hub work: in "off" or during the pause, nothing to do (unless the radio is connected).
-  if (!wifi::allowAutomaticJoin()) {
-    LOG_INF(TAG, "sleep sync skipped: network not allowed");
-    return;
-  }
+  // Before the HubLock: the Wi-Fi manager is not called under it.
+  const bool allowed = wifi::allowAutomaticJoin();
   hub().reload();
   HubConfig config;
-  int64_t lastSync;
-  SleepSync kind;
+  int64_t lastSync = 0;
+  SleepSync kind = SleepSync::None;
+  bool lowBattery = false;
+  size_t unsent = 0;
   {
     HubLock lock;
     if (!lock.config()) return;
@@ -326,21 +325,35 @@ void planSleepSync(const bool band) {
     config = *lock.config();
     ReaderHubClient& client = lock.client();
     const SyncStatus& status = lock.status();
-    client.held = reconcileHeldFiles(client.manifest);
-    const int64_t now = trustedtime::trustedNow();
-    const size_t pending = client.pendingDownloads(open);
-    const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
-    kind = sleepSyncKind(status, now, pending, client.pendingSends());
-    if (kind == SleepSync::None) {
-      LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
-              status.outcome.c_str());
-      return;
+    unsent = client.pendingSends();
+    if (!allowed) {
+      LOG_INF(TAG, "sleep sync skipped: network not allowed");
+    } else {
+      client.held = reconcileHeldFiles(client.manifest);
+      const int64_t now = trustedtime::trustedNow();
+      const size_t pending = client.pendingDownloads(open);
+      const long long age = now > 0 && status.lastSyncTime > 0 ? (long long)(now - status.lastSyncTime) : -1;
+      kind = sleepSyncKind(status, now, pending, unsent);
+      if (kind == SleepSync::None) {
+        LOG_INF(TAG, "sleep sync not due: last sync %lld s ago, %u to download, outcome %s", age, unsigned(pending),
+                status.outcome.c_str());
+        return;
+      }
+      lowBattery = batteryLow("sleep sync");
+      if (!lowBattery) {
+        LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s, due: %s", age,
+                unsigned(pending), unsigned(unsent), open.empty() ? "none" : open.c_str(), sleepSyncReason(kind));
+        lastSync = status.lastSyncTime;
+      }
     }
-    if (batteryLow("sleep sync")) return;
-    LOG_INF(TAG, "sleep sync: last sync %lld s ago, %u to download, %u queued, open book %s, due: %s", age,
-            unsigned(pending), unsigned(client.pendingSends()), open.empty() ? "none" : open.c_str(),
-            sleepSyncReason(kind));
-    lastSync = status.lastSyncTime;
+  }
+  // No sync to run: the screen says what stays unsent, and is not drawn again.
+  if (!allowed || lowBattery) {
+    if (band && unsent > 0) {
+      sleepBand = lowBattery ? batteryLowText(unsigned(unsent))
+                             : outcomeText(SyncOutcome::NotAllowed, wifi::paused(), unsigned(unsent));
+    }
+    return;
   }
   sleepPlan = SleepPlan{std::move(config), kind, lastSync, std::move(open)};
   if (band) sleepBand = tr(STR_RH_SYNCING);
