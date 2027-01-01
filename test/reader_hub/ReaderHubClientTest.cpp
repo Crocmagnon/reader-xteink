@@ -3,6 +3,7 @@
 // a reply in reader-hub's wire format (fed in small chunks), the state after.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -600,6 +601,165 @@ TEST_F(ClientTest, RestoredServerKeepsAFurtherPositionAndItIsAdopted) {
   applyJson(c, reply({{"d", state(1, "reading", 0.8, 2, "other")}}));
   EXPECT_TRUE(c.queue.empty());
   EXPECT_EQ(d().positionRev, 2);
+}
+
+// A server restored to an earlier cycle refuses the marks of the later one, and ignores their ids from then on.
+TEST_F(ClientTest, UnreadRefusedByARestoredServerIsSentAgainWithThePagesReadSince) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.2));
+  const std::string token = d().pendingCycleToken;
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  c.queueSetPosition("d", pos(0.3));  // queued while the request was in flight
+
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}), refused);
+  ASSERT_EQ(c.queue.size(), 3u);
+  const Update unread = c.queue[0];
+  EXPECT_EQ(unread.kind, Update::MarkUnread);
+  EXPECT_EQ(unread.cycle, 1);
+  EXPECT_EQ(unread.newCycleToken, token);
+  EXPECT_EQ(c.queue[1].position, pos(0.2));
+  EXPECT_EQ(c.queue[1].prevWriteId, unread.id);
+  EXPECT_EQ(c.queue[2].position, pos(0.3));
+  EXPECT_EQ(c.queue[2].prevWriteId, c.queue[1].id);
+  for (const Update& u : c.queue) {
+    EXPECT_EQ(std::count(refused.begin(), refused.end(), u.id), 0);
+    EXPECT_FALSE(u.sent);
+  }
+  EXPECT_EQ(d().lastWriteId, c.queue[2].id);
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(2, "reading", 0.3, 5, sent[2])}}, Tokens{{token, 2}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(d().pendingCycleToken, "");
+  EXPECT_EQ(d().cycle, 2);
+  EXPECT_EQ(d().positionRev, 5);
+  c.queueSetPosition("d", pos(0.4));
+  EXPECT_EQ(c.queue[0].cycle, 2);
+}
+
+TEST_F(ClientTest, ReadRefusedByARestoredServerIsSentAgain) {
+  c.docs["d"] = DocState{2, "reading", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkRead("d");
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}), refused);
+  ASSERT_EQ(c.queue.size(), 2u);
+  EXPECT_EQ(c.queue[0].kind, Update::MarkRead);
+  EXPECT_EQ(c.queue[0].cycle, 1);
+  EXPECT_NE(c.queue[0].id, refused[0]);
+  EXPECT_EQ(c.queue[1].position, pos(0.9));
+  EXPECT_EQ(c.queue[1].cycle, 1);
+  EXPECT_EQ(c.queue[1].baseRev, 2) << "ours, of the later cycle, is current";
+  EXPECT_EQ(c.status("d"), "read");
+
+  // What is queued from now on cites the cycle the server has reached.
+  EXPECT_EQ(d().cycle, 1);
+}
+
+TEST_F(ClientTest, MarkMadeDuringTheSyncCitesTheRestoredCycle) {
+  c.docs["d"] = DocState{2, "reading", 4, "w1", std::nullopt, "", "w1"};
+  c.held["d"] = "v1";
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  c.queueMarkRead("d");
+  const std::string id = c.queue[0].id;
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}), sent);
+  ASSERT_EQ(c.queue.size(), 1u);
+  EXPECT_EQ(c.queue[0].id, id);
+  EXPECT_EQ(c.queue[0].cycle, 1);
+}
+
+// Marked unread and read again in one go, then the book opened before the sync.
+TEST_F(ClientTest, RefusedMarksOfAnOpenDocumentAreSentAgainInOrder) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueMarkRead("d");
+  c.queueMarkUnread("d");
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  openSync(state(1, "reading", 0.5, 2, "other"), refused);
+  ASSERT_EQ(c.queue.size(), 3u);
+  EXPECT_EQ(c.queue[0].cycle, 1);
+  EXPECT_EQ(c.queue[1].kind, Update::MarkRead);
+  EXPECT_EQ(c.queue[1].cycleToken, c.queue[0].newCycleToken);
+  EXPECT_EQ(c.queue[2].cycleToken, c.queue[0].newCycleToken);
+  EXPECT_EQ(d().pendingCycleToken, c.queue[2].newCycleToken);
+  EXPECT_EQ(d().lastWriteId, c.queue[2].id);
+}
+
+// The server refuses the first unread, then takes the second, citing a token it does not know, as already done: it
+// answers that token with the earlier cycle.
+TEST_F(ClientTest, TokenAnsweredForARefusedUnreadIsNotAdopted) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.2));
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.4));
+  const std::string first = c.queue[0].newCycleToken;
+  const std::string second = d().pendingCycleToken;
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}, Tokens{{second, 1}}), refused);
+  ASSERT_EQ(c.queue.size(), 4u);
+  EXPECT_EQ(c.queue[3].cycleToken, second);
+  EXPECT_EQ(d().pendingCycleToken, second);
+
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(3, "reading", 0.4, 6, sent[3])}}, Tokens{{first, 2}, {second, 3}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(d().cycle, 3);
+  EXPECT_EQ(d().localPosition, pos(0.4));
+  EXPECT_EQ(c.positionToApply("d"), std::nullopt);
+}
+
+TEST_F(ClientTest, PageTurnedBackAfterARefusalReplacesTheLatestOne) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.4));
+  std::vector<std::string> refused;
+  c.buildRequest(refused);
+  c.queueSetPosition("d", pos(0.6));
+  applyJson(c, reply({{"d", state(1, "reading", 0.5, 2, "other")}}), refused);
+
+  c.queueSetPosition("d", pos(0.5));
+  ASSERT_EQ(c.queue.size(), 3u);
+  EXPECT_EQ(c.queue[1].position, pos(0.4));
+  EXPECT_EQ(c.queue[2].position, pos(0.5));
+  EXPECT_EQ(c.queue[2].prevWriteId, c.queue[1].id);
+}
+
+// The reply refusing the unread was lost, and another device reached our cycle before the next sync: the server ignores
+// the id it has seen, and only the missing token tells that it never took the unread.
+TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowIsSentAgain) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  c.queueSetPosition("d", pos(0.2));
+  const std::string token = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(2, "unread", 0, 3, "other")}}), sent);
+  ASSERT_EQ(c.queue.size(), 2u);
+  EXPECT_EQ(c.queue[0].cycle, 2);
+  EXPECT_EQ(c.queue[0].newCycleToken, token);
+  EXPECT_EQ(c.queue[1].cycleToken, token);
+  for (const Update& u : c.queue) EXPECT_EQ(std::count(sent.begin(), sent.end(), u.id), 0);
+
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(3, "reading", 0.2, 5, sent[1])}}, Tokens{{token, 3}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(d().pendingCycleToken, "");
+  EXPECT_EQ(d().cycle, 3);
 }
 
 TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {

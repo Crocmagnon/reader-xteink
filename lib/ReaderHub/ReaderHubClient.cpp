@@ -56,12 +56,13 @@ void ReaderHubClient::queueSetPosition(const std::string& doc, const Position& p
   DocState& d = it->second;
   if (d.localPosition == position) return;
   Update u = makeUpdate(doc, d, Update::SetPosition, &position);
-  // An unsent position of the same cycle is replaced; the server never saw it, so its base stays.
-  const auto unsent = std::find_if(queue.begin(), queue.end(), [&](const Update& q) {
+  // An unsent position of the same cycle is replaced; the server never saw it, so its base stays. The last one: a
+  // refusal can leave several.
+  const auto unsent = std::find_if(queue.rbegin(), queue.rend(), [&](const Update& q) {
     return q.documentId == doc && q.kind == Update::SetPosition && !q.sent && q.cycle == u.cycle &&
            q.cycleToken == u.cycleToken;
   });
-  if (unsent != queue.end()) {
+  if (unsent != queue.rend()) {
     u.baseRev = unsent->baseRev;
     u.prevWriteId = unsent->prevWriteId;
     *unsent = u;
@@ -305,6 +306,51 @@ void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& 
           d.localPosition ? d.localPosition->spine : -1, d.localPosition ? d.localPosition->fraction : 0.0);
 }
 
+// The server applied or absorbed every update it was sent, except after a restore to an earlier cycle: it refused the
+// marks of a cycle it has not reached, and what cites their tokens. Those stay, under new ids: it ignores the old ones.
+// An unread citing a refused token is absorbed: the earlier cycle answered for its own token must not be adopted.
+void ReaderHubClient::dropAnswered(ManifestReader& reply, const std::vector<std::string>& sentIds) {
+  const auto& documents = reply.manifest.documents;
+  std::map<std::string, std::string> renamed;
+  std::set<std::string> refusedTokens;
+  for (auto it = queue.begin(); it != queue.end();) {
+    Update& u = *it;
+    const auto doc =
+        std::find_if(documents.begin(), documents.end(), [&](const Document& d) { return d.id == u.documentId; });
+    const bool sent = std::find(sentIds.begin(), sentIds.end(), u.id) != sentIds.end();
+    bool refused = refusedTokens.count(u.cycleToken) > 0;
+    if (isStatus(u) && u.cycleToken.empty() && doc != documents.end()) {
+      const int serverCycle = reply.states[doc - documents.begin()].cycle;
+      // The server answers the token of every unread it took, now or before. The cycle alone is not enough: another
+      // device may have reached ours since a refusal whose reply was lost.
+      const bool notTaken = sent && u.kind == Update::MarkUnread && !reply.tokens.count(u.newCycleToken);
+      refused = u.cycle > serverCycle || notTaken;
+      u.cycle = std::min(u.cycle, serverCycle);
+    }
+    const auto previous = renamed.find(u.prevWriteId);
+    if (previous != renamed.end()) u.prevWriteId = previous->second;
+
+    if (sent) {
+      if (!refused) {
+        it = queue.erase(it);
+        continue;
+      }
+      LOG_INF("RHUB", "%s: update refused by a restored server, sent again", u.documentId.c_str());
+      const std::string id = newId(rngCtx);
+      const auto d = docs.find(u.documentId);
+      if (d != docs.end() && d->second.lastWriteId == u.id) d->second.lastWriteId = id;
+      renamed[u.id] = id;
+      u.id = id;
+      u.sent = false;
+      if (u.kind == Update::MarkUnread) {
+        refusedTokens.insert(u.newCycleToken);
+        reply.tokens.erase(u.newCycleToken);
+      }
+    }
+    ++it;
+  }
+}
+
 ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector<std::string>& sentIds,
                                         const std::set<std::string>& protectedDocs) {
   ApplyResult result;
@@ -312,11 +358,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
   result.accepted = true;
   candidate.reset();
 
-  // The server applied or absorbed every update it was sent; those queued since stay.
-  queue.erase(
-      std::remove_if(queue.begin(), queue.end(),
-                     [&](const Update& u) { return std::find(sentIds.begin(), sentIds.end(), u.id) != sentIds.end(); }),
-      queue.end());
+  dropAnswered(reply, sentIds);
   // A save the reply answers is done, accepted or refused; one queued since stays.
   saves.erase(std::remove_if(saves.begin(), saves.end(),
                              [&](const SaveRequest& s) {
@@ -375,6 +417,8 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
       if (s.cycle > d.cycle) d.localPosition.reset();
       d.cycle = s.cycle;
       d.status = s.status;
+    } else {
+      d.cycle = std::min(d.cycle, s.cycle);
     }
 
     const bool ownWrite = !d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId;
