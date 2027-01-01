@@ -46,6 +46,18 @@ void highlight(const std::string& book, const Texts& texts) {
   }
 }
 
+std::string storePath(const std::string& book) {
+  const auto card = fake::files;
+  fake::files.clear();
+  highlight(book, {"any"});
+  std::string path;
+  for (const auto& [name, node] : fake::files) {
+    if (name.ends_with(".bin")) path = name;
+  }
+  fake::files = card;
+  return path;
+}
+
 Texts highlights(const std::string& book) {
   ClippingStore store;
   Texts texts;
@@ -202,12 +214,26 @@ TEST(HubAnnotations, OntoAVersionWithItsHighlightsAllDeleted) {
     ASSERT_TRUE(store.loadForBook(NEW, "", "", "epub"));
     ASSERT_TRUE(store.removeClippingAt(0));
   };
-  card.write();
-  emptied();
-  fake::failBackupRemoval = true;
-  readerhub::removeSupersededFile(OLD, NEW);
-  EXPECT_EQ(merged(highlights(OLD), highlights(NEW)), Texts{"one"});
   cutEverywhere(card, emptied);
+  // The same, with the backup of an earlier save that the card did not remove.
+  const auto staleBackup = [] {
+    highlight(NEW, {"gone"});
+    const std::string store = storePath(NEW);
+    const auto before = std::make_shared<fake::Node>(*fake::files.at(store));
+    ClippingStore clippings;
+    ASSERT_TRUE(clippings.loadForBook(NEW, "", "", "epub"));
+    ASSERT_TRUE(clippings.removeClippingAt(0));
+    fake::files[store + ".bak"] = before;
+  };
+  cutEverywhere(card, staleBackup);
+  for (const auto prepare : {+emptied, +staleBackup}) {
+    card.write();
+    prepare();
+    fake::failRemovePath = storePath(NEW) + ".bak";
+    readerhub::removeSupersededFile(OLD, NEW);
+    fake::failRemovePath.clear();
+    EXPECT_EQ(merged(highlights(OLD), highlights(NEW)), Texts{"one"});
+  }
 }
 
 TEST(HubAnnotations, SeveralOldVersions) {

@@ -24,7 +24,7 @@ inline int failWrite = -1;
 inline int shortWrite = -1;
 inline int failTruncate = -1;
 inline int failRename = -1;
-inline bool failBackupRemoval = false;  // the next replaceFile() cannot remove its backup
+inline std::string failRemovePath;
 inline int failAlloc = -1;
 inline std::string failClosePath;
 inline std::string failWritePath;
@@ -67,7 +67,7 @@ inline void reset() {
   shortWrite = -1;
   failTruncate = -1;
   failRename = -1;
-  failBackupRemoval = false;
+  failRemovePath.clear();
   failAlloc = -1;
   failClosePath.clear();
   failWritePath.clear();
@@ -259,7 +259,9 @@ class HalStorage {
   bool openFileForWrite(const char* module, const std::string& path, HalFile& file) {
     return openFileForWrite(module, path.c_str(), file);
   }
-  bool remove(const char* path) { return fake::powered() && fake::files.erase(path) != 0; }
+  bool remove(const char* path) {
+    return path != fake::failRemovePath && fake::powered() && fake::files.erase(path) != 0;
+  }
   bool removeDir(const char* path) {
     if (!fake::powered()) return false;
     const std::string prefix = std::string(path) + "/";
@@ -276,13 +278,11 @@ class HalStorage {
     const bool had = exists(to);
     if (had && !rename(to, backup.c_str())) return false;
     if (!rename(from, to)) return false;
-    if (had && fake::failBackupRemoval) {  // as SDCardManager: the backup wins over the file just moved
-      fake::failBackupRemoval = false;
+    if (had && !remove(backup.c_str())) {  // as SDCardManager: the backup wins over the file just moved
       remove(to);
       rename(backup.c_str(), to);
       return false;
     }
-    if (had) remove(backup.c_str());
     return true;
   }
   bool rename(const char* from, const char* to) {
