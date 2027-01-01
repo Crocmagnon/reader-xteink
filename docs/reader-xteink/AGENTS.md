@@ -61,7 +61,10 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   (`docs/reader-xteink/decisions/2026-12-30-faster-ci-checks.md`): the pinned `pip install clang-format` step and the
   path it removes from `Run clang-format`, the `unit-tests` job's ccache `env`, package, `Cache compiled objects`
   step and `ccache --show-stats`, and the `cppcheck` job's `Set up the cppcheck result cache` and `Cache cppcheck
-  results` steps, and the `unit-tests` job's `Check that every simulator scenario is run` step. Do not touch `src/`, `lib/`, `freeink-sdk/`,
+  results` steps, and the `unit-tests` job's `Check that every simulator scenario is run` and `Check that every visible text is
+  translated in French` steps. In `lib/I18n/translations/`: the fork's `STR_RH_*`, `STR_READER_HUB` and
+  `STR_SELECTION_LOOKUP` keys, the French of the texts the X4 Pro shows, and « surlignage » where upstream's French
+  says « extrait ». Do not touch `src/`, `lib/`, `freeink-sdk/`,
   `nix/`, `.agents/` for tooling.
 - Repository prose is English. Measurements (memory, TLS): `docs/reader-xteink/benchmarks.md`.
 - CI (`CI (build)`: clang-format, cppcheck, the X4 Pro build, unit tests) runs on every PR and on push to `main`,
@@ -269,6 +272,13 @@ Scenarios (`dev/scenarios/`):
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
+
+`mise run check-french` (CI runs it too, job `unit-tests`) fails on a key of `english.yaml` missing in `french.yaml`,
+which would show in English. Translate it, or list it in `NOT_NEEDED` of `dev/test_french.py` under the reason it cannot
+be seen on the X4 Pro; bringing a hidden feature back means translating its keys. The French words are reader-kobo's.
+It checks only that the key is there: an English value copied into `french.yaml` passes, and so does a text written in
+the code. Two screens keep such English texts, to stay close to upstream: About (`AboutActivity.cpp`, the same in every
+language on purpose, for support) and the error messages of the font browser (`FontDownloadActivity.cpp`).
 
 `mise run smoke-sim` runs `smoke`, `menus`, `usb-drive`, `highlight-delete` and `sim-plugins`. These tasks,
 `sim-footnotes` and `sim-dictionaries` are `dev/e2e_noserver.py`, which CI runs whole as the `no-server` group of

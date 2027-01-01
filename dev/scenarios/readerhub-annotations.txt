@@ -23,7 +23,7 @@
 1000:TAP:100,300,1200
 0:WAIT:Entering activity: ClipSelection
 1000:ENTER
-0:WAIT:SCREEN: .*Extrait enregistré
+0:WAIT:SCREEN: .*Surlignage enregistré
 1500:SHOT
 # Long press on another word, then the Bookmark action.
 2000:TAP:100,500,1200

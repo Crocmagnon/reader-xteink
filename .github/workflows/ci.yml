@@ -245,6 +245,9 @@ jobs:
       - name: Check that every simulator scenario is run
         run: python3 -m unittest dev/test_scenarios.py
 
+      - name: Check that every visible text is translated in French
+        run: python3 -m unittest dev/test_french.py
+
       - name: Install build tools
         run: |
           sudo apt-get update

@@ -134,3 +134,7 @@ run = "python3 -m unittest dev/test_release_check.py"
 [tasks.check-scenarios]
 description = "Fail on a simulator scenario that no task runs (dev/test_scenarios.py)"
 run = "python3 -m unittest dev/test_scenarios.py"
+
+[tasks.check-french]
+description = "Fail on a visible text missing in french.yaml (dev/test_french.py)"
+run = "python3 -m unittest dev/test_french.py"

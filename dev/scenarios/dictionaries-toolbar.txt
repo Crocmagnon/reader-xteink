@@ -14,7 +14,7 @@
 500:SHOT
 800:TAP:240,488
 # The choice brings "Look Up", used at once.
-0:WAIT:SCREEN: .*Plus \| 1/\d+ .*Éclairage \| .*Rechercher
+0:WAIT:SCREEN: .*Plus \| 1/\d+ .*Éclairage \| .*Chercher un mot
 500:SHOT
 800:TAP:90,672
 0:WAIT:Entering activity: ClipSelection
