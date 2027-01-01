@@ -739,27 +739,77 @@ TEST_F(ClientTest, PageTurnedBackAfterARefusalReplacesTheLatestOne) {
 }
 
 // The reply refusing the unread was lost, and another device reached our cycle before the next sync: the server ignores
-// the id it has seen, and only the missing token tells that it never took the unread.
-TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowIsSentAgain) {
+// the id it has seen, and only the missing token tells that it never took the unread. Sent again, it would erase what
+// the other device read since: this device joins the server's cycle instead, as it does for an unread made in an older
+// one, and the server keeps the furthest page.
+TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowJoinsItsCycle) {
+  for (const bool open : {false, true}) {
+    SCOPED_TRACE(open ? "open" : "closed");
+    c.queue.clear();
+    c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+    c.held["d"] = "v1";
+    c.queueMarkUnread("d");
+    c.queueSetPosition("d", pos(0.2));
+    std::vector<std::string> sent;
+    c.buildRequest(sent);
+    // The same revision as ours, by chance: our page must not pass for written over it.
+    applyJson(c, reply({{"d", state(2, "reading", 0.6, 4, "other")}}), sent,
+              open ? std::set<std::string>{"d"} : std::set<std::string>{});
+    EXPECT_EQ(d().pendingCycleToken, "");
+    EXPECT_EQ(d().cycle, 2);
+    EXPECT_EQ(c.status("d"), "reading");
+    ASSERT_EQ(c.queue.size(), 1u);
+    EXPECT_EQ(c.queue[0].kind, Update::SetPosition);
+    EXPECT_EQ(c.queue[0].position, pos(0.2));
+    EXPECT_EQ(c.queue[0].cycle, 2);
+    EXPECT_EQ(c.queue[0].cycleToken, "");
+    EXPECT_EQ(c.queue[0].baseRev, 0);
+    EXPECT_EQ(std::count(sent.begin(), sent.end(), c.queue[0].id), 0);
+    EXPECT_EQ(d().lastWriteId, c.queue[0].id);
+  }
+}
+
+// The second unread cites the first one's token: the server absorbs it, and it must not open a cycle either.
+TEST_F(ClientTest, UnreadAfterOneTheServerDoesNotKnowIsNotSentAgain) {
   c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
   c.held["d"] = "v1";
   c.queueMarkUnread("d");
+  c.queueMarkRead("d");
+  c.queueMarkUnread("d");
+  const std::string second = d().pendingCycleToken;
   c.queueSetPosition("d", pos(0.2));
-  const std::string token = d().pendingCycleToken;
   std::vector<std::string> sent;
   c.buildRequest(sent);
-  applyJson(c, reply({{"d", state(2, "unread", 0, 3, "other")}}), sent);
-  ASSERT_EQ(c.queue.size(), 2u);
-  EXPECT_EQ(c.queue[0].cycle, 2);
-  EXPECT_EQ(c.queue[0].newCycleToken, token);
-  EXPECT_EQ(c.queue[1].cycleToken, token);
-  for (const Update& u : c.queue) EXPECT_EQ(std::count(sent.begin(), sent.end(), u.id), 0);
-
-  c.buildRequest(sent);
-  applyJson(c, reply({{"d", state(3, "reading", 0.2, 5, sent[1])}}, Tokens{{token, 3}}), sent);
-  EXPECT_TRUE(c.queue.empty());
+  applyJson(c, reply({{"d", state(2, "reading", 0.6, 7, "other")}}, Tokens{{second, 2}}), sent);
+  for (const Update& u : c.queue) {
+    EXPECT_NE(u.kind, Update::MarkUnread);
+    EXPECT_NE(u.kind, Update::MarkRead);
+  }
   EXPECT_EQ(d().pendingCycleToken, "");
-  EXPECT_EQ(d().cycle, 3);
+  EXPECT_EQ(d().cycle, 2);
+  EXPECT_EQ(c.status("d"), "reading");
+}
+
+// Saved by a firmware that dropped the refused unread and kept its token: no page was recorded since.
+TEST_F(ClientTest, TokenNoQueuedUnreadCarriesIsForgotten) {
+  for (const bool pageQueued : {false, true}) {
+    SCOPED_TRACE(pageQueued ? "page queued" : "nothing queued");
+    c.queue.clear();
+    c.docs["d"] = DocState{2, "read", 4, "w1", std::nullopt, "dead", "w1"};
+    c.held["d"] = "v1";
+    if (pageQueued) c.queueSetPosition("d", pos(0.3));
+    std::vector<std::string> sent;
+    c.buildRequest(sent);
+    applyJson(c, reply({{"d", state(1, "reading", 0.1, 5, "other")}}), sent);
+    EXPECT_EQ(d().pendingCycleToken, "");
+    EXPECT_EQ(d().cycle, 1);
+    EXPECT_EQ(c.status("d"), "reading");
+    ASSERT_EQ(c.queue.size(), pageQueued ? 1u : 0u);
+    if (pageQueued) {
+      EXPECT_EQ(c.queue[0].cycle, 1);
+      EXPECT_EQ(c.queue[0].cycleToken, "");
+    }
+  }
 }
 
 // The server had taken the mark, then went back to a backup made before it. The position's revision may be the same.
@@ -1106,14 +1156,16 @@ TEST_F(ClientTest, ProtectedUnreadMarkedDuringTheSyncWaits) {
   EXPECT_FALSE(c.candidate);
 }
 
-TEST_F(ClientTest, ProtectedUnreadWithoutItsCycleNumberWaits) {
+TEST_F(ClientTest, ProtectedUnreadTheServerNeverTookIsProposedItsPosition) {
   reading();
   c.queueMarkUnread("d");
   std::vector<std::string> sent;
   c.buildRequest(sent);
   openSync(state(1, "read", 0.7, 4, "other"), sent);  // no token in the reply
-  EXPECT_EQ(d().status, "reading");
-  EXPECT_FALSE(c.candidate);
+  EXPECT_EQ(d().pendingCycleToken, "");
+  EXPECT_EQ(d().status, "read");
+  ASSERT_TRUE(c.candidate);
+  EXPECT_EQ(c.candidate->rev, 4);
 }
 
 TEST_F(ClientTest, CandidateIsNotSetForABookThatIsNotProtected) {
