@@ -26,6 +26,10 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   skipped only on a documentation-only PR.
   `gh pr merge <n> --repo Crocmagnon/reader-xteink --squash --match-head-commit <head sha>`, where `<head sha>` is the reviewed SHA. Gabriel does not
   read this fork's code: the report says exactly what was verified and what was not.
+- Merging a GitHub stack: `gh stack merge <stack number> --squash --yes`, as `gh pr merge` refuses a stacked PR. It
+  refuses the whole stack while any PR has a cancelled `e2e` run on its head, even beside a green one and with
+  `gh pr checks` all green; pushing a stack can start the workflow twice and cancel one. Rerun each cancelled
+  run (`gh run rerun <id>`) and wait for it. There is no `--match-head-commit`: compare the heads with the reviewed SHAs just before.
 - What the tools can check is not tried on the X4 Pro: the host tests, the simulator's scenarios, and eink-qemu run by
   the session. Add the missing test or scenario rather than ask for a device test. A PR needs one when it changes what
   runs on the device, or the device tooling, and any of these holds: it touches what the tools do not run or see (how
