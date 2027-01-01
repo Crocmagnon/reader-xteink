@@ -101,7 +101,7 @@ class Device {
     client.buildRequest(sent);
     ASSERT_TRUE(applyJson(client, reply({{DOC, adopted, file}}, numbered), sent).accepted);
     client.held[DOC] = file;
-    open();
+    if (client.status(DOC) != "unread") open();
   }
 
   void mark(JsonObjectConst step) {
