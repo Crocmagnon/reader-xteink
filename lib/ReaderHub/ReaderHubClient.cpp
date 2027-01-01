@@ -399,6 +399,8 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     const auto t = tokens.find(d.pendingCycleToken);
     if (!d.pendingCycleToken.empty() && t != tokens.end()) {
       d.cycle = t->second;
+      // The reply may not list an open document: the status of the cycle before must not stay.
+      d.status = "unread";
       d.pendingCycleToken.clear();
     }
   }

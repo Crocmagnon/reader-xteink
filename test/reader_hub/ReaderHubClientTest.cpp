@@ -820,6 +820,24 @@ TEST_F(ClientTest, ReadIsNotSentAgainOverAnUnread) {
   EXPECT_EQ(c.status("d"), "unread");
 }
 
+// Marked unread, then open during the sync, in a library without unread documents: the reply does not list it.
+TEST_F(ClientTest, UnreadOfAnUnlistedOpenDocumentIsNotUndone) {
+  c.docs["d"] = DocState{1, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  const std::string token = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({}, Tokens{{token, 2}}), sent, {"d"});
+  EXPECT_EQ(c.status("d"), "unread");
+
+  c.queueSetPosition("d", pos(0.2));
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(2, "reading", 0.2, 6, sent[0])}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.status("d"), "reading");
+}
+
 TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   reading();
   AdoptedState foreign = state(1, "reading", 0.7, 4, "other");
