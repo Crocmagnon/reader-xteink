@@ -664,6 +664,31 @@ bool ClippingStore::deleteForFilePath(const std::string& filePath, const std::st
   return ok;
 }
 
+bool ClippingStore::moveStores(const std::string& from, const std::string& to) {
+  const std::string source = storeFilePathForBook(from, "epub");
+  const std::string target = storeFilePathForBook(to, "epub");
+  const std::string journal = source + ".deleted";
+  const std::string newJournal = target + ".deleted";
+  if (Storage.exists(journal.c_str()) && !Storage.exists(newJournal.c_str()) &&
+      !Storage.rename(journal.c_str(), newJournal.c_str())) {
+    LOG_ERR("CLIP", "Failed moving clipping deletions: %s", journal.c_str());
+    return false;
+  }
+  const auto removed = [](const std::string& path) {
+    if (!Storage.exists(path.c_str()) || Storage.remove(path.c_str())) return true;
+    LOG_ERR("CLIP", "Failed removing the empty clipping file: %s", path.c_str());
+    return false;
+  };
+  // The empty store and its backup first, the backup before it: alone, it would be read as the store.
+  if (!removed(target + ".bak") || !removed(target)) return false;
+  // The store last: an interrupted move is taken up again for as long as it is there.
+  if (!Storage.rename(source.c_str(), target.c_str())) {
+    LOG_ERR("CLIP", "Failed moving clippings: %s", source.c_str());
+    return false;
+  }
+  return true;
+}
+
 bool ClippingStore::moveBook(const std::string& from, const std::string& to) {
   if (from == to) return true;
   if (Storage.exists(to.c_str())) return false;

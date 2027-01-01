@@ -24,6 +24,7 @@ inline int failWrite = -1;
 inline int shortWrite = -1;
 inline int failTruncate = -1;
 inline int failRename = -1;
+inline std::string failRemovePath;
 inline int failAlloc = -1;
 inline std::string failClosePath;
 inline std::string failWritePath;
@@ -38,6 +39,15 @@ inline std::map<std::string, std::string> openPathAliases;
 inline bool failureTriggered = false;
 inline std::map<std::string, std::vector<std::string>> extraDirectoryEntries;
 
+// Power cut: that many more changes reach the card, then none (-1: no cut).
+inline int powerLeft = -1;
+inline bool powered() {
+  if (powerLeft < 0) return true;
+  if (powerLeft == 0) return false;
+  --powerLeft;
+  return true;
+}
+
 inline bool fail(int& count) {
   if (count < 0) return false;
   if (count == 0) {
@@ -51,11 +61,13 @@ inline bool fail(int& count) {
 
 inline void reset() {
   files.clear();
+  powerLeft = -1;
   failRead = -1;
   failWrite = -1;
   shortWrite = -1;
   failTruncate = -1;
   failRename = -1;
+  failRemovePath.clear();
   failAlloc = -1;
   failClosePath.clear();
   failWritePath.clear();
@@ -161,7 +173,7 @@ class HalFile {
   size_t size() const { return fileSize(); }
   void flush() {}
   bool truncate(const size_t size) {
-    if (!node || fake::fail(fake::failTruncate) || size > node->bytes.size()) return false;
+    if (!node || !fake::powered() || fake::fail(fake::failTruncate) || size > node->bytes.size()) return false;
     node->bytes.resize(size);
     pos = std::min(pos, size);
     return true;
@@ -183,7 +195,7 @@ class HalFile {
       fake::failureTriggered = true;
       return 0;
     }
-    if (!node || fake::fail(fake::failWrite)) return 0;
+    if (!node || !fake::powered() || fake::fail(fake::failWrite)) return 0;
     if (fake::shortWrite >= 0) {
       size = std::min(size, static_cast<size_t>(fake::shortWrite));
       fake::shortWrite = -1;
@@ -205,7 +217,10 @@ class HalStorage {
 
   bool exists(const char* path) const { return fake::files.count(path) != 0; }
   bool mkdir(const char* path) {
-    if (!exists(path)) fake::add(path, "");
+    if (!exists(path)) {
+      if (!fake::powered()) return false;
+      fake::add(path, "");
+    }
     fake::files[path]->directory = true;
     return true;
   }
@@ -221,6 +236,7 @@ class HalStorage {
     return file;
   }
   HalFile open(const char* path, const int flags) {
+    if ((flags & (O_CREAT | O_TRUNC)) && !fake::powered()) return {};
     if (!exists(path) && (flags & O_CREAT)) fake::add(path, "");
     auto file = open(path);
     if (file && (flags & O_TRUNC)) file.node->bytes.clear();
@@ -235,6 +251,7 @@ class HalStorage {
     return bool(file);
   }
   bool openFileForWrite(const char*, const char* path, HalFile& file) {
+    if (!fake::powered()) return false;
     fake::add(path, "");
     file = open(path);
     return true;
@@ -242,9 +259,34 @@ class HalStorage {
   bool openFileForWrite(const char* module, const std::string& path, HalFile& file) {
     return openFileForWrite(module, path.c_str(), file);
   }
-  bool remove(const char* path) { return fake::files.erase(path) != 0; }
+  bool remove(const char* path) {
+    return path != fake::failRemovePath && fake::powered() && fake::files.erase(path) != 0;
+  }
+  bool removeDir(const char* path) {
+    if (!fake::powered()) return false;
+    const std::string prefix = std::string(path) + "/";
+    std::erase_if(fake::files, [&](const auto& f) { return f.first == path || f.first.starts_with(prefix); });
+    return true;
+  }
+  // As HalStorage::replaceFile: the target is backed up, so a cut leaves it or its .bak.
+  bool replaceFile(const char* from, const char* to) {
+    const std::string backup = std::string(to) + ".bak";
+    if (exists(backup.c_str())) {  // an earlier cut: the backup wins
+      if (exists(to) && !remove(to)) return false;
+      if (!rename(backup.c_str(), to)) return false;
+    }
+    const bool had = exists(to);
+    if (had && !rename(to, backup.c_str())) return false;
+    if (!rename(from, to)) return false;
+    if (had && !remove(backup.c_str())) {  // as SDCardManager: the backup wins over the file just moved
+      remove(to);
+      rename(backup.c_str(), to);
+      return false;
+    }
+    return true;
+  }
   bool rename(const char* from, const char* to) {
-    if (fake::fail(fake::failRename) || !exists(from) || exists(to)) return false;
+    if (!fake::powered() || fake::fail(fake::failRename) || !exists(from) || exists(to)) return false;
     std::vector<std::pair<std::string, std::shared_ptr<fake::Node>>> moved;
     moved.reserve(fake::files.size());
     const std::string prefix = std::string(from) + "/";
