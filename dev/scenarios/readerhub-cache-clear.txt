@@ -1,0 +1,36 @@
+# Clear the reading cache, then open the reader-hub book again and close it (dev/e2e_readerhub.py's cache_clear()):
+# with SIM_SD_SEED the SD of readerhub-e2e. It opens where it was read, and nothing is queued.
+0:WAIT:Entering activity: Home
+# Up wraps to Settings, then the Reader section; its last row, up from the first, clears the cache.
+500:UP
+800:ENTER
+0:WAIT:Entering activity: Settings
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:SCREEN: .*Customise Status Bar
+500:UP
+800:ENTER
+0:WAIT:SCREEN: .*be lost! \| Cancel \| Clear
+# Cancel has the focus.
+500:DOWN
+800:ENTER
+0:WAIT:SCREEN: .*Cache Cleared
+500:SHOT
+800:HOME
+0:WAIT:Entering activity: Home
+# The continue reading card.
+800:ENTER
+0:WAIT:Entering activity: EpubReader
+0:WAIT:position read here: spine \d+
+0:WAIT:SCREEN: .*\| \d+/\d+ +\d+%
+1000:SHOT
+1500:BACK
+0:WAIT:Entering activity: Home
+# Into reader-hub, whose sync would send anything queued.
+500:DOWN
+800:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:sync outcome: ok
+500:QUIT

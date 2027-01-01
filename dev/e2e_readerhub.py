@@ -302,9 +302,7 @@ def sleep_band(env):
         band_drawn(run(aged, mode), "Synchronisé à")
     covered = card_copy("band-covered", aged)
     give_cover(covered)
-    position = server_position()
     log = run(covered, cover)
-    move_elsewhere(env, *position)  # the new file reopened at its start, and the sync sent that
     assert log.count("Rendering sleep cover") == 2, "the cover, both times"
     band_drawn(log, "Synchronisé à")
     # The screen's text does not tell the gray planes, drawn last. This cover is white at the bottom.
@@ -771,6 +769,51 @@ def read_book(env):
     return OUT / "sim/readerhub-e2e/sd"
 
 
+def cache_clear(env):
+    """Clearing the reading cache loses CrossPoint's position of a reader-hub book, not reader-hub's."""
+    card = read_book(env)
+    before = position_rev(), server_position()
+    log = sim("dev/scenarios/readerhub-cache-clear.txt", env, SIM_SD_SEED=str(card))
+    # No wait for the server's sources: the scenario's sync was answered.
+    after = position_rev(), server_position()
+    assert after == before, f"server position (rev, place) {before} became {after}"
+    assert not re.search(r"closed: spine \d+", log), "closing the reopened book queued a position"
+    print(f"cache cleared: the server keeps spine {before[1][0]} fraction {before[1][1]:.4f}")
+    cache_unplaced(env, card)
+
+
+def cache_unplaced(env, card):
+    """The position read here cannot be shown: the start is not sent until a page is turned, however often reopened."""
+    seed = card_copy("unplaced", card)
+    for progress in seed.glob(".crosspoint/epub_*/progress.bin"):
+        progress.unlink()
+    misplace(seed, manifest_doc(BOOK)["file"])
+    rev = position_rev()
+    log = sim("dev/scenarios/readerhub-cache-unplaced.txt", env, SIM_SD_SEED=str(seed))
+    closed = re.findall(r"closed: spine (\d+) fraction ([0-9.]+), \d+ queued", log)
+    assert len(closed) == 1, f"only the close after the page turn queues a position: {closed}"
+    assert position_rev() == rev + 1 and same_position(server_position(), queued_page(log, "closed")), \
+        (server_position(), closed)
+    print(f"unplaced position: nothing sent until the page turn, then spine {closed[0][0]} fraction {closed[0][1]}")
+
+
+def misplace(sd, file):
+    """Moves state.bin's positions in that file version past the book's end, checksum (FNV-1a) redone."""
+    path = sd / ".reader-hub/state.bin"
+    data = bytearray(path.read_bytes())
+    # A position: format 1, the file version, then the spine.
+    head = struct.pack("<iI", 1, len(file)) + file.encode()
+    found = [m.end() for m in re.finditer(re.escape(head), bytes(data))]
+    assert found, "no position of this file in state.bin"
+    for at in found:
+        struct.pack_into("<i", data, at, 99)
+    checksum = 2166136261
+    for byte in data[:-4]:
+        checksum = ((checksum ^ byte) * 16777619) & 0xFFFFFFFF
+    struct.pack_into("<I", data, len(data) - 4, checksum)
+    path.write_bytes(data)
+
+
 def journey(env):
     card = read_book(env)
     log = (card.parent / "log.txt").read_text()
@@ -957,7 +1000,7 @@ def emu(env):
 # Each runs on its own stack: scenarios that need what another left, card or server, go in the same group. The suite
 # lasts as long as the longest group plus a stack's start (about 35 s).
 GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": triggers, "wifi": wifi,
-          "view": view, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
+          "view": view, "cache": cache_clear, "sleep-band": sleep_band, "book-sync": book_sync, "book-question": book_question,
           "book-wake": book_wake,
           "book-wake-during": book_wake_during, "position": position, "downloads": downloads, "ota": ota, "links": links}
 

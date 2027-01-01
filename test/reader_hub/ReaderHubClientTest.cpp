@@ -667,6 +667,19 @@ TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   EXPECT_EQ(p.fraction, 0.7);
 }
 
+// An opening without CrossPoint's own reading position (cache cleared): issue 126.
+TEST_F(ClientTest, LastReadPositionIsFoundAgain) {
+  reading();
+  c.docs["d"].localPosition = pos(0.4, "v0");  // read in an earlier version of the file
+  const auto jump = c.jumpToLastRead("d", 1, thousand, nullptr);
+  ASSERT_TRUE(jump);
+  EXPECT_EQ(jump->jump.offset, offsetFromFraction(0.4, 1000));
+  EXPECT_EQ(jump->rev, 0);
+  EXPECT_FALSE(c.jumpToLastRead("d", 0, thousand, nullptr)) << "not mappable";
+  c.queueMarkUnread("d");
+  EXPECT_FALSE(c.jumpToLastRead("d", 1, thousand, nullptr));
+}
+
 TEST_F(ClientTest, DownloadsMissingAndOlderFiles) {
   c.held = {{"old", "v0"}, {"same", "v1"}, {"gone", "v0"}};
   const AdoptedState s = state(1, "unread", 0.0, 0, "");

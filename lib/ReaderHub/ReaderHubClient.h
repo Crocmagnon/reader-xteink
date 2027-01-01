@@ -93,6 +93,10 @@ class ReaderHubClient {
   // device's next write then competes with it on the server (furthest wins) instead of overwriting it.
   std::optional<PendingJump> jumpToApply(const std::string& doc, const std::string& version, int spineCount,
                                          CountVisible countVisible, void* countCtx) const;
+  // The position last read here as a jump with revision 0, whatever its file version: for an opening without
+  // CrossPoint's own reading position.
+  std::optional<PendingJump> jumpToLastRead(const std::string& doc, int spineCount, CountVisible countVisible,
+                                            void* countCtx) const;
   // The candidate as a jump, when it is for this version of `doc` and still valid. Changes nothing, except that
   // one that cannot be mapped is forgotten.
   std::optional<PendingJump> candidateJump(const std::string& doc, const std::string& version, int spineCount,
