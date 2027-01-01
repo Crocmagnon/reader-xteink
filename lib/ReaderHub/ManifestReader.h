@@ -34,8 +34,12 @@ struct Document {
   std::string file;                      // the server's current file version
   int64_t fileSize = 0;
   std::vector<Rank> ranks;
+  std::string series;  // "Name #2"; starts with a space when the server has a number without a name
   bool operator==(const Document&) const = default;
 };
+
+// "Title (Name #2)", as the Kobo lists a book of a series; the title alone otherwise.
+void listTitle(const Document& d, std::string& out);
 
 struct Manifest {
   std::vector<Library> libraries;  // display order

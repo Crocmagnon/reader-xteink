@@ -120,9 +120,9 @@ Laid out like CrossPoint's Library and Plato's home *(Gabriel's decision, PR #18
 - **Buttons** walk one ring: Sync, Search, the dropdowns, then the documents. Sync has the focus on
   entry. Long-press (or hold Confirm) on a document: "Ouvrir" / "Marquer comme lu" / "Marquer comme
   non lu". Back goes to the home screen, or out of search results.
-- **Search**: upstream's keyboard, then every document on the card whose title, authors or site
-  contain the text, ignoring case and accents (the client keeps no series or labels). Results open
-  like a collection's documents.
+- **Search**: upstream's keyboard, then every document on the card whose title, series, authors or
+  site contain the text, ignoring case and accents (the client keeps no labels). Results open like a
+  collection's documents. A document of a series is listed as "Title (Series #2)".
 - **Back from a book** opened from the list returns to the list (or the search results) with that
   document selected; the screen also keeps the last choice until a reboot.
 - Built on upstream's `UiListActivity`, header, dropdown and button components, with their touch

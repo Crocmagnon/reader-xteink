@@ -333,6 +333,7 @@ bool writeState(const ReaderHubClient& c, const SyncStatus& status, const StateS
       w.u32(rk.library);
       w.i32(rk.rank);
     }
+    w.str(d.series);
   }
 
   w.u32(c.saves.size());
@@ -424,6 +425,7 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
       rk.rank = r.i32();
       d.ranks.push_back(rk);
     }
+    if (version >= 5) d.series = r.str();
     c.manifest.documents.push_back(std::move(d));
   }
 

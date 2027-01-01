@@ -1,0 +1,22 @@
+# A book of a series on the reader-hub screen (dev/e2e_readerhub.py's series(), which adds "Le Phare", second of
+# "Saga"): found by searching its series, and listed with it. SIM_LANGUAGE=FR.
+# Header: Search at 444,62.
+0:WAIT:Entering activity: Home
+# Browse Files, reader-hub (list home, no recent book).
+500:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:status line: Synchronisé à \d+
+# Search "saga", which no title holds, over every document (the keyboard's keys, then OK).
+800:TAP:444,62
+0:WAIT:Entering activity: KeyboardEntry
+800:TAP:79,633
+1100:TAP:33,570
+1400:TAP:216,633
+1700:TAP:33,570
+2100:TAP:422,757
+0:WAIT:search "saga": 1 documents
+0:WAIT:SCREEN: .*“saga” \|.*Le Phare \(Saga #2\)
+# The result.
+500:SHOT
+500:QUIT

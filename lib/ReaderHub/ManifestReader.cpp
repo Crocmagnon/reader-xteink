@@ -136,6 +136,9 @@ void ManifestReader::readValue(const std::string& k, const char* v, const size_t
     if (k == "site") d.site.assign(v, len);
     if (k == "file") d.file.assign(v, len);
     if (k == "file_size") d.fileSize = integer();
+    // Either order: the name goes before the number. The number's JSON text is what the Kobo shows ("2", "2.5").
+    if (k == "series" && isString) d.series.insert(0, v, len);
+    if (k == "series_index" && !isString && std::string_view(v, len) != "0") d.series.append(" #").append(v, len);
     return;
   }
   const std::string& parent = keys[3];
@@ -164,6 +167,11 @@ void ManifestReader::readValue(const std::string& k, const char* v, const size_t
     if (k == "fraction") p.fraction = std::strtod(v, nullptr);
     if (k == "approximate") p.approximate = isTrue(v, len, isString);
   }
+}
+
+void listTitle(const Document& d, std::string& out) {
+  out = d.title;
+  if (!d.series.empty() && d.series.front() != ' ') out.append(" (").append(d.series).append(")");
 }
 
 }  // namespace readerhub

@@ -1215,6 +1215,7 @@ TEST(ManifestReader, ParsesTheCompactManifest) {
     EXPECT_EQ(b.site, "");
     EXPECT_EQ(b.file, "9f2c1e0a7b3d4c5e6f708192a3b4c5d6e7f80912a3b4c5d6e7f8091a2b3c4d5e");
     EXPECT_EQ(b.fileSize, 1048576);
+    EXPECT_EQ(b.series, "Dune #1");
     EXPECT_EQ(b.ranks, (std::vector<Rank>{{0, 0}, {1, 0}}));
     EXPECT_EQ(r.states[0], (AdoptedState{2, "reading", Position{1, b.file, 7, 0.4375, true}, 12,
                                          "0b9c5c1e-4a6f-4f0e-9a43-1d2f3e4a5b6c"}));
@@ -1222,11 +1223,33 @@ TEST(ManifestReader, ParsesTheCompactManifest) {
     EXPECT_EQ(a.title, "L’été \xF0\x9F\x8C\x9E");
     EXPECT_EQ(a.site, "example.org");
     EXPECT_EQ(a.authors, "");
+    EXPECT_EQ(a.series, "");
     EXPECT_EQ(a.ranks, (std::vector<Rank>{{2, 1}}));
     EXPECT_EQ(r.states[1].position, (Position{1, "aa01", 0, 0.0, false}));
     EXPECT_EQ(r.states[2].status, "read");
     EXPECT_EQ(r.states[2].position.fraction, 1.0);
     EXPECT_EQ(r.tokens, (std::map<std::string, int>{{"5d0f3a2e-1111-4222-8333-944455556666", 3}}));
+  }
+}
+
+TEST(ManifestReader, SeriesIsListedAfterTheTitle) {
+  const struct {
+    const char* fields;
+    const char* listed;
+  } cases[] = {
+      {R"("series":"Arsène Lupin","series_index":2.5)", "T (Ars\xc3\xa8ne Lupin #2.5)"},
+      {R"("series_index":10,"series":"Saga")", "T (Saga #10)"},
+      {R"("series":"Saga","series_index":0)", "T (Saga)"},
+      {R"("series":"","series_index":3)", "T"},
+      {R"("series":null,"series_index":null)", "T"},
+  };
+  for (const auto& c : cases) {
+    ManifestReader r;
+    feed(r, std::string(R"({"documents":[{"id":"d","title":"T","file":"f",)") + c.fields + "}],\"complete\":true}", 1);
+    ASSERT_EQ(r.manifest.documents.size(), 1u) << c.fields;
+    std::string listed = "previous row";
+    listTitle(r.manifest.documents[0], listed);
+    EXPECT_EQ(listed, c.listed) << c.fields;
   }
 }
 

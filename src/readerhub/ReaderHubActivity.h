@@ -126,6 +126,7 @@ class ReaderHubActivity final : public UiListActivity {
   std::string selectedDocument;
   const readerhub::ReaderHubClient* listClient = nullptr;  // under the HubLock buildScreen holds, for provideRow
   char valueBuf[32]{};
+  std::string labelBuf;  // a row's title with its series
   OptionPopup optionPopup;
 };
 
