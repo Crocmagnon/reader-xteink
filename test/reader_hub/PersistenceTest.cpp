@@ -111,6 +111,39 @@ TEST(Persistence, ReadsVersionOneState) {
   EXPECT_EQ(b.manifest, a.manifest);
 }
 
+// Written by the version 3 writer, before the adopted write ids were added.
+TEST(Persistence, ReadsFormat3WithoutWriteIds) {
+  std::ifstream f(std::string(READER_HUB_FIXTURES) + "/state-v3.bin", std::ios::binary);
+  std::stringstream bytes;
+  bytes << f.rdbuf();
+  ASSERT_FALSE(bytes.str().empty());
+
+  ReaderHubClient a = filled();
+  a.saves = {{"s1", "https://e.com/a"}};
+  ReaderHubClient b(seqId, nullptr);
+  SyncStatus st;
+  ASSERT_EQ(load(bytes.str(), b, st), StateLoad::Ok);
+  EXPECT_EQ(st, (SyncStatus{1700000000, "offline", 1700003600, "token"}));
+  EXPECT_EQ(b.saves, a.saves);
+  EXPECT_EQ(b.queue, a.queue);
+  EXPECT_EQ(b.docs, a.docs);
+  EXPECT_EQ(b.toApply, a.toApply);
+  EXPECT_EQ(b.manifest, a.manifest);
+  EXPECT_EQ(b.docs.at("d1").positionWriteId, std::nullopt);
+}
+
+// Unknown, a source's ("") and a device's write are three different things.
+TEST(Persistence, WriteIdsRoundTrip) {
+  ReaderHubClient a = filled(), b(seqId, nullptr);
+  a.docs["d1"].positionWriteId = "w1";
+  a.docs["d2"].positionWriteId = "";
+  a.toApply["d1"].writeId = "w2";
+  SyncStatus st;
+  ASSERT_EQ(load(save(a, {}), b, st), StateLoad::Ok);
+  EXPECT_EQ(b.docs, a.docs);
+  EXPECT_EQ(b.toApply, a.toApply);
+}
+
 TEST(Persistence, SavesRoundTrip) {
   ReaderHubClient a = filled(), b(seqId, nullptr);
   a.saves = {{"s1", "https://e.com/a"}, {"s2", "https://e.com/b?x=\xc3\xa9"}};

@@ -104,6 +104,10 @@ class Writer {
     u32(static_cast<uint32_t>(s.size()));
     put(s.data(), s.size());
   }
+  void optionalStr(const std::optional<std::string>& s) {
+    u8(s.has_value());
+    if (s) str(*s);
+  }
   void position(const Position& p) {
     i32(p.format);
     str(p.file);
@@ -210,6 +214,10 @@ class Reader {
     }
     return s;
   }
+  std::optional<std::string> optionalStr() {
+    if (!u8()) return std::nullopt;
+    return str();
+  }
   Position position() {
     Position p;
     p.format = i32();
@@ -290,6 +298,7 @@ bool writeState(const ReaderHubClient& c, const SyncStatus& status, const StateS
     w.u8(d.localPosition.has_value());
     if (d.localPosition) w.position(*d.localPosition);
     w.str(d.pendingCycleToken);
+    w.optionalStr(d.positionWriteId);
   }
 
   w.u32(c.toApply.size());
@@ -297,6 +306,7 @@ bool writeState(const ReaderHubClient& c, const SyncStatus& status, const StateS
     w.str(id);
     w.position(p.position);
     w.i64(p.rev);
+    w.optionalStr(p.writeId);
   }
 
   w.u32(c.manifest.libraries.size());
@@ -370,6 +380,7 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
     d.lastWriteId = r.str();
     if (r.u8()) d.localPosition = r.position();
     d.pendingCycleToken = r.str();
+    if (version >= 4) d.positionWriteId = r.optionalStr();
     c.docs[std::move(id)] = std::move(d);
   }
 
@@ -379,6 +390,7 @@ StateLoad readState(const StateSource& source, ReaderHubClient& c, SyncStatus& s
     PendingPosition p;
     p.position = r.position();
     p.rev = r.i64();
+    if (version >= 4) p.writeId = r.optionalStr();
     c.toApply[std::move(id)] = std::move(p);
   }
 

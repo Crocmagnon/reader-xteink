@@ -401,6 +401,13 @@ A received position is adopted only once it is on screen and saved, at an openin
 shows the page, writes `progress.bin`, then `positionLanded()` makes it the write base. A crash in between keeps the
 old base, so the old page cannot replace the newer one.
 
+Server restored from a backup (the rule is reader-hub's spec, under that name): a lower revision, or the same one
+for another write id, empties the base. A position read here goes back with base 0, so that the server keeps the
+furthest, except towards an earlier reading cycle, where it is sent as current, in the server's cycle; a document
+only marked unread here, or never read here, takes the server's position. Log: `restored server, revision N after
+M, ...`. `state.bin` has been
+format 4 since then; 1 to 3 still read, older firmware sets a format 4 file aside.
+
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):
 
