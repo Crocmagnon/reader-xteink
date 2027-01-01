@@ -674,14 +674,13 @@ bool ClippingStore::moveStores(const std::string& from, const std::string& to) {
     LOG_ERR("CLIP", "Failed moving clipping deletions: %s", journal.c_str());
     return false;
   }
+  const auto removed = [](const std::string& path) {
+    if (!Storage.exists(path.c_str()) || Storage.remove(path.c_str())) return true;
+    LOG_ERR("CLIP", "Failed removing the empty clipping file: %s", path.c_str());
+    return false;
+  };
   // The empty store and its backup first, the backup before it: alone, it would be read as the store.
-  for (const char* suffix : {".bak", ""}) {
-    const std::string emptied = target + suffix;
-    if (Storage.exists(emptied.c_str()) && !Storage.remove(emptied.c_str())) {
-      LOG_ERR("CLIP", "Failed removing the empty clipping file: %s", emptied.c_str());
-      return false;
-    }
-  }
+  if (!removed(target + ".bak") || !removed(target)) return false;
   // The store last: an interrupted move is taken up again for as long as it is there.
   if (!Storage.rename(source.c_str(), target.c_str())) {
     LOG_ERR("CLIP", "Failed moving clippings: %s", source.c_str());
