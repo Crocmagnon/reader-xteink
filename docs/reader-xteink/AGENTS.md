@@ -453,7 +453,9 @@ furthest, except towards an earlier reading cycle, where it is sent as current, 
 only marked unread here, or never read here, takes the server's position. Log: `restored server, revision N after
 M, ...`. `state.bin` has been
 format 4 since then; 1 to 3 still read, older firmware sets a format 4 file aside. Format 5 adds each document's series
-(listed as "Title (Name #2)" and searched); 1 to 4 still read, the series coming with the next sync.
+(listed as "Title (Name #2)" and searched); 1 to 4 still read, the series coming with the next sync. A read or
+unread mark the restored server refused, because it is back at an earlier cycle, is sent again in that cycle with the
+pages read after it, under new ids (the server ignores an id it has seen). Log: `update refused by a restored server`.
 
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):

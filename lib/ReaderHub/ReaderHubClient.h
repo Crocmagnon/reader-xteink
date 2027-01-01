@@ -136,6 +136,7 @@ class ReaderHubClient {
   // The candidate is for `doc` at `rev`, and nothing since has moved the base or restarted the position.
   bool candidateValid(const std::string& doc, int64_t rev) const;
   void dropQueuedPositions(const std::string& doc, DocState& d);
+  void dropAnswered(const ManifestReader& reply, const std::vector<std::string>& sentIds);
   // After a server restore: the positions queued, or else the one read here unless `theirs` must be taken, go back
   // with no base, so that the server keeps the furthest. In an earlier cycle there (s.cycle < d.cycle) they are sent
   // as current. False when nothing of ours is queued. Drops any position pending.
