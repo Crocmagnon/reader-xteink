@@ -361,8 +361,9 @@ in `/.reader-hub/settings.json` (`{"wifi": "on-demand", "wifi-idle-off": 3.0}`, 
 at boot and whenever the radio is found off), `on-demand` (the default: a sync switches it on) and `off` (only Sync
 switches it on). A radio the manager switched on goes off after the idle delay without a sync (not in `always`), at
 sleep and when the USB drive is shown. An automatic sync that finds no network pauses the automatic syncs (`En pause` on
-the status line) until a manual sync, a join, a connection made by another screen, a change of position or a power loss;
-the pause survives deep sleep. Syncs run on a worker task (`src/readerhub/SyncWorker.cpp`), started by Sync and by the
+the status line) until a manual sync, a join, a connection made by another screen, a change of position, a power loss,
+or for 4 h by the wall clock, sleep included: the next automatic trigger then tries again (`automatic syncs resumed: 4 h
+passed`), and a new failure pauses for another 4 h. Nothing wakes the device for it. The pause survives deep sleep. Syncs run on a worker task (`src/readerhub/SyncWorker.cpp`), started by Sync and by the
 reader-hub screen's triggers (entering it, back from a document, mark read or unread); the sleep sync runs in the sleep
 path. It is due (`sleepSyncKind`, design: `docs/superpowers/specs/2026-12-28-sync-open-book-design.md`) when the last
 complete sync is an hour old, when files are left to download, or when an update or a link to save waits. Due for that

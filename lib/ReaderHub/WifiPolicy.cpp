@@ -130,8 +130,18 @@ void WifiPolicy::useEnded(const uint32_t nowMs) {
   lastUseMs = nowMs;
 }
 
-void WifiPolicy::automaticNoNetwork() {
-  if (settings.mode != WifiMode::Off) pausedNow = true;
+void WifiPolicy::automaticNoNetwork(const int64_t now) {
+  if (settings.mode == WifiMode::Off) return;
+  pausedNow = true;
+  since = now;
+}
+
+bool WifiPolicy::expirePause(const int64_t now) {
+  if (!pausedNow) return false;
+  if (now < since) since = now;
+  if (now - since < PAUSE_RETRY_SECONDS) return false;
+  pausedNow = false;
+  return true;
 }
 
 RadioAction WifiPolicy::setMode(const WifiMode mode, const Radio radio) {
