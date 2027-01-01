@@ -762,6 +762,82 @@ TEST_F(ClientTest, UnreadWhoseTokenTheServerDoesNotKnowIsSentAgain) {
   EXPECT_EQ(d().cycle, 3);
 }
 
+// The server had taken the mark, then went back to a backup made before it. The position's revision may be the same.
+TEST_F(ClientTest, ReadLostByARestoredServerIsSentAgain) {
+  for (const bool open : {false, true}) {
+    SCOPED_TRACE(open ? "open" : "closed");
+    c.queue.clear();
+    c.docs["d"] = DocState{1, "read", 4, "w1", pos(0.9), "", "w1"};
+    c.held["d"] = "v1";
+    const std::string json = reply({{"d", state(1, "reading", 0.9, 4, "w1")}});
+    applyJson(c, json, {}, open ? std::set<std::string>{"d"} : std::set<std::string>{});
+    ASSERT_EQ(c.queue.size(), 1u);
+    EXPECT_EQ(c.queue[0].kind, Update::MarkRead);
+    EXPECT_EQ(c.queue[0].cycle, 1);
+    EXPECT_EQ(c.status("d"), "read");
+
+    std::vector<std::string> sent;
+    c.buildRequest(sent);
+    applyJson(c, reply({{"d", state(1, "read", 0.9, 4, "w1")}}), sent);
+    EXPECT_TRUE(c.queue.empty());
+    EXPECT_EQ(d().status, "read");
+  }
+}
+
+TEST_F(ClientTest, ReadLostWithItsCycleIsSentAgainInTheServersCycle) {
+  c.docs["d"] = DocState{2, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  const std::string json = reply({{"d", state(1, "reading", 0.5, 2, "other")}});
+  // Open, in an earlier cycle: left to the sync with the book closed.
+  applyJson(c, json, {}, {"d"});
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.status("d"), "read");
+
+  applyJson(c, json);
+  ASSERT_EQ(c.queue.size(), 2u);
+  for (const Update& u : c.queue) EXPECT_EQ(u.cycle, 1);
+  EXPECT_EQ(c.queue[0].position, pos(0.9));
+  EXPECT_EQ(c.queue[1].kind, Update::MarkRead);
+  EXPECT_EQ(c.status("d"), "read");
+}
+
+TEST_F(ClientTest, ReadIsNotSentAgainOverAnUnread) {
+  // Made here, and answered by this very reply.
+  c.docs["d"] = DocState{1, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  const std::string token = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(2, "unread", 0, 5, sent[0])}}, Tokens{{token, 2}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.status("d"), "unread");
+
+  // Made elsewhere.
+  c.docs["d"] = DocState{1, "read", 4, "w1", pos(0.9), "", "w1"};
+  applyJson(c, reply({{"d", state(2, "unread", 0, 5, "other")}}));
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.status("d"), "unread");
+}
+
+// Marked unread, then open during the sync, in a library without unread documents: the reply does not list it.
+TEST_F(ClientTest, UnreadOfAnUnlistedOpenDocumentIsNotUndone) {
+  c.docs["d"] = DocState{1, "read", 4, "w1", pos(0.9), "", "w1"};
+  c.held["d"] = "v1";
+  c.queueMarkUnread("d");
+  const std::string token = d().pendingCycleToken;
+  std::vector<std::string> sent;
+  c.buildRequest(sent);
+  applyJson(c, reply({}, Tokens{{token, 2}}), sent, {"d"});
+  EXPECT_EQ(c.status("d"), "unread");
+
+  c.queueSetPosition("d", pos(0.2));
+  c.buildRequest(sent);
+  applyJson(c, reply({{"d", state(2, "reading", 0.2, 6, sent[0])}}), sent);
+  EXPECT_TRUE(c.queue.empty());
+  EXPECT_EQ(c.status("d"), "reading");
+}
+
 TEST_F(ClientTest, RestoreAfterForeignPositionResendsApproximate) {
   reading();
   AdoptedState foreign = state(1, "reading", 0.7, 4, "other");

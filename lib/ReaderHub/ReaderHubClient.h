@@ -132,7 +132,9 @@ class ReaderHubClient {
  private:
   Update makeUpdate(const std::string& doc, const DocState& d, Update::Kind kind, const Position* position = nullptr);
   void adoptProtected(const std::string& doc, const std::string& file, const AdoptedState& s,
-                      const std::vector<std::string>& sentIds);
+                      const std::vector<std::string>& sentIds, bool marked);
+  // Once the server's state is adopted: queues the read mark again, in the server's cycle.
+  void resendRead(const std::string& doc);
   // The candidate is for `doc` at `rev`, and nothing since has moved the base or restarted the position.
   bool candidateValid(const std::string& doc, int64_t rev) const;
   void dropQueuedPositions(const std::string& doc, DocState& d);

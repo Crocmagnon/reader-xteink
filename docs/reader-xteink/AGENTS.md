@@ -457,7 +457,10 @@ format 4 since then; 1 to 3 still read, older firmware sets a format 4 file asid
 unread mark the restored server refused, because it is back at an earlier cycle, is sent again in that cycle with the
 pages read after it, under new ids (the server ignores an id it has seen). Log: `update refused by a restored server`. Not when the
 restored server no longer lists the document (read there, in an unread-only library): its cycle is unknown, and the mark
-is lost, without a log.
+is lost, without a log. A read mark the server had taken and no longer shows, in our cycle or an earlier one, is sent
+again in its cycle (an open book in an earlier cycle waits for the sync with the book closed): within a cycle the server
+never takes it back. Accepted: an unread made elsewhere after the restore, which reuses our cycle number, may be undone.
+Log: `read mark lost by a restored server`.
 
 Testing with reader-hub's local stack (`~/Projects/github.com/Crocmagnon/reader-hub/dev/stack`, `READER_HUB_REPO`
 to use another clone or worktree):

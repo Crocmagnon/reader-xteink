@@ -26,6 +26,11 @@ bool startedElsewhere(const DocState& d, const AdoptedState& s) {
   return s.cycle > d.cycle || (!pageRead && d.status == "unread" && s.status != "unread");
 }
 
+// reader-hub never takes a read mark back within a cycle: one it had taken and no longer shows was lost in a restore.
+bool isReadLost(const DocState& d, const AdoptedState& s) {
+  return d.status == "read" && s.status != "read" && s.cycle <= d.cycle;
+}
+
 }  // namespace
 
 Update ReaderHubClient::makeUpdate(const std::string& doc, const DocState& d, const Update::Kind kind,
@@ -188,6 +193,11 @@ bool ReaderHubClient::resendAfterRestore(const std::string& doc, DocState& d, co
   return ours;
 }
 
+void ReaderHubClient::resendRead(const std::string& doc) {
+  LOG_INF("RHUB", "%s: read mark lost by a restored server, sent again", doc.c_str());
+  queueMarkRead(doc);
+}
+
 bool ReaderHubClient::positionLanded(const std::string& doc, const int64_t rev) {
   const auto d = docs.find(doc);
   if (d == docs.end()) return false;
@@ -275,15 +285,17 @@ std::optional<PendingJump> ReaderHubClient::candidateJump(const std::string& doc
 }
 
 void ReaderHubClient::adoptProtected(const std::string& doc, const std::string& file, const AdoptedState& s,
-                                     const std::vector<std::string>& sentIds) {
+                                     const std::vector<std::string>& sentIds, const bool marked) {
   const auto it = docs.find(doc);
   if (it == docs.end()) return;
   DocState& d = it->second;
   if (s.cycle != d.cycle || !d.pendingCycleToken.empty()) return;
   const bool theirs = startedElsewhere(d, s);
+  const bool readLost = !marked && isReadLost(d, s);
   if (std::none_of(queue.begin(), queue.end(), [&](const Update& u) { return u.documentId == doc && isStatus(u); })) {
     d.status = s.status;
   }
+  if (readLost) resendRead(doc);
   // The open book's page, queued when it closes, must not pass for current either.
   if (isRestored(d, s)) {
     resendAfterRestore(doc, d, s, theirs);
@@ -358,6 +370,11 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
   result.accepted = true;
   candidate.reset();
 
+  // Documents with a mark made here that this reply may answer: their status there is not a loss.
+  std::set<std::string> marked;
+  for (const Update& u : queue) {
+    if (isStatus(u)) marked.insert(u.documentId);
+  }
   dropAnswered(reply, sentIds);
   // A save the reply answers is done, accepted or refused; one queued since stays.
   saves.erase(std::remove_if(saves.begin(), saves.end(),
@@ -382,6 +399,8 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     const auto t = tokens.find(d.pendingCycleToken);
     if (!d.pendingCycleToken.empty() && t != tokens.end()) {
       d.cycle = t->second;
+      // The reply may not list an open document: the status of the cycle before must not stay.
+      d.status = "unread";
       d.pendingCycleToken.clear();
     }
   }
@@ -392,7 +411,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     const std::string& file = documents[i].file;
     if (protectedDocs.count(id)) {
       // The position, its revision and the base are the reader's until the book closes.
-      adoptProtected(id, file, reply.states[i], sentIds);
+      adoptProtected(id, file, reply.states[i], sentIds, marked.count(id) > 0);
       continue;
     }
     const auto h = held.find(id);
@@ -409,6 +428,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
 
     const bool restored = isRestored(d, s);
     const bool theirs = !statusQueued && startedElsewhere(d, s);
+    const bool readLost = !marked.count(id) && isReadLost(d, s);
     bool ours = false;
     // Before d.cycle is adopted: an earlier cycle there changes how ours is sent.
     if (restored) ours = resendAfterRestore(id, d, s, theirs);
@@ -420,6 +440,7 @@ ApplyResult ReaderHubClient::applyReply(ManifestReader& reply, const std::vector
     } else {
       d.cycle = std::min(d.cycle, s.cycle);
     }
+    if (readLost) resendRead(id);
 
     const bool ownWrite = !d.lastWriteId.empty() && s.positionWriteId == d.lastWriteId;
     // CrossPoint keeps its progress per file path: it stands for the server's position only in the
