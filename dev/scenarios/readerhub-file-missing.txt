@@ -1,0 +1,11 @@
+# One file answered 404 (READER_HUB_URL on dev/slow_proxy.py <stack url> missing, SIM_LANGUAGE=FR, fresh SD):
+# the sync succeeds, says one document is left to download, and the daily update check runs.
+0:WAIT:Entering activity: Home
+500:DOWN
+1100:ENTER
+0:WAIT:Entering activity: ReaderHub
+0:WAIT:sync outcome: ok
+0:WAIT:status line: Synchronisé à \d+ h \d+, 1 à télécharger
+500:SHOT
+0:WAIT:firmware check: HTTP
+800:QUIT

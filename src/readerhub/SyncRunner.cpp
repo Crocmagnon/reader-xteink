@@ -82,12 +82,15 @@ class Sha256 {
 #endif
 };
 
+// Withheld: answeredWithoutTheFile(). Failed: the connection, the token or the card.
+enum class Download { Kept, Withheld, Failed };
+
 // GET the file into its .part, then rename it, only once its size and sha256 are the manifest's.
-bool download(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& doc,
-              const std::string& version, int64_t size, const uint32_t timeoutMs, const StopCheck& stop) {
+Download download(freeink::SecureHttpClient& http, const HubConfig& config, const std::string& doc,
+                  const std::string& version, int64_t size, const uint32_t timeoutMs, const StopCheck& stop) {
   const std::string part = partPath(doc, version);
   HalFile file;
-  if (part.empty() || !Storage.openFileForWrite(TAG, part, file)) return false;
+  if (part.empty() || !Storage.openFileForWrite(TAG, part, file)) return Download::Failed;
   Sha256 sha;
   int64_t received = 0;
   bool written = true;
@@ -107,7 +110,8 @@ bool download(freeink::SecureHttpClient& http, const HubConfig& config, const st
       stop);
   written = file.close() && written;
   const bool complete = code == 200 && http.responseComplete() && written;
-  if (!complete || received != size || sha.hex() != version || !commitDownload(doc, version)) {
+  const bool intact = complete && received == size && sha.hex() == version;
+  if (!intact || !commitDownload(doc, version)) {
     if (stop()) {
       LOG_INF(TAG, "download of %s stopped, not kept", doc.c_str());
     } else {
@@ -117,9 +121,10 @@ bool download(freeink::SecureHttpClient& http, const HubConfig& config, const st
                 " of " + std::to_string(size) + " bytes");
     }
     Storage.remove(part.c_str());
-    return false;
+    const bool withheld = written && !intact && answeredWithoutTheFile(code, http.responseComplete());
+    return withheld ? Download::Withheld : Download::Failed;
   }
-  return true;
+  return Download::Kept;
 }
 
 // Up to `ms`, but no later than the deadline (0: none); at least 1 ms.
@@ -237,9 +242,10 @@ SyncOutcome exchange(const HubConfig& config, HubSession& session, const std::se
       fileSize = d->fileSize;
     }
     LOG_INF(TAG, "downloading %s (%lld bytes)", doc.c_str(), (long long)fileSize);
-    if (!download(*http, config, doc, version, fileSize, capped(HTTP_TIMEOUT_MS, deadline), stop)) {
+    const Download got = download(*http, config, doc, version, fileSize, capped(HTTP_TIMEOUT_MS, deadline), stop);
+    if (got != Download::Kept) {
       if (stop()) return SyncOutcome::Stopped;
-      failed = true;
+      failed = failed || got == Download::Failed;
       continue;
     }
     HubLock lock(session);

@@ -5,6 +5,7 @@ press Back during one. Prints the proxy's URL, then serves until killed.
   dev/slow_proxy.py <upstream-url> cut|norange
   dev/slow_proxy.py <upstream-url> sync [seconds, default 15]
   dev/slow_proxy.py <upstream-url> firmware <status>
+  dev/slow_proxy.py <upstream-url> missing
 With `sync`, the reply to POST /api/v1/sync is held instead, the server having taken the request (files are not
 held), for the elapsed counter or a sync cut short.
 With `cut`, nothing is held: a firmware download (/api/v1/firmware/<sha256>) without a Range header gets its
@@ -12,6 +13,7 @@ headers and half its body, then the connection closes; requests with a Range pas
 same way, then ignores the Range: 200 and the whole file, as a server without Range support. Both are logged on
 stderr ("cut ...", "range ...").
 With `firmware`, nothing is held and GET /api/v1/firmware/latest is answered with that status.
+With `missing`, nothing is held and the first file asked for is answered 404, each time; the others pass.
 """
 import re, sys, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,13 +23,21 @@ NORANGE = sys.argv[2:3] == ["norange"]
 CUT = NORANGE or sys.argv[2:3] == ["cut"]
 SYNC = sys.argv[2:3] == ["sync"]
 FIRMWARE_STATUS = int(sys.argv[3]) if sys.argv[2:3] == ["firmware"] else None
-DELAY = 0.0 if CUT or SYNC or FIRMWARE_STATUS else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
+MISSING = sys.argv[2:3] == ["missing"]
+DELAY = 0.0 if CUT or SYNC or FIRMWARE_STATUS or MISSING else float(sys.argv[2]) if len(sys.argv) > 2 else 3.0
 SYNC_DELAY = float(sys.argv[3]) if SYNC and len(sys.argv) > 3 else 15.0
 FIRMWARE = re.compile(r"/api/v1/firmware/[0-9a-f]{64}$")
 
 
 class Proxy(BaseHTTPRequestHandler):
+    missing = None  # the file answered 404
+
     def forward(self):
+        if MISSING and self.path.startswith("/api/v1/files/"):
+            Proxy.missing = Proxy.missing or self.path
+            if self.path == Proxy.missing:
+                self.send_error(404)
+                return
         if FIRMWARE_STATUS and self.path.startswith("/api/v1/firmware/latest"):
             self.send_error(FIRMWARE_STATUS)
             return

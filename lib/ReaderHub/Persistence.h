@@ -60,6 +60,10 @@ const char* outcomeCode(SyncOutcome outcome);
 std::optional<SyncOutcome> outcomeFromCode(std::string_view code);
 // How a join that did not connect ended: Stopped when a stop was asked, else Offline, the deadline included.
 SyncOutcome joinEnded(bool stopAsked);
+// A file download that brought no file: whether reader-hub answered without giving it (an error status, or a whole
+// body that is not the file). The sync then stays Ok, the file left to download. False for a lost or cut connection
+// and a refused token, which fail it. status: sendRequest()'s, negative without a reply.
+bool answeredWithoutTheFile(int status, bool complete);
 
 // Bump when the layout below changes: an older reader then reports WrongVersion rather than
 // misreading, and the storage layer sets the file aside.

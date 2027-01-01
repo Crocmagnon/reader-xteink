@@ -53,6 +53,10 @@ void recordAdoption(SyncStatus& status, const int64_t now, const bool downloads,
 
 SyncOutcome joinEnded(const bool stopAsked) { return stopAsked ? SyncOutcome::Stopped : SyncOutcome::Offline; }
 
+bool answeredWithoutTheFile(const int status, const bool complete) {
+  return status > 0 && status != 401 && status != 403 && (status != 200 || complete);
+}
+
 const char* outcomeCode(const SyncOutcome outcome) {
   switch (outcome) {
     case SyncOutcome::Ok:
