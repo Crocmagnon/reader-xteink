@@ -84,7 +84,7 @@ Cross-repository tracking of the reader-hub ecosystem (deployments, permissions,
   requires it by its own name, `e2e`.
   Before the scenarios it plays reader-hub's shared sync cases (`test/reader_hub/SharedCasesTest.cpp`, in the host
   target `ReaderHubTest`); that test is skipped unless `READER_HUB_REPO` names a reader-hub checkout.
-- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: the `clang-format` version in `ci.yml` and the `pillow` version in `reader-xteink-e2e.yml` are updated by hand.
+- Renovate (`renovate.json`) updates, monthly, the actions of `ci.yml`, `reader-xteink-release.yml` and `reader-xteink-e2e.yml` and the tool versions they pin; actions are pinned by commit digest (the version in a comment). Nothing else: among others, the exact versions (`==` or a tag) in their `pip install` commands are updated by hand: PlatformIO Core (pioarduino's, in the three files: keep them the same), `clang-format` in `ci.yml`, `pillow` in `reader-xteink-e2e.yml`.
 
 ## Hidden features
 
