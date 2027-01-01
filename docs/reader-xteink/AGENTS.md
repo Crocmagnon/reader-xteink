@@ -270,7 +270,9 @@ Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD in
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
 `settings.json` selecting that UI language.
 
-`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive`, `highlight-delete` and `sim-plugins`.
+`mise run smoke-sim` runs `smoke`, `menus`, `usb-drive`, `highlight-delete` and `sim-plugins`. These tasks,
+`sim-footnotes` and `sim-dictionaries` are `dev/e2e_noserver.py`, which CI runs whole as the `no-server` group of
+`dev/e2e_readerhub.py` (no reader-hub stack): a new scenario that needs no server goes there.
 
 `mise run check-scenarios` (CI runs it too, job `unit-tests`) fails on a scenario that nothing runs, `fail` apart: name
 it as `scenarios/<name>.txt` in the `run` of a `mise.toml` task or in a function of `dev/e2e_*.py` that `GROUPS` or a
@@ -481,7 +483,7 @@ to use another clone or worktree):
   `READER_HUB_REPO=<clone or worktree> mise run e2e-readerhub`. Without mise and Nix, on a Linux host with PlatformIO
   Core, gcc, the SDL2, OpenSSL and curl headers, Go and Docker, and this repository's submodules:
   `E2E_HOST=1 READER_HUB_REPO=<clone> python3 dev/e2e_readerhub.py sim` (builds the simulator itself; what CI runs).
-  `E2E_JOBS=<n>` runs at most n groups at once. Each has its own stack, which it starts and stops
+  `E2E_JOBS=<n>` runs at most n groups at once. Each but `no-server` has its own stack, which it starts and stops
   (`STACK_RUN`,
   Crocmagnon/reader-hub#132; a stack already running is neither used nor touched), and its own output,
   `dev/out/e2e/<group>/`: `run.log`, `sim/<scenario>/`. One run at a time per worktree. All the groups:
@@ -492,7 +494,7 @@ to use another clone or worktree):
   - The scenarios of a group follow each other: they share the book's position and status on the server, and some start
     from the card another left. A new scenario goes in a group that leaves what it needs, or in a new one; keep the
     longest group short, the suite lasts as long as it does.
-- What it runs. `journey` group: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues
+- What it runs. `no-server` group: the scenarios that need no reader-hub (`dev/e2e_noserver.py`). `journey` group: `readerhub-e2e` (sync, open Three Stories from Livres, three pages, Back queues
   `set_position`, Sync sends it; other groups start with it too, for its card; the script checks `POST /api/v1/sync`
   with the device token, `held` empty and no updates, shows the book `reading`
   at the device's spine and fraction), `readerhub-sleep` (on a copy of that SD with another book's file removed: the

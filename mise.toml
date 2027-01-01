@@ -42,37 +42,23 @@ run = "mise run shell -- python3 dev/sim.py run"
 
 [tasks.sim-footnotes]
 description = "Footnote popup scenario on a seed SD with dev/sd/ plus footnotes.epub (dev/make_footnotes_epub.py)"
-run = [
-  "mise run shell -- python3 dev/make_footnotes_epub.py",
-  "SIM_SD_SEED=dev/out/seed-footnotes mise run sim-run dev/scenarios/footnotes.txt",
-]
+depends = ["sim-build"]
+run = "python3 dev/e2e_noserver.py footnotes"
 
 [tasks.sim-plugins]
 description = "A plugin left on the card does not run: dev/sd/ plus dev/plugin-sd/, then no plugin line in the log"
-run = [
-  "rm -rf dev/out/seed-plugin && mkdir -p dev/out && cp -r dev/sd dev/out/seed-plugin && cp -r dev/plugin-sd/. dev/out/seed-plugin/",
-  "SIM_SD_SEED=dev/out/seed-plugin mise run sim-run dev/scenarios/plugin-on-card.txt",
-  "! grep -E 'PEVT|PHTP|Joining|wifi on' dev/out/sim/plugin-on-card/log.txt",
-  "cmp dev/plugin-sd/.plugins/probe/events.jsonl dev/out/sim/plugin-on-card/sd/.plugins/probe/events.jsonl",
-]
+depends = ["sim-build"]
+run = "python3 dev/e2e_noserver.py plugins"
 
 [tasks.sim-dictionaries]
 description = "Dictionary per book language, list menu then toolbar, on generated seed SDs (dev/make_dictionaries_sd.py)"
-run = [
-  "python3 dev/make_dictionaries_sd.py",
-  "SIM_SD_SEED=dev/out/seed-dictionaries mise run sim-run dev/scenarios/dictionaries.txt",
-  "SIM_SD_SEED=dev/out/seed-dictionaries-toolbar mise run sim-run dev/scenarios/dictionaries-toolbar.txt",
-]
+depends = ["sim-build"]
+run = "python3 dev/e2e_noserver.py dictionaries"
 
 [tasks.smoke-sim]
 description = "Simulator smoke: read a book and turn a page, walk the menus (hidden entries stay out), a plugin on the card stays idle"
-run = [
-  "mise run sim-run dev/scenarios/smoke.txt",
-  "mise run sim-run dev/scenarios/menus.txt",
-  "mise run sim-run dev/scenarios/usb-drive.txt",
-  "mise run sim-run dev/scenarios/highlight-delete.txt",
-  "mise run sim-plugins",
-]
+depends = ["sim-build"]
+run = "python3 dev/e2e_noserver.py smoke plugins"
 
 [tasks.emu-install]
 description = "Download, checksum-verify and unpack the pinned eink-qemu (.cache/eink-qemu/0.9.3/)"
