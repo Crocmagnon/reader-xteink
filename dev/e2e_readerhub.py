@@ -3,7 +3,8 @@
 ~/Projects/github.com/Crocmagnon/reader-hub; its dev/stack). Use through mise:
   mise run e2e-readerhub [group...]  simulator, all groups (GROUPS, at the end) or the named ones, side by side, each
                                      on its own stack; checks the server and the card's sync.log. Output of a group:
-                                     dev/out/e2e/<group>/ (run.log, sim/<scenario>/)
+                                     dev/out/e2e/<group>/ (run.log, sim/<scenario>/). The `no-server` group
+                                     (dev/e2e_noserver.py) has no stack.
   E2E_HOST=1 python3 dev/e2e_readerhub.py sim [group...]
                                      the same with the host's toolchain instead of mise and Nix (CI): pio, gcc, SDL2,
                                      OpenSSL and curl headers
@@ -14,16 +15,15 @@ E2E_JOBS=<n> runs at most n groups at once.
 import contextlib, fcntl, hashlib, json, os, re, shutil, signal, socket, struct, subprocess, sys, time, urllib.error, uuid, zipfile, zlib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = Path(os.environ.get("E2E_OUT") or ROOT / "dev/out")
+import e2e_noserver
+from e2e_noserver import HOST, OUT, ROOT, sim
+
 STACK = Path(os.environ.get("READER_HUB_REPO", Path.home() / "Projects/github.com/Crocmagnon/reader-hub")) / "dev/stack"
 sys.path.insert(0, str(STACK))
 sys.stdout.reconfigure(line_buffering=True)  # in order with the children's output
 import stack  # noqa: E402  reader-hub's helpers: its device API and the sources' APIs
 
 BOOK = "Three Stories"
-HOST = os.environ.get("E2E_HOST") == "1"
-SHELL = [] if HOST else ["mise", "run", "shell", "--"]
 
 
 def stack_up() -> bool:
@@ -54,15 +54,6 @@ def manifest_doc(title):
     m = stack.hub_sync()
     assert m["complete"] and m["count"] == len(m["documents"]), "manifest incomplete"
     return next((d for d in m["documents"] if d["title"] == title), None)
-
-
-def sim(scenario, env, **extra):
-    """One simulator scenario through mise's toolchain shell; returns its log."""
-    name = Path(scenario).stem
-    print(f"--- {name}")
-    subprocess.run([*SHELL, "python3", "dev/sim.py", "run", scenario], cwd=ROOT, check=True,
-                   env={**os.environ, **env, "SIM_OUT": str(OUT / "sim"), **extra})
-    return (OUT / f"sim/{name}/log.txt").read_text()
 
 
 @contextlib.contextmanager
@@ -1047,6 +1038,10 @@ def links(env):
     e2e_linkmenu.run(env)
 
 
+def no_server(env):
+    e2e_noserver.main([])
+
+
 def emu_run(steps, env, seed):
     # eink-qemu's NAT (slirp) reaches the host's 127.0.0.1 at 10.0.2.2.
     # EMU_READER_HUB_URL: the emulator only, e.g. dev/tlstest.go's proxy (the simulator stays on plain http).
@@ -1101,11 +1096,14 @@ GROUPS = {"journey": journey, "offline": offline, "browse": browse, "triggers": 
           "view": view, "cache": cache_clear, "series": series, "sleep-band": sleep_band,
           "book-sync": book_sync, "book-question": book_question, "book-wake": book_wake,
           "book-annotations": book_annotations, "book-wake-during": book_wake_during, "position": position,
-          "downloads": downloads, "ota": ota, "links": links}
+          "downloads": downloads, "ota": ota, "links": links, "no-server": no_server}
 
 
 def group(name):
     """One group on its stack (STACK_RUN), in the process suite() starts for it."""
+    if GROUPS[name] is no_server:
+        no_server({})
+        return
     try:
         subprocess.run([str(STACK / "up.sh")], check=True, stdout=subprocess.DEVNULL)
         GROUPS[name](stack.read_env())
