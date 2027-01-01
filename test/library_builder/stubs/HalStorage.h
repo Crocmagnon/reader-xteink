@@ -24,6 +24,7 @@ inline int failWrite = -1;
 inline int shortWrite = -1;
 inline int failTruncate = -1;
 inline int failRename = -1;
+inline bool failBackupRemoval = false;  // the next replaceFile() cannot remove its backup
 inline int failAlloc = -1;
 inline std::string failClosePath;
 inline std::string failWritePath;
@@ -66,6 +67,7 @@ inline void reset() {
   shortWrite = -1;
   failTruncate = -1;
   failRename = -1;
+  failBackupRemoval = false;
   failAlloc = -1;
   failClosePath.clear();
   failWritePath.clear();
@@ -274,6 +276,12 @@ class HalStorage {
     const bool had = exists(to);
     if (had && !rename(to, backup.c_str())) return false;
     if (!rename(from, to)) return false;
+    if (had && fake::failBackupRemoval) {  // as SDCardManager: the backup wins over the file just moved
+      fake::failBackupRemoval = false;
+      remove(to);
+      rename(backup.c_str(), to);
+      return false;
+    }
     if (had) remove(backup.c_str());
     return true;
   }

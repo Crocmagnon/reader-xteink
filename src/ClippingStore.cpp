@@ -674,6 +674,11 @@ bool ClippingStore::moveStores(const std::string& from, const std::string& to) {
     LOG_ERR("CLIP", "Failed moving clipping deletions: %s", journal.c_str());
     return false;
   }
+  // The empty store first: replaceFile() puts its backup back over the moved one when the card refuses to remove it.
+  if (Storage.exists(target.c_str()) && !Storage.remove(target.c_str())) {
+    LOG_ERR("CLIP", "Failed removing the empty clipping file: %s", target.c_str());
+    return false;
+  }
   // The store last: an interrupted move is taken up again for as long as it is there.
   if (!Storage.replaceFile(source.c_str(), target.c_str())) {
     LOG_ERR("CLIP", "Failed moving clippings: %s", source.c_str());

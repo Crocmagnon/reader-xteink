@@ -130,11 +130,12 @@ struct Card {
 };
 
 // Cuts the power after each change to the card in turn: nothing is lost there, and the next run ends the job.
-void cutEverywhere(const Card& card) {
+void cutEverywhere(const Card& card, void (*prepare)() = nullptr) {
   int cuts = 0;
   for (;; cuts++) {
     SCOPED_TRACE("power cut after " + std::to_string(cuts) + " changes");
     card.write();
+    if (prepare) prepare();
     fake::powerLeft = cuts;
     readerhub::removeSupersededFile(OLD, NEW);
     const bool uncut = fake::powerLeft != 0;
@@ -195,14 +196,18 @@ TEST(HubAnnotations, InterruptedHighlightSaveIsCarried) {
 
 TEST(HubAnnotations, OntoAVersionWithItsHighlightsAllDeleted) {
   const Card card{{"one"}, {}, {}, {}};
-  card.write();
-  highlight(NEW, {"gone"});
-  {
+  const auto emptied = [] {
+    highlight(NEW, {"gone"});
     ClippingStore store;
     ASSERT_TRUE(store.loadForBook(NEW, "", "", "epub"));
     ASSERT_TRUE(store.removeClippingAt(0));
-  }
-  cutEverywhere(card);
+  };
+  card.write();
+  emptied();
+  fake::failBackupRemoval = true;
+  readerhub::removeSupersededFile(OLD, NEW);
+  EXPECT_EQ(merged(highlights(OLD), highlights(NEW)), Texts{"one"});
+  cutEverywhere(card, emptied);
 }
 
 TEST(HubAnnotations, SeveralOldVersions) {
