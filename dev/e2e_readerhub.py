@@ -871,8 +871,19 @@ def refused_token(env):
     print("refused token: said so, nothing downloaded")
 
 
+def update_refused(env):
+    """reader-hub's update errors each have their text."""
+    for status, text in (("503", "reader-hub prépare la mise à jour"), ("502", "reader-hub n.a pas pu joindre"),
+                         ("500", "Erreur de reader-hub")):
+        with slow_proxy(env["READER_HUB_URL"], "firmware", status) as url:
+            log = sim("dev/scenarios/readerhub-ota-refused.txt", env, READER_HUB_URL=url, SIM_LANGUAGE="FR")
+        assert f"firmware check: HTTP {status}" in log, f"{status}: the check did not get it"
+        assert re.search(rf"SCREEN: .*Échec de la mise à jour \| {text}", log), f"{status}: no {text!r}"
+
+
 def offline(env):
     refused_token(env)
+    update_refused(env)
     status_after_sleep(env)
     reset()
     seed = {"SIM_SD_SEED": str(read_book(env))}

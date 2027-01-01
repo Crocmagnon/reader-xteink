@@ -248,7 +248,9 @@ Scenarios (`dev/scenarios/`):
   `FIRMWARE_RELEASE_DIR` holding a dummy `2099.1.1` release (reader-hub's `dev/stack/README.md`) and reaches the
   offer screen with the size; `ota-uptodate` wants the stack started without it (the endpoint answers 404);
   `ota-unconfigured` wants `READER_HUB_URL` unset (the failure screen shows the configuration hint). The `ota` group
-  of `mise run e2e-readerhub` runs the three.
+  of `mise run e2e-readerhub` runs the three. `readerhub-ota-refused.txt` wants `READER_HUB_URL` on
+  `dev/slow_proxy.py <stack url> firmware <status>`: the `offline` group runs it for 503, 502 and 500 and checks each
+  text.
 
 Environment of `sim-run`: `SIM_SD_SEED=<dir>` copies that directory as the SD instead of `dev/sd/` (e.g. the SD an
 earlier run left in `dev/out/sim/<name>/sd`, to chain a sync after a cancelled one); `SIM_LANGUAGE=FR` writes a
@@ -448,7 +450,8 @@ to use another clone or worktree):
   footnote's `links.bin` in the book's cache: mark the book in progress unread from the list, reopen it, Back leaves it;
   the script checks closing queued no position and the server keeps it unread at the start), `readerhub-e2e-read` (on
   `readerhub-mark-new`'s SD: mark it read from the list, the automatic sync that follows sends it; the server no longer
-  lists it as not read and BookOrbit says read). `offline` group: `readerhub-book-status*` (below),
+  lists it as not read and BookOrbit says read). `offline` group: `readerhub-ota-refused` (503, 502, 500 from the
+  update check), `readerhub-book-status*` (below),
   `readerhub-offline` (on a new `readerhub-e2e` card, `READER_HUB_URL` on a closed port: "Serveur
   injoignable", a held book still opens and turns pages), `readerhub-home` (the same SD and port, the Home key's tap set
   to reader-hub: Home to the screen, from a document opened from the list, under its text
@@ -670,7 +673,9 @@ Settings, System, Check for updates installs reader-hub's latest firmware for th
 image streams from `GET /api/v1/firmware/<sha256>` (verified TLS, device token, resumed with a Range request after a
 cut) straight into the inactive slot; its size and SHA-256 are checked against the offer before `esp_ota_end`, and the
 boot slot switches only after that. Any failure aborts the slot write and keeps the running firmware: "Fichier corrompu"
-for a hash or size mismatch, "Mémoire insuffisante" below `HttpDownloader`'s TLS floor, "Jeton refusé" for a 401 or 403. The `[RHUB]` lines give the
+for a hash or size mismatch, "Mémoire insuffisante" below `HttpDownloader`'s TLS floor, "Jeton refusé" for a 401 or 403. At the check as at the download, a 503 says
+reader-hub is preparing the update, a 502 that it could not reach GitHub and a 500 that it failed; any other status
+or a cut is "Serveur injoignable". The `[RHUB]` lines give the
 internal heap before, at its lowest during (sampled at each chunk) and after the install.
 
 - `mise run emu-ota` (`dev/e2e_ota.py`): builds the base image (`OTA_BASE_VERSION`,

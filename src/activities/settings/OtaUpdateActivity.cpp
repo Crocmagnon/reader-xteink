@@ -170,7 +170,11 @@ void OtaUpdateActivity::render(RenderLock&&) {
   } else if (state == FAILED) {
     renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_UPDATE_FAILED), true, EpdFontFamily::BOLD);
     if (failedDetail != nullptr) {
-      renderer.drawCenteredText(UI_10_FONT_ID, top + height + metrics.verticalSpacing, failedDetail);
+      // reader-hub: its texts can be longer than the screen
+      const int y = top + height + metrics.verticalSpacing;
+      UITheme::drawCenteredWrappedText(
+          renderer, Rect{metrics.contentSidePadding, y, pageWidth - metrics.contentSidePadding * 2, pageHeight - y},
+          UI_10_FONT_ID, failedDetail, 3, true, EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::TOP);
     }
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
