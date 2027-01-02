@@ -3997,16 +3997,21 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     LOG_INF("NOTE", "%s: not a note link (%s)", href.c_str(), noteExtractStatusName(extracted));
     return false;
   }
+  // Unlike a marked-up footnote, a note without markup is never hidden from the chapter: when it cannot be shown, the
+  // link jumps to it.
+  const auto unavailable = [&showPopup, &backHref] {
+    if (!backHref.empty()) return false;
+    showPopup({});
+    return true;
+  };
   if (lowHeap) {
     LOG_ERR("NOTE", "%s: low heap for note extraction (%s, largest block %u)", href.c_str(),
             noteExtractStatusName(extracted), static_cast<unsigned>(ESP.getMaxAllocHeap()));
-    showPopup({});
-    return true;
+    return unavailable();
   }
   if (extracted != NoteExtractStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), noteExtractStatusName(extracted));
-    showPopup({});
-    return true;
+    return unavailable();
   }
 
   std::string imageKey = std::to_string(spineIndex) + "_" + id;
@@ -4021,8 +4026,7 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
       buildNotePages(renderer, epub, std::move(xhtml), spineHref, imageKey, viewportWidth, viewportHeight, notePages);
   if (built != NotePagesStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), notePagesStatusName(built));
-    showPopup({});
-    return true;
+    return unavailable();
   }
   LOG_INF("NOTE", "%s: opening note popup (%u bytes, %u pages)", href.c_str(), static_cast<unsigned>(xhtmlBytes),
           static_cast<unsigned>(notePages.size()));

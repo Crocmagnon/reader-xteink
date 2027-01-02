@@ -95,8 +95,9 @@ neither the reference nor the note. Such a target is a note when all hold:
 7. the back link has no letter ("1", "[1]", "*" or "↩" are fine; "Chapitre 1" would open a whole chapter in the popup).
 
 Marked-up notes win over this rule, and any other link jumps. The popup drops the back link's tag and keeps its text.
-These notes stay shown in the text flow. "Letters" are those of `isAlphabetic` (Latin and Cyrillic). The call is
-checked in the chapter's cached HTML (`<cache>/html/N.html`); without it the link jumps.
+These notes stay shown in the text flow, so the link jumps when the popup cannot open (too large, low memory).
+"Letters" are those of `isAlphabetic` (Latin and Cyrillic). The call is checked in the chapter's cached HTML
+(`<cache>/html/N.html`); without it the link jumps.
 
 **Reading the note.** From the tapped href, resolve the target spine file the way `navigateToHref` does (relative
 href → `epub->resolveHrefToSpineIndex`, `#id` alone → current spine item). Read that file's HTML (the inflated copy
