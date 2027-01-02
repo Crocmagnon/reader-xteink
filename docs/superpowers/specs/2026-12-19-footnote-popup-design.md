@@ -201,6 +201,9 @@ diagnose a book where the popup does not open.
 - Books without semantic markup: done only for a note that links back to its call (above). Still jumping: a note
   without a back link; a call anchored by an empty `<a id>` beside its link; notes in scripts other than Latin and
   Cyrillic.
+- A note without markup inside a container marked `footnotes` is hidden with it: if its popup cannot open, the link
+  jumps to the chapter's file without showing the note, as before.
+- A target that is not a block and follows a closed block inside its own block jumps, even if that block is a note.
 - A multi-paragraph note without markup whose id is on the first paragraph only shows that paragraph.
 - Use the book's stylesheet in the popup.
 - A spine file made only of footnotes becomes a blank page.

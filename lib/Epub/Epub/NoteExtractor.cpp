@@ -336,7 +336,7 @@ struct CallState {
   int anchorDepth = 0;
   int linkDepth = 0;
   bool anchored = false;
-  // The link's text; a longer one is no number.
+  // The link's text, each run of whitespace as one space; a longer one is no number.
   char text[32] = {};
   size_t textLength = 0;
   bool textOverflowed = false;
@@ -359,35 +359,30 @@ struct CallState {
     if (textOverflowed) return false;
     const char* p = text;
     const char* end = text + textLength;
-    const auto isBracket = [](char c) { return c == '(' || c == ')' || c == '[' || c == ']'; };
-    while (p < end) {
-      const size_t space = spaceLength(p, end);
-      if (space == 0 && !isBracket(*p)) break;
-      p += space ? space : 1;
-    }
-    while (p < end) {
-      if (end - p >= 2 && spaceLength(end - 2, end) == 2) {
-        end -= 2;
-      } else if (spaceLength(end - 1, end) == 1 || isBracket(end[-1])) {
-        end--;
-      } else {
-        break;
-      }
-    }
+    const auto isAround = [](char c) { return c == ' ' || c == '(' || c == ')' || c == '[' || c == ']'; };
+    while (p < end && isAround(*p)) ++p;
+    while (p < end && isAround(end[-1])) --end;
     if (p == end) return false;
     const bool digits = std::all_of(p, end, [](char c) { return c >= '0' && c <= '9'; });
     return digits || std::all_of(p, end, [](char c) { return c == '*'; });
   }
 
-  void onContent(const char* s, size_t len) {
-    if (linkDepth) {
-      if (len > sizeof(text) - textLength) {
+  void appendLinkText(const char* p, const char* end) {
+    while (p < end) {
+      const size_t space = spaceLength(p, end);
+      const char c = space ? ' ' : *p;
+      p += space ? space : 1;
+      if (space && textLength && text[textLength - 1] == ' ') continue;
+      if (textLength == sizeof(text)) {
         textOverflowed = true;
-      } else {
-        memcpy(text + textLength, s, len);
-        textLength += len;
+        return;
       }
+      text[textLength++] = c;
     }
+  }
+
+  void onContent(const char* s, size_t len) {
+    if (linkDepth) appendLinkText(s, s + len);
     if (blockHasLetters.empty() || !hasLetter(s, len)) return;
     blockHasLetters.back() = true;
     if (callLevel && blockHasLetters.size() >= callLevel) finish(true);
@@ -494,7 +489,8 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
 
   const bool parsed = parseFile(file, state.parser, state.finished, path);
   XML_ParserFree(state.parser);
-  if (!parsed) return NoteExtractStatus::Unreadable;
+  // The target is known not to be in a marked-up note: the link jumps, as it does for any other target.
+  if (!parsed) return state.found && state.candidate ? NoteExtractStatus::NotANote : NoteExtractStatus::Unreadable;
 
   if (state.status == NoteExtractStatus::Ok || state.status == NoteExtractStatus::TooLarge) {
     backHrefOut.swap(state.backHref);

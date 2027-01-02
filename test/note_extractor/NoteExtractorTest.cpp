@@ -328,6 +328,16 @@ TEST_F(NoteExtractorTest, UntaggedNoteMayBeDigitsOnly) {
   EXPECT_EQ(extract(noteDiv(std::string("<p>") + kBack + " ...</p>"), "n", out), NoteExtractStatus::NotANote);
 }
 
+TEST_F(NoteExtractorTest, UntaggedTargetStillJumpsWhenTheRestCannotBeParsed) {
+  std::string out;
+  EXPECT_EQ(extract("<section id=\"n\">\n<p><br></p></section>", "n", out), NoteExtractStatus::NotANote);
+  EXPECT_EQ(extract(noteDiv(std::string("<p>") + kBack + " Te<br>xt</p>"), "n", out), NoteExtractStatus::NotANote);
+  EXPECT_TRUE(out.empty());
+  EXPECT_TRUE(backHref.empty());
+  EXPECT_EQ(extract("<aside epub:type=\"footnote\" id=\"n\"><p>Te<br>xt</p></aside>", "n", out),
+            NoteExtractStatus::Unreadable);
+}
+
 TEST_F(NoteExtractorTest, UntaggedBodyIsNotATargetBlock) {
   std::string out;
   EXPECT_EQ(extract("<a id=\"n\" href=\"#ap\">1</a> Text", "n", out), NoteExtractStatus::NotANote);
@@ -403,6 +413,13 @@ TEST_F(NoteExtractorTest, CallTextMustBeANumber) {
   EXPECT_FALSE(numberedCall(call("1*")));
   EXPECT_FALSE(numberedCall(call("12a")));
   EXPECT_FALSE(numberedCall(call(std::string(100, '1'))));
+}
+
+TEST_F(NoteExtractorTest, CallTextMayBeIndented) {
+  const std::string indent = "\n" + std::string(40, ' ');
+  EXPECT_TRUE(numberedCall(call(indent + "<sup>[1]</sup>" + indent)));
+  EXPECT_TRUE(numberedCall(call("&#160;( 12 )&#160;")));
+  EXPECT_FALSE(numberedCall(call("1" + indent + "2")));
 }
 
 TEST_F(NoteExtractorTest, CallAnchorAroundOrInsideTheLink) {

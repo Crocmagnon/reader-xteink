@@ -3997,8 +3997,8 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
     LOG_INF("NOTE", "%s: not a note link (%s)", href.c_str(), noteExtractStatusName(extracted));
     return false;
   }
-  // Unlike a marked-up footnote, a note without markup is never hidden from the chapter: when it cannot be shown, the
-  // link jumps to it.
+  // Unlike a marked-up footnote, a note without markup stays shown in the chapter: when the popup cannot open, the link
+  // jumps to it.
   const auto unavailable = [&showPopup, &backHref] {
     if (!backHref.empty()) return false;
     showPopup({});
