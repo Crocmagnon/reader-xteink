@@ -3973,22 +3973,45 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
   }
 
   std::string xhtml;
-  const NoteExtractStatus extracted = extractNote(notePath, id.c_str(), lowHeap ? 0 : MAX_NOTE_BYTES, xhtml);
+  std::string backHref;
+  const NoteExtractStatus extracted = extractNote(notePath, id.c_str(), lowHeap ? 0 : MAX_NOTE_BYTES, xhtml, backHref);
+  // A note without markup counts only when its back link leads to a numbered call in the chapter being read.
+  const char* unverified = nullptr;
+  if (!backHref.empty()) {
+    const auto backHashPos = backHref.find('#');
+    const int backSpineIndex = backHref[0] == '#' ? spineIndex : epub->resolveHrefToSpineIndex(backHref);
+    const std::string callPath =
+        spineIndex == currentSpineIndex ? notePath : htmlDir + "/" + std::to_string(currentSpineIndex) + ".html";
+    if (backHashPos == std::string::npos || backSpineIndex != currentSpineIndex) {
+      unverified = "back link does not lead to this chapter";
+    } else if (!isNumberedCall(callPath, backHref.c_str() + backHashPos + 1, href.c_str())) {
+      unverified = "back link does not lead to a numbered call";
+    }
+  }
   if (temporary) Storage.remove(notePath.c_str());
+  if (unverified) {
+    LOG_INF("NOTE", "%s: not a note link (%s)", href.c_str(), unverified);
+    return false;
+  }
   if (extracted == NoteExtractStatus::NotANote || extracted == NoteExtractStatus::IdNotFound) {
     LOG_INF("NOTE", "%s: not a note link (%s)", href.c_str(), noteExtractStatusName(extracted));
     return false;
   }
+  // Unlike a marked-up footnote, a note without markup stays shown in the chapter: when the popup cannot open, the link
+  // jumps to it.
+  const auto unavailable = [&showPopup, &backHref] {
+    if (!backHref.empty()) return false;
+    showPopup({});
+    return true;
+  };
   if (lowHeap) {
     LOG_ERR("NOTE", "%s: low heap for note extraction (%s, largest block %u)", href.c_str(),
             noteExtractStatusName(extracted), static_cast<unsigned>(ESP.getMaxAllocHeap()));
-    showPopup({});
-    return true;
+    return unavailable();
   }
   if (extracted != NoteExtractStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), noteExtractStatusName(extracted));
-    showPopup({});
-    return true;
+    return unavailable();
   }
 
   std::string imageKey = std::to_string(spineIndex) + "_" + id;
@@ -4003,8 +4026,7 @@ bool EpubReaderActivity::openNotePopup(const std::string& href) {
       buildNotePages(renderer, epub, std::move(xhtml), spineHref, imageKey, viewportWidth, viewportHeight, notePages);
   if (built != NotePagesStatus::Ok) {
     LOG_INF("NOTE", "%s: note unavailable (%s)", href.c_str(), notePagesStatusName(built));
-    showPopup({});
-    return true;
+    return unavailable();
   }
   LOG_INF("NOTE", "%s: opening note popup (%u bytes, %u pages)", href.c_str(), static_cast<unsigned>(xhtmlBytes),
           static_cast<unsigned>(notePages.size()));

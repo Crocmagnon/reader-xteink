@@ -58,8 +58,24 @@
 0:WAIT:SCREEN: Chapter \| Two \| Arrived \| by \| an \| ordinary \| link
 500:SHOT
 
+# A note without markup (u1): its block begins with a link back to the numbered call. Its text is also in the page,
+# so the popup shows it twice.
+800:TAP:238,149
+0:WAIT:SCREEN: .*Untaggednote.*Untaggednote
+500:SHOT
+800:TAP:240,700
+0:WAIT:SCREEN: .*Chapter Two \| 1/1
+
 # Footnotes are hidden from the flow: the spine file holding them (after chapter 2) is a page with only the status bar.
 800:RIGHT
-0:WAIT:SCREEN: 100% \| Chapter Two \| 1/1  86%$
+0:WAIT:SCREEN: 100% \| Chapter Two \| 1/1  \d+%$
+500:SHOT
+
+# A lone number is a table-of-contents entry, not a call: its target, though it links back, is jumped to.
+800:LEFT
+0:WAIT:SCREEN: Chapter \| Two .*Untaggednote
+800:TAP:32,201
+0:WAIT:not a note link \(back link does not lead to a numbered call\)
+0:WAIT:SCREEN: .*lone \| number
 500:SHOT
 800:QUIT

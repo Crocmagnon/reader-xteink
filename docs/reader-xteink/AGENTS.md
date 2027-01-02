@@ -181,7 +181,8 @@ Scenarios (`dev/scenarios/`):
 - `footnotes.txt`: the footnote popup; run it with `mise run sim-footnotes` (a seed SD of `dev/sd/` plus `footnotes.epub`
   made by `dev/make_footnotes_epub.py`, needs Pillow; the book is not kept in `dev/sd/`): a note in
   another file, in the same file, a long one paged by swipe and button, one with an image, an endnote, an ordinary link
-  that still jumps, and the hidden notes page.
+  that still jumps, a note without markup, the hidden notes page, and a lone number that jumps although its target
+  links back.
 - `dictionaries.txt`, `dictionaries-toolbar.txt`: the dictionary per book language, list menu then toolbar; run them
   with `mise run sim-dictionaries`, whose seed SDs (`dev/make_dictionaries_sd.py`, not kept in `dev/sd/`) hold two
   French books, an English one and two dictionaries defining the same word; the French one's `.syn` also makes it a

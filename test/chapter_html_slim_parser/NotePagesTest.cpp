@@ -97,7 +97,8 @@ TEST_F(NotePagesTest, ExtractedFootnoteSurvivesLayout) {
       "<section epub:type=\"footnotes\"><aside epub:type=\"footnote\" id=\"n1\">"
       "<p>1. Lire <i>Chaos</i>, roman.</p></aside></section>");
   std::string xhtml;
-  ASSERT_EQ(extractNote(path, "n1", MAX_NOTE_BYTES, xhtml), NoteExtractStatus::Ok);
+  std::string backHref;
+  ASSERT_EQ(extractNote(path, "n1", MAX_NOTE_BYTES, xhtml, backHref), NoteExtractStatus::Ok);
   ASSERT_EQ(build(xhtml), NotePagesStatus::Ok);
   EXPECT_GE(wordStyleOf("Chaos"), 0);
 }
