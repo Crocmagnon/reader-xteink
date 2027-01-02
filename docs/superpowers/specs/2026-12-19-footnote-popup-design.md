@@ -81,6 +81,23 @@ that). The reference's own attributes (`noteref`) are not required: the target d
 the note but not the reference. The attribute name is literally `epub:type` (expat runs without namespaces,
 `ChapterHtmlSlimParser.cpp:3160`).
 
+**A note without markup** (issue [#194](https://github.com/Crocmagnon/reader-xteink/issues/194)). Many books mark
+neither the reference nor the note. Such a target is a note when all hold:
+
+1. the target's block (the target if it is a block, else its innermost block ancestor, never `body`) begins with a
+   link: its first non-whitespace content is an `<a href>`;
+2. that link (the back link) leads back to the call: it resolves to the chapter being read, and there the element with
+   its fragment as id is, contains, or is inside an `<a>` whose href is the tapped one;
+3. that call's text is a number (ASCII digits) or only asterisks, spaces and `()[]` around it ignored;
+4. the block around the call has letters (a lone number is a table-of-contents entry);
+5. the target's block is not a heading and holds none;
+6. the target's block has letters or ASCII digits outside the back link (a note may be just "1984.");
+7. the back link has no letter ("1", "[1]", "*" or "↩" are fine; "Chapitre 1" would open a whole chapter in the popup).
+
+Marked-up notes win over this rule, and any other link jumps. The popup drops the back link's tag and keeps its text.
+These notes stay shown in the text flow. "Letters" are those of `isAlphabetic` (Latin and Cyrillic). The call is
+checked in the chapter's cached HTML (`<cache>/html/N.html`); without it the link jumps.
+
 **Reading the note.** From the tapped href, resolve the target spine file the way `navigateToHref` does (relative
 href → `epub->resolveHrefToSpineIndex`, `#id` alone → current spine item). Read that file's HTML (the inflated copy
 `<cache>/html/N.html` when it exists, it survives render-setting changes; otherwise from the zip,
@@ -180,7 +197,10 @@ diagnose a book where the popup does not open.
 
 - A tall image in a note stays small in the popup: a full-screen view on tap if a real book needs it.
 - Active links in the popup (a note that refers to another note).
-- Books without semantic markup (a `<sup>` reference to an ordinary paragraph).
+- Books without semantic markup: done only for a note that links back to its call (above). Still jumping: a note
+  without a back link; a call anchored by an empty `<a id>` beside its link; notes in scripts other than Latin and
+  Cyrillic.
+- A multi-paragraph note without markup whose id is on the first paragraph only shows that paragraph.
 - Use the book's stylesheet in the popup.
 - A spine file made only of footnotes becomes a blank page.
 - A footnote no reference points to disappears from the text (hiding only referenced notes needs a book-wide pass).

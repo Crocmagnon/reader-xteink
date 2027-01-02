@@ -2,13 +2,17 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Utf8.h>
 #include <expat.h>
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <vector>
 
 #include "NoteMarkup.h"
 #include "htmlEntities.h"
+#include "hyphenation/HyphenationCommon.h"
 
 namespace {
 
@@ -18,8 +22,81 @@ constexpr char WRAPPER_CLOSE[] = "</body></html>";
 constexpr size_t WRAPPER_OPEN_BYTES = sizeof(WRAPPER_OPEN) - 1;
 constexpr size_t WRAPPER_BYTES = WRAPPER_OPEN_BYTES + sizeof(WRAPPER_CLOSE) - 1;
 
-// Streaming state: only the outermost note being read is buffered, and it is dropped as soon as it closes without
-// holding the target id.
+constexpr const char* HEADINGS[] = {"h1", "h2", "h3", "h4", "h5", "h6"};
+constexpr const char* BLOCKS[] = {"p",     "div", "li", "blockquote", "section", "article",
+                                  "aside", "dd",  "dt", "td",         "th"};
+
+template <size_t N>
+bool isOneOf(const char* name, const char* const (&names)[N]) {
+  return std::any_of(std::begin(names), std::end(names), [name](const char* n) { return strcmp(name, n) == 0; });
+}
+
+// ASCII whitespace or U+00A0 at `p`: its length in bytes, 0 for anything else.
+size_t spaceLength(const char* p, const char* end) {
+  if (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') return 1;
+  return end - p >= 2 && p[0] == '\xC2' && p[1] == '\xA0' ? 2 : 0;
+}
+
+bool isBlank(const char* p, const size_t len) {
+  const char* const end = p + len;
+  while (p < end) {
+    const size_t space = spaceLength(p, end);
+    if (space == 0) return false;
+    p += space;
+  }
+  return true;
+}
+
+// Expat hands over whole characters only, so a piece of text never ends inside one.
+bool hasLetter(const char* text, const size_t len) {
+  const auto* p = reinterpret_cast<const unsigned char*>(text);
+  const auto* const end = p + len;
+  while (p < end) {
+    if (isAlphabetic(utf8NextCodepoint(&p))) return true;
+  }
+  return false;
+}
+
+bool hasLetterOrDigit(const char* text, const size_t len) {
+  return std::any_of(text, text + len, [](const char c) { return c >= '0' && c <= '9'; }) || hasLetter(text, len);
+}
+
+// Decodes an entity expat does not know (HTML ones such as &nbsp; under an XHTML 1.1 DOCTYPE) from its default
+// handler. False when `text` is not an entity reference.
+bool decodeEntity(const char*& text, size_t& len) {
+  if (len < 3 || text[0] != '&' || text[len - 1] != ';') return false;
+  if (const char* utf8 = lookupHtmlEntity(text, len)) {
+    text = utf8;
+    len = strlen(utf8);
+  }
+  return true;
+}
+
+// Feeds `file` to the parser until its end or until `finished`. False on a read or parse error.
+bool parseFile(HalFile& file, XML_Parser parser, const bool& finished, const std::string& path) {
+  bool done = false;
+  while (!done && !finished) {
+    void* const buffer = XML_GetBuffer(parser, READ_CHUNK_BYTES);
+    if (!buffer) {
+      LOG_ERR("NOTE", "Out of memory reading %s", path.c_str());
+      return false;
+    }
+    const int length = file.read(buffer, READ_CHUNK_BYTES);
+    if (length < 0 || (length == 0 && file.available() > 0)) {
+      LOG_ERR("NOTE", "Read error in %s", path.c_str());
+      return false;
+    }
+    done = file.available() == 0;
+    if (XML_ParseBuffer(parser, length, done) == XML_STATUS_ERROR && !finished) {
+      LOG_ERR("NOTE", "Parse error in %s: %s", path.c_str(), XML_ErrorString(XML_GetErrorCode(parser)));
+      return false;
+    }
+  }
+  return true;
+}
+
+// Streaming state: only one element is buffered at a time, either the outermost marked-up note or a candidate for a
+// note without markup (the latest block still able to be one), dropped as soon as it cannot be the target's.
 struct ExtractState {
   XML_Parser parser = nullptr;
   const char* id = nullptr;
@@ -27,6 +104,14 @@ struct ExtractState {
 
   std::string note;
   bool capturing = false;
+  // The capture is a candidate without note markup.
+  bool candidate = false;
+  // Its first link, empty until met: any content before it ends the candidate.
+  std::string backHref;
+  // Depth of that link while it is open.
+  int backLinkDepth = 0;
+  // Letters or digits outside that link.
+  bool hasText = false;
   bool overflowed = false;
   bool found = false;
   int depth = 0;
@@ -106,12 +191,73 @@ struct ExtractState {
     append(">", 1);
   }
 
+  void startCapture(const XML_Char* name, const XML_Char** atts, bool isCandidate) {
+    resetCapture();
+    capturing = true;
+    candidate = isCandidate;
+    depth = 1;
+    droppedTag.push_back(false);
+    // One allocation for all the captures: appends never reallocate.
+    note.reserve(maxBytes + WRAPPER_BYTES);
+    append(WRAPPER_OPEN, WRAPPER_OPEN_BYTES);
+    appendStartTag(name, atts, /*dropNoteMarkers=*/true);
+  }
+
   void resetCapture() {
     note.clear();
     capturing = false;
+    candidate = false;
+    backHref.clear();
+    backLinkDepth = 0;
+    hasText = false;
     overflowed = false;
     depth = 0;
     droppedTag.clear();
+  }
+
+  // The candidate cannot be a note: drop it, and stop here if it holds the target.
+  void rejectCandidate() {
+    if (found) {
+      finish(NoteExtractStatus::NotANote);
+    } else {
+      resetCapture();
+    }
+  }
+
+  void onElement(const XML_Char* name, const XML_Char** atts) {
+    depth++;
+    bool dropTag = NoteMarkup::isBacklink(atts);
+    if (candidate && backHref.empty()) {
+      const char* href = strcmp(name, "a") == 0 ? NoteMarkup::attribute(atts, "href") : nullptr;
+      if (href && *href) {
+        backHref = href;
+        backLinkDepth = depth;
+        dropTag = true;
+      } else if (strcmp(name, "img") == 0 || strcmp(name, "image") == 0) {
+        rejectCandidate();
+        return;
+      }
+    }
+    droppedTag.push_back(dropTag);
+    if (!dropTag) appendStartTag(name, atts);
+  }
+
+  void onContent(const char* text, size_t len) {
+    if (candidate) {
+      if (backHref.empty()) {
+        if (!isBlank(text, len)) {
+          rejectCandidate();
+          return;
+        }
+      } else if (backLinkDepth == 0) {
+        if (!hasText) hasText = hasLetterOrDigit(text, len);
+      } else if (hasLetter(text, len)) {
+        // A link with words is not a number leading back: a contents entry or a bibliography.
+        rejectCandidate();
+        return;
+      }
+    }
+    appendText(text, len);
   }
 };
 
@@ -119,21 +265,19 @@ void XMLCALL onStart(void* userData, const XML_Char* name, const XML_Char** atts
   auto* s = static_cast<ExtractState*>(userData);
   if (s->finished) return;
 
-  if (s->capturing) {
-    const bool backlink = NoteMarkup::isBacklink(atts);
-    s->droppedTag.push_back(backlink);
-    if (!backlink) s->appendStartTag(name, atts);
-    s->depth++;
-  } else if (NoteMarkup::isNote(atts)) {
-    s->capturing = true;
-    s->depth = 1;
-    s->droppedTag.assign(1, false);
-    s->note.clear();
-    // One allocation for the whole capture: appends never reallocate.
-    s->note.reserve(s->maxBytes + WRAPPER_BYTES);
-    s->append(WRAPPER_OPEN, WRAPPER_OPEN_BYTES);
-    s->appendStartTag(name, atts, /*dropNoteMarkers=*/true);
+  const bool inNote = s->capturing && !s->candidate;
+  // The candidate holds the target: it is not replaced any more.
+  const bool keepCandidate = s->candidate && s->found;
+  if (!inNote && !keepCandidate && NoteMarkup::isNote(atts)) {
+    s->startCapture(name, atts, /*isCandidate=*/false);
+  } else if (!inNote && isOneOf(name, HEADINGS)) {
+    if (s->candidate) s->rejectCandidate();
+  } else if (!inNote && !keepCandidate && isOneOf(name, BLOCKS)) {
+    s->startCapture(name, atts, /*isCandidate=*/true);
+  } else if (s->capturing) {
+    s->onElement(name, atts);
   }
+  if (s->finished) return;
 
   const char* elementId = NoteMarkup::attribute(atts, "id");
   if (elementId && strcmp(elementId, s->id) == 0) {
@@ -146,6 +290,7 @@ void XMLCALL onEnd(void* userData, const XML_Char* name) {
   auto* s = static_cast<ExtractState*>(userData);
   if (s->finished || !s->capturing) return;
 
+  if (s->depth == s->backLinkDepth) s->backLinkDepth = 0;
   s->depth--;
   const bool dropped = s->droppedTag.back();
   s->droppedTag.pop_back();
@@ -158,6 +303,8 @@ void XMLCALL onEnd(void* userData, const XML_Char* name) {
   if (s->depth > 0) return;
   if (!s->found) {
     s->resetCapture();
+  } else if (s->candidate && (s->backHref.empty() || !s->hasText)) {
+    s->finish(NoteExtractStatus::NotANote);
   } else if (s->overflowed) {
     s->finish(NoteExtractStatus::TooLarge);
   } else {
@@ -167,21 +314,139 @@ void XMLCALL onEnd(void* userData, const XML_Char* name) {
 
 void XMLCALL onText(void* userData, const XML_Char* text, int len) {
   auto* s = static_cast<ExtractState*>(userData);
-  if (s->finished || !s->capturing || s->overflowed) return;
-  s->appendText(text, static_cast<size_t>(len));
+  if (s->finished || !s->capturing) return;
+  s->onContent(text, static_cast<size_t>(len));
 }
 
-// Entities expat does not know (HTML ones such as &nbsp; under an XHTML 1.1 DOCTYPE) arrive here.
 void XMLCALL onDefault(void* userData, const XML_Char* text, int len) {
   auto* s = static_cast<ExtractState*>(userData);
-  if (s->finished || !s->capturing || s->overflowed) return;
-  if (len < 3 || text[0] != '&' || text[len - 1] != ';') return;
-  const char* utf8 = lookupHtmlEntity(text, static_cast<size_t>(len));
-  if (utf8) {
-    s->appendText(utf8, strlen(utf8));
-  } else {
-    s->appendText(text, static_cast<size_t>(len));
+  if (s->finished || !s->capturing) return;
+  size_t length = static_cast<size_t>(len);
+  if (decodeEntity(text, length)) s->onContent(text, length);
+}
+
+// Looks for the call of a note without markup: the <a href> tied to the anchor id.
+struct CallState {
+  XML_Parser parser = nullptr;
+  const char* anchorId = nullptr;
+  const char* href = nullptr;
+
+  int depth = 0;
+  // Depth of the open anchor element and of the open <a href>, 0 when not open.
+  int anchorDepth = 0;
+  int linkDepth = 0;
+  bool anchored = false;
+  // The link's text; a longer one is no number.
+  char text[32] = {};
+  size_t textLength = 0;
+  bool textOverflowed = false;
+
+  // One bit per open block: whether it has letters so far.
+  std::vector<bool> blockHasLetters;
+  // Number of open blocks around the numbered call once met, 0 before.
+  size_t callLevel = 0;
+
+  bool finished = false;
+  bool matched = false;
+
+  void finish(bool result) {
+    matched = result;
+    finished = true;
+    XML_StopParser(parser, XML_FALSE);
   }
+
+  bool isNumber() const {
+    if (textOverflowed) return false;
+    const char* p = text;
+    const char* end = text + textLength;
+    const auto isBracket = [](char c) { return c == '(' || c == ')' || c == '[' || c == ']'; };
+    while (p < end) {
+      const size_t space = spaceLength(p, end);
+      if (space == 0 && !isBracket(*p)) break;
+      p += space ? space : 1;
+    }
+    while (p < end) {
+      if (end - p >= 2 && spaceLength(end - 2, end) == 2) {
+        end -= 2;
+      } else if (spaceLength(end - 1, end) == 1 || isBracket(end[-1])) {
+        end--;
+      } else {
+        break;
+      }
+    }
+    if (p == end) return false;
+    const bool digits = std::all_of(p, end, [](char c) { return c >= '0' && c <= '9'; });
+    return digits || std::all_of(p, end, [](char c) { return c == '*'; });
+  }
+
+  void onContent(const char* s, size_t len) {
+    if (linkDepth) {
+      if (len > sizeof(text) - textLength) {
+        textOverflowed = true;
+      } else {
+        memcpy(text + textLength, s, len);
+        textLength += len;
+      }
+    }
+    if (blockHasLetters.empty() || !hasLetter(s, len)) return;
+    blockHasLetters.back() = true;
+    if (callLevel && blockHasLetters.size() >= callLevel) finish(true);
+  }
+};
+
+void XMLCALL onCallStart(void* userData, const XML_Char* name, const XML_Char** atts) {
+  auto* s = static_cast<CallState*>(userData);
+  if (s->finished) return;
+  s->depth++;
+  if (isOneOf(name, BLOCKS) || isOneOf(name, HEADINGS)) s->blockHasLetters.push_back(false);
+
+  const char* href = strcmp(name, "a") == 0 ? NoteMarkup::attribute(atts, "href") : nullptr;
+  if (href && !s->linkDepth && strcmp(href, s->href) == 0) {
+    s->linkDepth = s->depth;
+    s->anchored = s->anchorDepth != 0;
+    s->textLength = 0;
+    s->textOverflowed = false;
+  }
+  const char* elementId = NoteMarkup::attribute(atts, "id");
+  if (elementId && strcmp(elementId, s->anchorId) == 0) {
+    s->anchorDepth = s->depth;
+    if (s->linkDepth) s->anchored = true;
+  }
+}
+
+void XMLCALL onCallEnd(void* userData, const XML_Char* name) {
+  auto* s = static_cast<CallState*>(userData);
+  if (s->finished) return;
+
+  if (s->depth == s->linkDepth) {
+    s->linkDepth = 0;
+    if (s->anchored) {
+      // No block around the call, or not a number: not a note's call.
+      if (!s->isNumber() || s->blockHasLetters.empty()) return s->finish(false);
+      s->callLevel = s->blockHasLetters.size();
+      if (s->blockHasLetters.back()) return s->finish(true);
+    }
+  }
+  if (s->depth == s->anchorDepth) s->anchorDepth = 0;
+  s->depth--;
+
+  if (!isOneOf(name, BLOCKS) && !isOneOf(name, HEADINGS)) return;
+  if (s->blockHasLetters.size() == s->callLevel) return s->finish(false);
+  const bool hasLetters = s->blockHasLetters.back();
+  s->blockHasLetters.pop_back();
+  if (hasLetters && !s->blockHasLetters.empty()) s->blockHasLetters.back() = true;
+}
+
+void XMLCALL onCallText(void* userData, const XML_Char* text, int len) {
+  auto* s = static_cast<CallState*>(userData);
+  if (!s->finished) s->onContent(text, static_cast<size_t>(len));
+}
+
+void XMLCALL onCallDefault(void* userData, const XML_Char* text, int len) {
+  auto* s = static_cast<CallState*>(userData);
+  if (s->finished) return;
+  size_t length = static_cast<size_t>(len);
+  if (decodeEntity(text, length)) s->onContent(text, length);
 }
 
 }  // namespace
@@ -202,8 +467,10 @@ const char* noteExtractStatusName(NoteExtractStatus status) {
   return "Unknown";
 }
 
-NoteExtractStatus extractNote(const std::string& path, const char* id, size_t maxBytes, std::string& xhtmlOut) {
+NoteExtractStatus extractNote(const std::string& path, const char* id, size_t maxBytes, std::string& xhtmlOut,
+                              std::string& backHrefOut) {
   xhtmlOut.clear();
+  backHrefOut.clear();
   if (!id || !*id) return NoteExtractStatus::IdNotFound;
 
   HalFile file;
@@ -225,33 +492,43 @@ NoteExtractStatus extractNote(const std::string& path, const char* id, size_t ma
   XML_SetCharacterDataHandler(state.parser, onText);
   XML_SetDefaultHandlerExpand(state.parser, onDefault);
 
-  bool done = false;
-  while (!done && !state.finished) {
-    void* const buffer = XML_GetBuffer(state.parser, READ_CHUNK_BYTES);
-    if (!buffer) {
-      LOG_ERR("NOTE", "Out of memory reading %s", path.c_str());
-      XML_ParserFree(state.parser);
-      return NoteExtractStatus::Unreadable;
-    }
-    const int length = file.read(buffer, READ_CHUNK_BYTES);
-    if (length < 0 || (length == 0 && file.available() > 0)) {
-      LOG_ERR("NOTE", "Read error in %s", path.c_str());
-      XML_ParserFree(state.parser);
-      return NoteExtractStatus::Unreadable;
-    }
-    done = file.available() == 0;
-    if (XML_ParseBuffer(state.parser, length, done) == XML_STATUS_ERROR && !state.finished) {
-      LOG_ERR("NOTE", "Parse error in %s: %s", path.c_str(), XML_ErrorString(XML_GetErrorCode(state.parser)));
-      XML_ParserFree(state.parser);
-      return NoteExtractStatus::Unreadable;
-    }
-  }
+  const bool parsed = parseFile(file, state.parser, state.finished, path);
   XML_ParserFree(state.parser);
+  if (!parsed) return NoteExtractStatus::Unreadable;
 
+  if (state.status == NoteExtractStatus::Ok || state.status == NoteExtractStatus::TooLarge) {
+    backHrefOut.swap(state.backHref);
+  }
   if (state.status == NoteExtractStatus::Ok) {
     state.note += WRAPPER_CLOSE;
     // Handed over, not copied: a copy would allocate while the reserve is still held, and a failed allocation aborts.
     xhtmlOut.swap(state.note);
   }
   return state.status;
+}
+
+bool isNumberedCall(const std::string& path, const char* anchorId, const char* href) {
+  if (!anchorId || !*anchorId || !href || !*href) return false;
+
+  HalFile file;
+  if (!Storage.openFileForRead("NOTE", path, file)) {
+    LOG_ERR("NOTE", "Cannot open %s", path.c_str());
+    return false;
+  }
+
+  CallState state;
+  state.anchorId = anchorId;
+  state.href = href;
+  state.parser = XML_ParserCreate(nullptr);
+  if (!state.parser) {
+    LOG_ERR("NOTE", "Cannot create parser");
+    return false;
+  }
+  XML_SetUserData(state.parser, &state);
+  XML_SetElementHandler(state.parser, onCallStart, onCallEnd);
+  XML_SetCharacterDataHandler(state.parser, onCallText);
+  XML_SetDefaultHandlerExpand(state.parser, onCallDefault);
+  const bool parsed = parseFile(file, state.parser, state.finished, path);
+  XML_ParserFree(state.parser);
+  return parsed && state.matched;
 }

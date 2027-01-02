@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes the SD seed of the footnotes scenario: a copy of dev/sd/ plus footnotes.epub, an EPUB 3 with every kind of
-note reference the footnote popup handles, in dev/out/seed-footnotes/. Not kept in dev/sd/, whose single book the
-other scenarios assume. Run by `mise run sim-footnotes`; needs Pillow for the note image.
+note reference the footnote popup handles (and a lone number that must jump), in dev/out/seed-footnotes/. Not kept in
+dev/sd/, whose single book the other scenarios assume. Run by `mise run sim-footnotes`; needs Pillow for the note image.
 """
 import io
 import shutil
@@ -33,11 +33,15 @@ CHAP1 = HEAD.format(t="Chapter One") + f"""
 <p>Fifth reference<a epub:type="noteref" href="endnotes.xhtml#e1">5</a> opens an endnote.</p>
 <p>An <a href="chap2.xhtml#c2">ordinary link</a> to the next chapter.</p>
 <aside epub:type="footnote" role="doc-footnote" id="n2"><p>p.&#160;12 Betanote same file.</p></aside>
+<p id="t1"><a href="chap2.xhtml#t1-call">7</a>. Target of a lone number.</p>
 """ + TAIL
 
 CHAP2 = HEAD.format(t="Chapter Two") + """
 <h1 id="c2">Chapter Two</h1>
 <p>Arrived by an ordinary link.</p>
+<p>Sixth reference<a href="chap2.xhtml#u1" id="u1-call">6</a> has no markup.</p>
+<p><a href="chap1.xhtml#t1" id="t1-call">7</a></p>
+<div id="u1"><p><a href="chap2.xhtml#u1-call">6</a>- Untaggednote without markup.</p></div>
 """ + TAIL
 
 NOTES = HEAD.format(t="Notes") + f"""
